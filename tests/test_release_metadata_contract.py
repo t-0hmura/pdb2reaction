@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import tomllib
 from pathlib import Path
 
+import yaml
+
 from _repo_files import require_repo_files
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _load(name: str):
@@ -74,3 +79,41 @@ def test_cffconvert_validates_citation_when_available() -> None:
 def test_release_checker_passes_on_real_repo(monkeypatch) -> None:
     monkeypatch.setattr(sys, "argv", ["check_release_versions.py"])
     assert rel.main() == 0
+
+
+def test_pyscf_lower_bound_has_a_cpu_test_job() -> None:
+    workflow_path = ".github/workflows/test.yml"
+    require_repo_files(workflow_path)
+    workflow = yaml.load((REPO_ROOT / workflow_path).read_text(), Loader=yaml.BaseLoader)
+    job = workflow["jobs"]["pyscf-minimum"]
+    pin = job["env"]["PYSCF_VERSION"]
+    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())
+    for extra in ("dft", "dft-cuda12"):
+        pyscf = [req for req in project["project"]["optional-dependencies"][extra] if req.startswith("pyscf")]
+        assert pyscf == [f"pyscf>={pin}"]
+
+    assert "pull_request" in workflow["on"]
+    assert job["env"]["CUDA_VISIBLE_DEVICES"] == ""
+    scripts = "\n".join(step.get("run", "") for step in job["steps"])
+    assert 'pyscf==${PYSCF_VERSION}' in scripts
+    assert "python -m pytest tests/" in scripts
+
+
+def test_docs_quality_builds_html_like_deploy() -> None:
+    quality_path = ".github/workflows/docs_quality.yml"
+    deploy_path = ".github/workflows/docs.yml"
+    require_repo_files(quality_path, deploy_path)
+    quality = yaml.load((REPO_ROOT / quality_path).read_text(), Loader=yaml.BaseLoader)
+    deploy = yaml.load((REPO_ROOT / deploy_path).read_text(), Loader=yaml.BaseLoader)
+    assert "pull_request" in quality["on"]
+    deployment_scripts = [step.get("run", "") for step in deploy["jobs"]["build"]["steps"]]
+    quality_scripts = [
+        step.get("run", "")
+        for job in quality["jobs"].values()
+        for step in job["steps"]
+    ]
+    install = next(script for script in deployment_scripts if "docs/requirements_docs.txt" in script)
+    build = next(script for script in deployment_scripts if "make html" in script)
+    assert "-W" in build
+    assert install in quality_scripts
+    assert build in quality_scripts

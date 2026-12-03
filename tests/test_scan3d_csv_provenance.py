@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import json
+from unittest.mock import Mock
 
 import pandas as pd
+import pytest
 from click.testing import CliRunner
 
 
-def test_plot_only_csv_does_not_claim_calculator_provenance(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("plot", [True, False])
+def test_plot_only_csv_does_not_claim_calculator_provenance(tmp_path, monkeypatch, plot) -> None:
     from pdb2reaction.cli import cli as root_cli
     from pdb2reaction.workflows import scan3d
 
@@ -29,6 +32,8 @@ def test_plot_only_csv_does_not_claim_calculator_provenance(tmp_path, monkeypatc
     pd.DataFrame(rows).to_csv(csv_path, index=False)
 
     monkeypatch.setattr(scan3d, "_VOLUME_GRID_N", 3)
+    support = Mock(wraps=scan3d._rbf_support_3d)
+    monkeypatch.setattr(scan3d, "_rbf_support_3d", support)
     out_dir = tmp_path / "out"
     result = CliRunner().invoke(
         root_cli,
@@ -39,11 +44,15 @@ def test_plot_only_csv_does_not_claim_calculator_provenance(tmp_path, monkeypatc
             "--out-json",
             "--out-dir",
             str(out_dir),
+            "--plot" if plot else "--no-plot",
         ],
     )
 
     assert result.exit_code == 0, result.output
+    assert support.call_count == int(plot)
+    assert (out_dir / "scan3d_density.html").is_file() is plot
     payload = json.loads((out_dir / "result.json").read_text(encoding="utf-8"))
+    assert payload["scientific_status"] == "success"
     assert payload["backend"] is None
     assert payload["model"] is None
     assert payload["mlip_backend"] is None

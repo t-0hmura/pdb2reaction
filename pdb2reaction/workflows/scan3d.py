@@ -976,36 +976,41 @@ def cli(
 
         # ===== 3D RBF interpolation & visualization (isosurface only) =====
         (final_dir / "scan3d_density.html").unlink(missing_ok=True)
-        d1_points = df["d1_A"].to_numpy(dtype=float)
-        d2_points = df["d2_A"].to_numpy(dtype=float)
-        d3_points = df["d3_A"].to_numpy(dtype=float)
-        z_points = df["energy_kcal"].to_numpy(dtype=float)
+        plot_requested = plot_enabled()
+        plot_written = False
+        has_plot_data = False
+        if plot_requested or csv_path is not None:
+            d1_points = df["d1_A"].to_numpy(dtype=float)
+            d2_points = df["d2_A"].to_numpy(dtype=float)
+            d3_points = df["d3_A"].to_numpy(dtype=float)
+            z_points = df["energy_kcal"].to_numpy(dtype=float)
 
-        mask = (
-            np.isfinite(d1_points)
-            & np.isfinite(d2_points)
-            & np.isfinite(d3_points)
-            & np.isfinite(z_points)
-        )
-        mask &= _eligible_rows3.to_numpy(dtype=bool)
-        if not np.any(mask) and plot_enabled():
-            click.echo("[plot] No finite data for plotting.")
-        n_unique, support_rank = _rbf_support_3d(
-            d1_points[mask],
-            d2_points[mask],
-            d3_points[mask],
-        )
-        # Too few or coplanar usable points: keep the data, skip only the volume plot.
-        plot_written = plot_enabled() and n_unique >= 4 and support_rank >= 3
-        if not plot_written:
-            if n_unique and plot_enabled():
+            mask = (
+                np.isfinite(d1_points)
+                & np.isfinite(d2_points)
+                & np.isfinite(d3_points)
+                & np.isfinite(z_points)
+            )
+            mask &= _eligible_rows3.to_numpy(dtype=bool)
+            has_plot_data = bool(np.any(mask))
+        if plot_requested:
+            if not has_plot_data:
+                click.echo("[plot] No finite data for plotting.")
+            n_unique, support_rank = _rbf_support_3d(
+                d1_points[mask],
+                d2_points[mask],
+                d3_points[mask],
+            )
+            # Too few or coplanar usable points: keep the data, skip only the volume plot.
+            plot_written = n_unique >= 4 and support_rank >= 3
+            if n_unique and not plot_written:
                 click.echo(
                     "[plot] NOTE: Volume plot skipped: a 3D energy volume needs at least "
                     "four non-coplanar converged finite grid points; found "
                     f"{n_unique} unique point(s) with geometric rank {support_rank}.",
                     err=True,
                 )
-        else:
+        if plot_written:
             x_min, x_max = float(np.min(d1_points[mask])), float(np.max(d1_points[mask]))
             y_min, y_max = float(np.min(d2_points[mask])), float(np.max(d2_points[mask]))
             z_min_val, z_max_val = float(np.min(d3_points[mask])), float(np.max(d3_points[mask]))
@@ -1303,7 +1308,7 @@ def cli(
                 scientific_status_reasons=_sci3_reasons,
             )
         else:
-            result_data["scientific_status"] = "success" if n_unique else "failed"
+            result_data["scientific_status"] = "success" if has_plot_data else "failed"
             result_data["current_output_paths"] = list(plot_files.values())
         record_completion(result_data, command="scan3d")
         if out_json:
