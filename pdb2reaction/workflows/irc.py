@@ -239,6 +239,7 @@ def _validate_resolved_irc_config(irc_cfg: Dict[str, Any]) -> None:
     if irc_cfg.get("max_cycles") is not None:
         integer("max_cycles", 1)
     integer("root", 0)
+    integer("max_pred_steps", 1)
     for name in ("rms_grad_thresh", "energy_thresh", "energy_increase_thresh"):
         if finite(name) < 0.0:
             raise click.BadParameter(f"irc.{name} must be non-negative.")

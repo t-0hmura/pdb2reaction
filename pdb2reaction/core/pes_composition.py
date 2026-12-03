@@ -158,6 +158,12 @@ def _local_constrained_dofs(
     ]
 
 
+def hessian_coordinate_dofs(result: Mapping[str, Any], *, n_atoms: int) -> Optional[np.ndarray]:
+    """Return the ordered Cartesian indices for a compact Hessian."""
+    represented_dofs, is_full = _hessian_map(result, n_atoms=n_atoms)
+    return None if is_full else represented_dofs
+
+
 def compose_additive_pes_result(
     base_result: Mapping[str, Any],
     *,
@@ -165,14 +171,14 @@ def compose_additive_pes_result(
     energy_delta: Optional[float] = None,
     force_delta_full: Optional[Any] = None,
     hessian_delta_full: Optional[Any] = None,
+    hessian_delta_mapped: Optional[Any] = None,
     constrained_atoms: Sequence[int] = (),
 ) -> dict[str, Any]:
     """Return ``base + delta`` with base representation and final constraints.
 
-    Force corrections use full Cartesian order. Hessian corrections are full
-    ``3N x 3N`` arrays and are mapped through the base result's partial-Hessian
-    metadata when needed. The input mapping and its numerical buffers are never
-    mutated.
+    Force corrections use full Cartesian order. Hessian corrections can be
+    supplied in full Cartesian order or in the order of the base Hessian.
+    The input mapping and its numerical buffers are never mutated.
     """
 
     n_atoms = int(n_atoms)
@@ -204,15 +210,16 @@ def compose_additive_pes_result(
             result["forces"], constrained_dofs, matrix=False
         )
 
-    if hessian_delta_full is not None:
-        full_n_dof = 3 * n_atoms
+    if hessian_delta_full is not None or hessian_delta_mapped is not None:
         represented_dofs, is_full = _hessian_map(base_result, n_atoms=n_atoms)
-        mapped = _mapped_hessian_delta(
-            hessian_delta_full,
-            represented_dofs,
-            full_n_dof=full_n_dof,
-            is_full=is_full,
-        )
+        mapped = hessian_delta_mapped
+        if hessian_delta_full is not None:
+            mapped = _mapped_hessian_delta(
+                hessian_delta_full,
+                represented_dofs,
+                full_n_dof=3 * n_atoms,
+                is_full=is_full,
+            )
         result["hessian"] = _add_inplace(result["hessian"], mapped)
 
         local_constrained = _local_constrained_dofs(
@@ -235,4 +242,4 @@ def compose_additive_pes_result(
     return result
 
 
-__all__ = ["clone_pes_result", "compose_additive_pes_result"]
+__all__ = ["clone_pes_result", "compose_additive_pes_result", "hessian_coordinate_dofs"]

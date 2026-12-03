@@ -97,6 +97,7 @@ result_opt/
 {ref}`mmCIF input <mmcif-input>`, and PDB input too large for the PDB columns, also get `.cif` files that keep the original identifiers.
 
 * **Final geometry**: `final_geometry.*` is the optimized structure to pass to [`freq`](freq.md) or to a path search.
+* **Trajectory**: If a single-structure L-BFGS or RFO optimization reaches its cycle limit, the `--dump` trajectory includes the geometry after the final step.
 * **Summary**: with `--out-json`, [`result.json`](json-output.md) records `optimization_status`, the final energy `energy_hartree` (without the restraint energy), and the number of cycles `n_opt_cycles`.
 * **Console**: the cycle table and the elapsed time; with `-v 3`, also the `geom`, `calc`, `opt`, and `lbfgs` / `rfo` settings actually used.
 

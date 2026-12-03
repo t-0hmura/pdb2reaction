@@ -825,7 +825,16 @@ def _stitch_paths(
             )
             seg_imgs, seg_E = sub.images, sub.energies
             if segments_out is not None and getattr(sub, "segments", None):
-                segments_out.extend(sub.segments)
+                right_tag = _first_known_seg_tag_from_images(imgs)
+                insert_pos = next(
+                    (
+                        index
+                        for index, report in enumerate(segments_out)
+                        if report.tag == right_tag
+                    ),
+                    len(segments_out),
+                )
+                segments_out[insert_pos:insert_pos] = list(sub.segments)
             if seg_imgs:
                 if _rmsd_between(all_imgs[-1], seg_imgs[0]) <= stitch_rmsd_thresh:
                     seg_imgs = seg_imgs[1:]
@@ -1365,7 +1374,7 @@ def _build_multistep_path(
 
     single_opt_executed = True
     left_end, left_conv = _optimize_single(
-        left_img,
+        left_img.copy(),
         shared_calc,
         single_opt_kind,
         single_opt_cfg,
@@ -1375,7 +1384,7 @@ def _build_multistep_path(
         ref_pdb=ref_pdb_path,
     )
     right_end, right_conv = _optimize_single(
-        right_img,
+        right_img.copy(),
         shared_calc,
         single_opt_kind,
         single_opt_cfg,

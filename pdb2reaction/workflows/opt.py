@@ -174,6 +174,51 @@ def _resolve_dist_freeze_targets(
     return resolved
 
 
+class _OptOutputCollisionError(click.UsageError):
+    """An OPT-owned destination aliases a consumed input."""
+
+
+_OPT_OPTIONAL_OUTPUTS = (
+    "final_geometry.pdb",
+    "final_geometry.cif",
+    "final_geometry.gjf",
+    "optimization_trj.xyz",
+    "optimization.pdb",
+    "optimization.cif",
+)
+
+
+def _reject_opt_output_collisions(
+    out_dir: Path,
+    protected_inputs: Sequence[Optional[Path]],
+    *,
+    prefix: str,
+    dump_restart: bool,
+) -> None:
+    normalized_prefix = f"{prefix}_" if prefix else ""
+    destinations = [
+        out_dir / name
+        for name in ("final_geometry.xyz", "result.json", "summary.json", *_OPT_OPTIONAL_OUTPUTS)
+    ]
+    destinations.extend(
+        out_dir / f"{normalized_prefix}{name}"
+        for name in ("final_geometry.xyz", "current_geometry.xyz", "optimization_trj.xyz",
+                     "cos_hei_trj.xyz", "rebuilt_primitives.xyz")
+    )
+    if dump_restart:
+        destinations.extend(out_dir.glob("restart_*.yaml"))
+    for destination in destinations:
+        for protected in protected_inputs:
+            if protected is None:
+                continue
+            if protected.resolve() == destination.resolve() or (
+                protected.exists() and destination.exists() and protected.samefile(destination)
+            ):
+                raise _OptOutputCollisionError(
+                    f"Input {protected} collides with reserved opt output {destination}."
+                )
+
+
 def _convert_outputs(
     prepared_input: "PreparedInputStructure",
     out_dir: Path,
@@ -868,24 +913,18 @@ def cli(
                 emit_dry_run_complete()
                 return
 
-            final_destination = out_dir_path / "final_geometry.xyz"
-            source_input = prepared_input.source_path
-            same_input = source_input.resolve() == final_destination.resolve()
-            if source_input.exists() and final_destination.exists():
-                same_input = same_input or source_input.samefile(final_destination)
-            if same_input:
-                raise click.UsageError(
-                    f"Input {source_input} collides with reserved opt output {final_destination}."
-                )
+            _reject_opt_output_collisions(
+                out_dir_path,
+                (
+                    input_path, prepared_input.original_path, prepared_input.source_path,
+                    geom_input_path, ref_pdb, config_yaml,
+                    Path(calc_cfg["calc_file"]) if calc_cfg.get("calc_file") else None,
+                ),
+                prefix=opt_cfg.get("prefix", ""),
+                dump_restart=opt_cfg.get("dump_restart", False),
+            )
             out_dir_path.mkdir(parents=True, exist_ok=True)
-            for name in (
-                "final_geometry.pdb",
-                "final_geometry.cif",
-                "final_geometry.gjf",
-                "optimization_trj.xyz",
-                "optimization.pdb",
-                "optimization.cif",
-            ):
+            for name in _OPT_OPTIONAL_OUTPUTS:
                 (out_dir_path / name).unlink(missing_ok=True)
             if not out_json:
                 for name in ("result.json", "summary.json"):
@@ -1167,6 +1206,7 @@ def cli(
         out_dir=error_out_dir,
         command="opt",
         time_start=time_start,
+        unrecorded_exc=(_OptOutputCollisionError,),
     )
 
 cli.callback = completion_guard(cli.callback)

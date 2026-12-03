@@ -166,6 +166,7 @@ See the [generated CLI reference](reference/commands/scan3d.md) for every option
 * **Reference row**: `i = j = k = -1` and `is_preopt = true` mark the starting structure. The row stays in the table but is never a grid point, a baseline, or a plotted point.
 * **Re-plotting a table (`--csv`)**: the table needs `d1_A`, `d2_A`, `d3_A`, and `energy_hartree` or `energy_kcal`. The reference row and rows with `bias_converged = false` or a non-finite energy are left out.
 * **Too few usable points**: with fewer than four usable points, or with all of them in one plane, only the figure is skipped. The run prints `[plot] NOTE: Volume plot skipped: …` and exits with status 0. With no usable point it prints `[plot] No finite data for plotting.` and exits with status 1.
+* **Duplicate coordinates**: If usable rows share the same three coordinates, the command reports the number of duplicate rows and skips the volume plot.
 * **Rerunning in the same `--out-dir`**: whether it is a full scan or a `--csv` redraw, a run without `--out-json` removes `result.json` and `summary.json` from `--out-dir`, and a run with it overwrites them; every run replaces `scan3d_density.html`.
 
 ---

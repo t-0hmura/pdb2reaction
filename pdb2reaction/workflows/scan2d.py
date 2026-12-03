@@ -99,6 +99,7 @@ from pdb2reaction.workflows.scan_common import (
     scan_point_support,
 )
 from pdb2reaction.domain.scan_coordinates import (
+    coordinate_delta,
     coordinate_atoms,
     coordinate_bounds,
     coordinate_kind,
@@ -229,12 +230,18 @@ def _contour_line_segments(
     return line_x, line_y
 
 
-def _sort_values_by_reference(values: np.ndarray, ref: Optional[float]) -> np.ndarray:
-    """Sort scan values so that those closest to ref come first."""
+def _sort_values_by_reference(
+    values: np.ndarray, ref: Optional[float], kind: str
+) -> np.ndarray:
+    """Visit the targets in order of distance from the reference."""
     if ref is None or not np.isfinite(ref):
         return values
-    order = np.argsort(np.abs(values - ref))
-    return values[order]
+    distances = (
+        [abs(coordinate_delta(kind, value, ref)) for value in values]
+        if kind == "dihedral"
+        else np.abs(values - ref)
+    )
+    return values[np.argsort(distances)]
 
 
 def _build_scan_context(
@@ -767,8 +774,8 @@ def cli(
             d2_values = values_from_bounds(low2, high2, coordinate_step_cap(kind2, max_step_size, max_angle_step_size, max_dihedral_step_size))
             used_grid_stems: set[str] = set()
 
-            d1_values = _sort_values_by_reference(d1_values, d1_ref)
-            d2_values = _sort_values_by_reference(d2_values, d2_ref)
+            d1_values = _sort_values_by_reference(d1_values, d1_ref, kind1)
+            d2_values = _sort_values_by_reference(d2_values, d2_ref, kind2)
 
             N1, N2 = len(d1_values), len(d2_values)
             click.echo(
@@ -867,18 +874,16 @@ def cli(
                                 [(g[0], g[1]) for g in visited_geoms],
                                 dtype=float,
                             )
-                            dists2 = np.sum((prev_coords - target_vec) ** 2, axis=1)
-                            best_idx = int(np.argmin(dists2))
-                            _, _, best_geom = visited_geoms[best_idx]
-                            # Reset geom_inner coordinates to the best previous geometry
-                            try:
-                                geom_inner.coords[:] = np.array(
-                                    best_geom.coords, copy=True
-                                )
-                            except Exception:
-                                geom_inner.coords = np.array(
-                                    best_geom.coords, copy=True
-                                )
+                            deltas = prev_coords - target_vec
+                            for axis, axis_kind in enumerate((kind1, kind2)):
+                                if axis_kind == "dihedral":
+                                    deltas[:, axis] = [
+                                        coordinate_delta(axis_kind, value, target_vec[axis])
+                                        for value in prev_coords[:, axis]
+                                    ]
+                            best_idx = int(np.argmin(np.sum(deltas**2, axis=1)))
+                            geom_inner = visited_geoms[best_idx][2].copy()
+                            geom_inner.set_calculator(biased)
                         except Exception as e:
                             click.echo(
                                 f"[nearest-start] WARNING: failed to select nearest previous structure for d1={d1_target:.3f}, d2={d2_target:.3f}: {e}",

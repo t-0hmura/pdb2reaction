@@ -119,6 +119,7 @@ from pdb2reaction.cli.common_options import (
 logger = logging.getLogger(__name__)
 
 _VOLUME_GRID_N = 50  # 50×50×50 RBF interpolation grid
+_RBF_EVAL_CHUNK_SIZE = 1024
 
 
 _snapshot_geometry = make_snapshot_geometry(GEOM_KW_DEFAULT["coord_type"])
@@ -599,8 +600,6 @@ def cli(
 
             # Caches for nearest-neighbor starting geometries
             d1_geoms: Dict[int, Any] = {}
-            d2_geoms: Dict[int, Dict[int, Any]] = {}
-            d3_geoms: Dict[Tuple[int, int], Dict[int, Any]] = {}
 
             # ===== 3D nested scan: d1 (outer) → d2 (middle) → d3 (inner) =====
             for i_idx, d1_target in enumerate(d1_values):
@@ -651,8 +650,7 @@ def cli(
                 else:
                     geom_after_d1 = _snapshot_geometry(geom_outer_start)
 
-                if i_idx not in d2_geoms:
-                    d2_geoms[i_idx] = {}
+                d2_store: Dict[int, Any] = {}
 
                 for j_idx, d2_target in enumerate(d2_values):
                     click.echo(
@@ -663,7 +661,6 @@ def cli(
                     # Choose initial geometry for this (d1,d2) from the previously
                     # scanned structure with the closest d2 value at this d1
                     # (or the d1-relaxed structure).
-                    d2_store = d2_geoms[i_idx]
                     if not d2_store:
                         geom_mid = _snapshot_geometry(geom_after_d1)
                     else:
@@ -711,10 +708,7 @@ def cli(
                     else:
                         geom_after_d2 = _snapshot_geometry(geom_mid_start)
 
-                    key_ij = (i_idx, j_idx)
-                    if key_ij not in d3_geoms:
-                        d3_geoms[key_ij] = {}
-                    d3_store = d3_geoms[key_ij]
+                    d3_store: Dict[int, Any] = {}
 
                     trj_blocks = [] if dump else None
 
@@ -837,9 +831,8 @@ def cli(
                             }
                         )
 
-                    # Free d3 geometry snapshots for this (d1,d2) pair; they are
-                    # only used within the d3 inner loop and won't be accessed again.
-                    d3_geoms.pop(key_ij, None)
+                    d3_store.clear()
+                    del geom_after_d2
 
                     if dump and trj_blocks:
                         trj_path = grid_dir / f"inner_path_d1_{i_idx:03d}_d2_{j_idx:03d}_trj.xyz"
@@ -857,6 +850,8 @@ def cli(
                                 out_pdb_path=grid_dir / f"inner_path_d1_{i_idx:03d}_d2_{j_idx:03d}.pdb",
                                 context=f"'{trj_path.name}' to PDB",
                             )
+
+                d2_store.clear()
 
             # Add starting structure as an extra record for plotting
             records.append(preopt_record)
@@ -1001,9 +996,16 @@ def cli(
                 d2_points[mask],
                 d3_points[mask],
             )
-            # Too few or coplanar usable points: keep the data, skip only the volume plot.
-            plot_written = n_unique >= 4 and support_rank >= 3
-            if n_unique and not plot_written:
+            # Keep the data when the usable points cannot support a volume plot.
+            n_duplicates = int(np.count_nonzero(mask)) - n_unique
+            plot_written = n_unique >= 4 and support_rank >= 3 and not n_duplicates
+            if n_duplicates:
+                click.echo(
+                    "[plot] NOTE: Volume plot skipped: 3D interpolation requires "
+                    f"unique coordinate triples; found {n_duplicates} duplicate row(s).",
+                    err=True,
+                )
+            elif n_unique and not plot_written:
                 click.echo(
                     "[plot] NOTE: Volume plot skipped: a 3D energy volume needs at least "
                     "four non-coplanar converged finite grid points; found "
@@ -1032,7 +1034,10 @@ def cli(
             X_flat = XI.flatten()
             Y_flat = YI.flatten()
             Z_flat = ZI.flatten()
-            E_flat = rbf3d(X_flat, Y_flat, Z_flat)
+            E_flat = np.empty_like(X_flat, dtype=float)
+            for start in range(0, X_flat.size, _RBF_EVAL_CHUNK_SIZE):
+                batch = slice(start, start + _RBF_EVAL_CHUNK_SIZE)
+                E_flat[batch] = rbf3d(X_flat[batch], Y_flat[batch], Z_flat[batch])
 
             vmin = float(np.nanmin(E_flat)) if zmin is None else float(zmin)
             vmax = float(np.nanmax(E_flat)) if zmax is None else float(zmax)

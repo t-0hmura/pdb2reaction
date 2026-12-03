@@ -539,7 +539,7 @@ irc:
  check_bonds: false # Check bonds during propagation
  out_dir: ./result_irc/ # Output directory
  prefix: "" # Filename prefix
- max_pred_steps: 500 # Predictor-corrector max steps
+ max_pred_steps: 500 # 予測子の最大ステップ数（正の整数）
  loose_cycles: 3 # Loose cycles before tightening
  corr_func: mbs # EulerPC コレクタ関数
 ```
