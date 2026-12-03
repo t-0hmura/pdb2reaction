@@ -212,9 +212,10 @@ def _uma_analytical_head_scope(model):
     try:
         for parameter, _ in parameter_flags:
             parameter.requires_grad_(False)
-        # Backbone training enables functional composition dropout in UMA.
-        # Only the EFS head needs training=True to retain the force graph.
+        # Keep the backbone in eval mode to disable composition dropout.
         model.eval()
+        # FAIR-Chem 2.26+ detaches conservative predictions in wrapper eval mode.
+        model.training = True
         head.train(True)
         for module, _ in dropout_flags:
             module.p = 0.0
@@ -404,7 +405,13 @@ class UMAcore:
                 with _uma_analytical_head_scope(self.predict.model):
                     def e_fn(flat):
                         batch.pos = flat.view(-1, 3)
-                        return self.predict.predict(batch)["energy"].squeeze()
+                        energy = self.predict.predict(batch)["energy"].squeeze()
+                        if not energy.requires_grad:
+                            raise RuntimeError(
+                                "UMA analytical Hessian requires an energy with an autograd graph. "
+                                "Use --hessian-calc-mode FiniteDifference."
+                            )
+                        return energy
 
                     H = torch.autograd.functional.hessian(e_fn, batch.pos.view(-1), vectorize=False)
                     H = H.view(len(atoms), 3, len(atoms), 3).to(self.device).detach()

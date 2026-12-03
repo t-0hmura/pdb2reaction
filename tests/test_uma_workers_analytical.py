@@ -2,6 +2,7 @@
 
 import importlib.util
 import sys
+from contextlib import contextmanager
 from types import ModuleType, SimpleNamespace
 
 import numpy as np
@@ -80,7 +81,8 @@ def test_uma_head_scope_restores_mixed_state(wrapped, fail):
     before = _scope_state(model)
     try:
         with _uma_analytical_head_scope(model):
-            assert not model.training
+            assert model.training
+            assert inner.training is (not wrapped)
             assert all(not module.training for module in inner.backbone.modules())
             assert not inner.output_heads["other"].training
             assert head.training and head[0].training
@@ -140,7 +142,6 @@ class _ScopePredictor:
     def predict(self, batch):
         if self.head.training:
             self.derivative_calls += 1
-            assert not self.model.training
             assert all(not module.training for module in self.inner.backbone.modules())
             assert not self.inner.output_heads["other"].training
             assert self.inner.backbone.composition_dropout == 0.1
@@ -156,25 +157,25 @@ class _ScopePredictor:
             energy, batch.pos,
             create_graph=self.head.training, retain_graph=self.head.training,
         )[0]
+        # FAIR-Chem 2.26 detaches conservative predictions in eval mode.
+        if not self.model.training:
+            energy, forces = energy.detach(), forces.detach()
         return {"energy": energy.reshape(1), "forces": forces}
 
 
 @pytest.mark.parametrize("fail", [False, True])
 def test_uma_analytical_owner_uses_head_scope_and_restores(fail):
-    from types import SimpleNamespace
-
     model, inner, head = _scope_model()
     next(model.parameters()).requires_grad_(False)
     before = _scope_state(model)
     predictor = _ScopePredictor(model, inner, head, fail=fail)
-    batch = SimpleNamespace(pos=torch.tensor([[0.2, 0.3, 0.4]], dtype=torch.float64,
-                                            requires_grad=True))
-    compute = _scope_owner_call(predictor, batch)
+    core = _scope_core(predictor)
+    coords = np.array([[0.2, 0.3, 0.4]])
     if fail:
         with pytest.raises(ValueError, match="injected predictor failure"):
-            compute()
+            core.compute(coords, hessian=True)
     else:
-        hessian = compute()
+        hessian = core.compute(coords, hessian=True)["hessian"]
         torch.testing.assert_close(hessian.reshape(3, 3), 2.0 * torch.eye(3, dtype=torch.float64))
     assert predictor.derivative_calls == 1
     assert _scope_state(model) == before
@@ -182,15 +183,45 @@ def test_uma_analytical_owner_uses_head_scope_and_restores(fail):
 from pdb2reaction.backends.uma import _uma_analytical_head_scope
 
 
-def _scope_owner_call(predictor, batch):
+def _scope_core(predictor):
     core = object.__new__(UMAcore)
     core.elem = ["H"]
     core.predict = predictor
     core.device = torch.device("cpu")
     core.parallel_predict = False
     core.has_torch_model = True
-    core._ase_to_batch = lambda atoms: batch
-    return lambda: core.compute(np.array([[0.2, 0.3, 0.4]]), hessian=True)["hessian"]
+    core._ase_to_batch = lambda atoms: SimpleNamespace(
+        pos=torch.tensor(atoms.positions, dtype=torch.float64, requires_grad=True)
+    )
+    return core
+
+
+def test_uma_analytical_hessian_with_inference_detach(monkeypatch):
+    model, inner, head = _scope_model()
+    before = _scope_state(model)
+    core = _scope_core(_ScopePredictor(model, inner, head))
+    coords = np.array([[0.2, 0.3, 0.4]])
+    analytical = UMACalculator(device="cpu", hessian_calc_mode="Analytical")
+    analytical._core = core
+    finite_difference = UMACalculator(device="cpu", hessian_calc_mode="FiniteDifference")
+    finite_difference._core = core
+
+    hessian = analytical.get_hessian(core.elem, coords)["hessian"]
+    assert torch.count_nonzero(hessian) > 0
+    expected = finite_difference.get_hessian(core.elem, coords)["hessian"]
+    torch.testing.assert_close(hessian, expected)
+    assert _scope_state(model) == before
+
+    @contextmanager
+    def eval_wrapper_scope(model):
+        with _uma_analytical_head_scope(model):
+            model.training = False
+            yield
+
+    monkeypatch.setattr(uma_module, "_uma_analytical_head_scope", eval_wrapper_scope)
+    with pytest.raises(RuntimeError, match="--hessian-calc-mode FiniteDifference"):
+        analytical.get_hessian(core.elem, coords)
+    assert _scope_state(model) == before
 
 
 def test_uma_ordinary_prediction_does_not_require_efs_head():
