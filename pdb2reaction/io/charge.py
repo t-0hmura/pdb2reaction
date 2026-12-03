@@ -13,7 +13,7 @@ Verbosity-gated logging of a summary (``log_charge_summary``) lives in
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Set, Tuple
 
 import click
 
@@ -192,7 +192,9 @@ def compute_charge_summary(structure,
                            substrate_ids: Set[Tuple],
                            ligand_charge: float | str | Dict[str, float] | None = None,
                            keep_ncap_ids: Set[Tuple] | None = None,
-                           keep_ccap_ids: Set[Tuple] | None = None) -> Dict[str, Any]:
+                           keep_ccap_ids: Set[Tuple] | None = None,
+                           *,
+                           amino_acids: Mapping[str, int] = AMINO_ACIDS) -> Dict[str, Any]:
     """
     Compute model charge summary.
 
@@ -241,12 +243,12 @@ def compute_charge_summary(structure,
         key = _residue_key_from_res(res)
         if rn in WATER_RES:
             q = 0.0
-        elif rn in AMINO_ACIDS:
-            q = float(AMINO_ACIDS[rn])
+        elif rn in amino_acids:
+            q = float(amino_acids[rn])
             # Terminal-cap charge: a residue at a true chain terminus whose
             # terminal cap is KEPT (keep_ncap_ids / keep_ccap_ids from the
             # truncation logic) carries an ionized-terminus formal charge that
-            # the internal AMINO_ACIDS value omits. Mirror the cap atoms the
+            # the internal amino_acids value omits. Mirror the cap atoms the
             # truncation preserves (N-cap N/H*; C-cap C/O/OXT):
             #   C-terminus carboxylate (COO-, has OXT)       -> -1
             #   N-terminus ammonium    (NH3+, has H1/H2/H3;
@@ -292,7 +294,7 @@ def compute_charge_summary(structure,
                 per_map[key] = per_res_val
             # recompute totals
             total = sum(per_map.values())
-            aa_charge = sum(q for k, q in per_map.items() if k[4] in AMINO_ACIDS)
+            aa_charge = sum(q for k, q in per_map.items() if k[4] in amino_acids)
         else:
             _echo_warning(
                 "[extract] --ligand-charge %s was provided but no unknown "
@@ -333,7 +335,7 @@ def compute_charge_summary(structure,
             )
         # recompute totals
         total = sum(per_map.values())
-        aa_charge = sum(q for k, q in per_map.items() if k[4] in AMINO_ACIDS)
+        aa_charge = sum(q for k, q in per_map.items() if k[4] in amino_acids)
 
     # Net ligand and ion charges
     unknown_keys = {_residue_key_from_fid(structure, fid) for fid in unknown_fids}

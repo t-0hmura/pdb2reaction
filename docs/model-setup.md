@@ -112,7 +112,7 @@ Freezing keeps an atom in place by setting its force to zero. A restraint pulls 
 
 ### Three ways to freeze atoms
 
-- **`--freeze-links/--no-freeze-links`** (default on) freezes the parent atoms of the cap hydrogens that `extract` added. It works on PDB and mmCIF input. XYZ and GJF input has no `LKH` residue, so pass a PDB with the same atoms with `--ref-pdb` to use it there; the coordinates still come from `-i`. `path-search` does not use `--ref-pdb` for this, so give it `--freeze-atoms` for XYZ and GJF input. `sp` does not freeze these atoms automatically.
+- **`--freeze-links/--no-freeze-links`** (default on) freezes the parent atoms of the cap hydrogens that `extract` added. It works on PDB and mmCIF input. XYZ and GJF input has no `LKH` residue, so pass a PDB with the same atoms with `--ref-pdb` to use it there; the coordinates still come from `-i`. The reference must match the element order. When both structures are PDB or mmCIF, their atom names must also match in order. `path-search` does not use `--ref-pdb` for this, so give it `--freeze-atoms` for XYZ and GJF input. `sp` does not freeze these atoms automatically.
 - **`--freeze-atoms 'i,j,k'`** takes 1-based atom numbers and works with any input format. In `all` with `-c`, use the atom numbers of the original input; they are mapped onto the extracted model. Other commands use the numbering of the structure you pass.
 - **YAML `geom.freeze_atoms`** (passed with `--config`) suits a long list, or a list you keep with the rest of the settings.
 
@@ -150,6 +150,7 @@ pdb2reaction opt -i input.pdb -q 0 -m 1 \
 
 ## Notes
 
+- **GJF coordinates**: use `Units=Bohr` or `Units=AU` for Cartesian coordinates in bohr. Å is the default. GJF outputs use the same unit as their input template.
 - **300 atoms** is a rule of thumb for DFT, not a limit in the code. GPU memory does not follow from the atom count alone; measure {ref}`GPU memory <troubleshooting-gpu-memory>` on a short trial with the same settings.
 - **Chain column**: the bundled PDB has an empty chain column; in such a PDB, give residues by name or by number. In a PDB with chains, write each residue as [chain:name:number](cli-conventions.md#residue-selectors), such as `-c 'A:TYR:44'`.
 - **Caps only at CA and CB**: `extract` adds cap hydrogens only where it cuts an amino acid at CA or CB. Other cut bonds get no cap.

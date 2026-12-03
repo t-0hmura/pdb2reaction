@@ -359,24 +359,22 @@ def test_ambiguous_modified_residue_charges_require_explicit_input():
         assert residue not in AMINO_ACIDS
 
 
-def test_modified_residue_overrides_existing_charge_for_one_extract_call():
-    import pytest
-
+def test_modified_residue_overrides_existing_charge_for_one_extract_call(tmp_path):
     from pdb2reaction.domain.residue_data import AMINO_ACIDS
-    from pdb2reaction.workflows import extract as extract_module
+    from pdb2reaction.workflows.extract import extract_api
 
-    class StopAfterOverrides:
-        modified_residue = "lys:0,ZZZ:-2"
-
-        @property
-        def radius(self):
-            assert AMINO_ACIDS["LYS"] == 0
-            assert AMINO_ACIDS["ZZZ"] == -2
-            raise RuntimeError("override check complete")
-
-    with pytest.raises(RuntimeError, match="override check complete"):
-        extract_module.extract(StopAfterOverrides(), api=True)
-
+    source = tmp_path / "source.pdb"
+    source.write_text(
+        _atom_line(1, "C1", "LYS", 1, 0.0, "C")
+        + _atom_line(2, "C1", "ZZZ", 2, 3.0, "C", "HETATM")
+        + "END\n"
+    )
+    args = ([str(source)], "LYS,ZZZ")
+    overridden = extract_api(*args, [str(tmp_path / "override.pdb")],
+                             modified_residue="lys:0,ZZZ:-2")
+    baseline = extract_api(*args, [str(tmp_path / "normal.pdb")])
+    assert overridden["charge_summary"]["total_charge"] == -2
+    assert baseline["charge_summary"]["total_charge"] == 1
     assert AMINO_ACIDS["LYS"] == 1
     assert "ZZZ" not in AMINO_ACIDS
 

@@ -123,7 +123,7 @@ With several inputs, each structure selects its residues, and the union of the s
 | Several | one path | one multi-MODEL PDB |
 | Several | one path per input | one PDB per input |
 
-Any other number of `-o` paths stops with an error. Missing parent directories are created. `result.json` holds the atom counts, the charges, and the settings used; see [JSON Output Reference](json-output.md).
+Any other number of `-o` paths stops with an error. The output PDB and its companion CIF must use different files from the inputs and any center or selected-residue structure. Missing parent directories are created. `result.json` holds the atom counts, the charges, and the settings used; see [JSON Output Reference](json-output.md).
 
 ---
 

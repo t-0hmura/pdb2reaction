@@ -100,7 +100,7 @@ from pdb2reaction.core.utils import (
     load_pdb_atom_metadata,
     _round_charge_with_note,
     apply_ref_pdb_override,
-    _validate_ref_pdb_atom_count,
+    validate_ref_pdb_order,
     ensure_dir,
     parse_scan_list_triples,
     close_matplotlib_figures,
@@ -6257,9 +6257,7 @@ def cli(
         prepared_all_inputs.append(prepared_ref)
         session.resources.own_cleanup(prepared_ref)
         for prepared_input in prepared_all_inputs[:-1]:
-            _validate_ref_pdb_atom_count(
-                prepared_input.geom_path, prepared_ref.geom_path
-            )
+            validate_ref_pdb_order(prepared_input, prepared_ref)
         ref_pdb_for_topology = prepared_ref.source_path
         _echo(f"[all] --ref-pdb provided: {ref_pdb_cli.resolve()}")
 

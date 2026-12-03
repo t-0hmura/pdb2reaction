@@ -48,6 +48,7 @@ from pdb2reaction.core.output import (
     set_verbose_level,
     verbose_level,
 )
+from pdb2reaction.io.gaussian_input import gaussian_length_to_angstrom
 from pdb2reaction.io.structure_formats import (
     attach_template_metadata,
     CIF_SUFFIXES,
@@ -57,6 +58,8 @@ from pdb2reaction.io.structure_formats import (
     is_cif_path,
     normalize_structure_to_pdb,
     pdb_requires_normalization,
+    read_pdb_atom_sites,
+    read_structure_atoms,
     register_coordinate_template,
     render_mmcif_frames,
     render_pdb_coordinate_frames,
@@ -1876,6 +1879,7 @@ class GjfTemplate:
     coord_lines: List[GjfCoordinateLine]
     charge: int
     spin: int
+    length_to_angstrom: float = 1.0
 
     @property
     def natoms(self) -> int:
@@ -1884,7 +1888,8 @@ class GjfTemplate:
     def as_xyz_string(self) -> str:
         lines = [str(self.natoms), f"converted from {self.path.name}"]
         for atom in self.coord_lines:
-            lines.append(f"{atom.symbol}  {atom.x:.10f}  {atom.y:.10f}  {atom.z:.10f}")
+            x, y, z = (value * self.length_to_angstrom for value in (atom.x, atom.y, atom.z))
+            lines.append(f"{atom.symbol}  {x:.10f}  {y:.10f}  {z:.10f}")
         return "\n".join(lines) + "\n"
 
 
@@ -2148,6 +2153,13 @@ def parse_gjf_template(path: Path) -> GjfTemplate:
         raise ValueError(f"No coordinates found in '{path}'.")
     suffix_lines = lines[idx:]
 
+    route_lines = []
+    for line in prefix_lines:
+        if route_lines and not line.strip():
+            break
+        if route_lines or line.lstrip().startswith("#"):
+            route_lines.append(line)
+    scale = gaussian_length_to_angstrom(" ".join(route_lines), path)
     coord_lines = [_parse_coord_line(line) for line in coord_lines_raw]
     return GjfTemplate(
         path=path,
@@ -2156,6 +2168,7 @@ def parse_gjf_template(path: Path) -> GjfTemplate:
         coord_lines=coord_lines,
         charge=charge,
         spin=spin,
+        length_to_angstrom=scale,
     )
 
 
@@ -2198,23 +2211,51 @@ def prepare_input_structure(path: Path) -> PreparedInputStructure:
     )
 
 
-def _read_atom_count(path: Path) -> int:
-    from pdb2reaction.io.structure_formats import read_structure_atoms
+def _ref_atom_identities(prepared: PreparedInputStructure):
+    if prepared.structure_template is not None:
+        records = prepared.structure_template.records
+    elif prepared.geom_path.suffix.lower() == ".pdb":
+        records, _ = read_pdb_atom_sites(prepared.geom_path, warn_altloc=False)
+    else:
+        return None
+    return [record.atom_name.strip() for record in records]
 
-    try:
-        atoms = read_structure_atoms(path)
-    except Exception as e:
-        raise click.ClickException(f"Failed to read '{path}' for --ref-pdb validation: {e}")
-    return len(atoms)
 
-
-def _validate_ref_pdb_atom_count(geom_path: Path, ref_pdb_path: Path) -> None:
-    geom_count = _read_atom_count(geom_path)
-    ref_count = _read_atom_count(ref_pdb_path)
-    if geom_count != ref_count:
+def validate_ref_pdb_order(
+    prepared_input: PreparedInputStructure, prepared_ref: PreparedInputStructure
+) -> None:
+    """Require the geometry and reference to describe atoms in the same order."""
+    symbols = []
+    for prepared in (prepared_input, prepared_ref):
+        path = prepared.geom_path
+        try:
+            symbols.append(read_structure_atoms(path).get_chemical_symbols())
+        except Exception as exc:
+            raise click.ClickException(
+                f"Failed to read '{path}' for --ref-pdb validation: {exc}"
+            ) from exc
+    geom_elements, ref_elements = symbols
+    if len(geom_elements) != len(ref_elements):
         raise click.ClickException(
-            f"--ref-pdb atom count ({ref_count}) does not match input ({geom_count})."
+            f"--ref-pdb atom count ({len(ref_elements)}) does not match input "
+            f"({len(geom_elements)})."
         )
+    for ordinal, (element, ref_element) in enumerate(zip(geom_elements, ref_elements), 1):
+        if element != ref_element:
+            raise click.ClickException(
+                f"atom-order element mismatch at 1-based atom {ordinal}: "
+                f"geometry={element}, --ref-pdb={ref_element}."
+            )
+
+    geom_ids = _ref_atom_identities(prepared_input)
+    ref_ids = _ref_atom_identities(prepared_ref)
+    if geom_ids is not None and ref_ids is not None:
+        for ordinal, (identity, ref_identity) in enumerate(zip(geom_ids, ref_ids), 1):
+            if identity != ref_identity:
+                raise click.ClickException(
+                    f"atom-order identity mismatch at 1-based atom {ordinal}: "
+                    f"geometry={identity!r}, --ref-pdb={ref_identity!r}."
+                )
 
 
 def apply_ref_pdb_override(
@@ -2229,7 +2270,7 @@ def apply_ref_pdb_override(
         raise click.BadParameter("--ref-pdb must be a .pdb, .cif, or .mmcif file.")
     prepared_ref = prepare_input_structure(ref_pdb)
     try:
-        _validate_ref_pdb_atom_count(prepared_input.geom_path, prepared_ref.geom_path)
+        validate_ref_pdb_order(prepared_input, prepared_ref)
     except BaseException:
         prepared_ref.cleanup()
         raise
@@ -2557,7 +2598,7 @@ def convert_xyz_to_gjf(xyz_path: Path, template: GjfTemplate, out_path: Path) ->
                 f"Atom count mismatch for '{xyz_path}': xyz has {len(atoms)} atoms, "
                 f"but template has {template.natoms}."
             )
-        coords = atoms.get_positions()
+        coords = atoms.get_positions() / template.length_to_angstrom
         if frame_idx > 0:
             new_lines.append("")  # Historical coordinate-archive separator.
         for idx, coord_line in enumerate(template.coord_lines):

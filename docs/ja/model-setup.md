@@ -114,7 +114,7 @@ pdb2reaction all -i cluster_R.pdb cluster_P.pdb -l 'LIG:+1' --tsopt --thermo
 
 ### 原子を固定する 3 つの方法
 
-- **`--freeze-links/--no-freeze-links`**（デフォルトで有効）：`extract` が付けたキャップ水素の親原子を固定します。PDB と mmCIF の入力で効きます。XYZ と GJF の入力には `LKH` の残基が無いので、同じ原子の PDB を `--ref-pdb` で渡すと効きます。座標は `-i` のものを使います。`path-search` はこの固定に `--ref-pdb` を使わないので、XYZ と GJF の入力には `--freeze-atoms` を渡してください。`sp` はこの原子を自動では固定しません。
+- **`--freeze-links/--no-freeze-links`**（デフォルトで有効）：`extract` が付けたキャップ水素の親原子を固定します。PDB と mmCIF の入力で効きます。XYZ と GJF の入力には `LKH` の残基が無いので、同じ原子の PDB を `--ref-pdb` で渡すと効きます。座標は `-i` のものを使います。参照構造は入力構造と元素の並びをそろえてください。両方が PDB または mmCIF の場合は、原子名も同じ順に並べてください。`path-search` はこの固定に `--ref-pdb` を使わないので、XYZ と GJF の入力には `--freeze-atoms` を渡してください。`sp` はこの原子を自動では固定しません。
 - **`--freeze-atoms 'i,j,k'`**：1 始まりの原子のインデックスで、どの形式の入力にも使えます。`-c` を付けた `all` では元の入力の番号で書き、切り出したモデルの番号に自動で読み替えられます。ほかのコマンドでは、渡した構造の番号です。
 - **YAML の `geom.freeze_atoms`**（`--config` で渡す）：リストが長いときや、ほかの設定と一緒に残したいときに使います。
 
@@ -152,6 +152,7 @@ pdb2reaction opt -i input.pdb -q 0 -m 1 \
 
 ## 使用上の注意点
 
+- **GJF の座標**：直交座標の既定単位は Å です。bohr で指定するには `Units=Bohr` または `Units=AU` を使います。GJF の出力には入力テンプレートと同じ単位を使います。
 - **300 原子**は DFT の経験的な目安で、コードの上限ではありません。GPU のメモリは原子数だけでは決まらないので、同じ設定の短い試行で {ref}`GPU メモリ <ja-troubleshooting-gpu-memory>` を測ってください。
 - **chain の欄**：同梱の PDB は chain の欄が空です。chain が空の PDB では、残基を名前か番号で指定してください。chain のある PDB では、`-c 'A:TYR:44'` のように [chain:残基名:番号](cli-conventions.md#残基セレクタ) で書きます。
 - **キャップ水素は CA と CB だけ**：`extract` がキャップ水素を付けるのは、アミノ酸を CA か CB で切った所だけです。ほかの切断にはキャップ水素が付きません。
