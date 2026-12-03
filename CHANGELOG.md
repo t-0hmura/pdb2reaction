@@ -10,11 +10,41 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Breaking changes
 
-None.
+- UMA and ORB models are compiled by default in every command except `sp`. `--no-compile` turns this off; analytical Hessians stay uncompiled, and without a C++ compiler the default warns and continues uncompiled.
+- The finite-difference Hessian evaluates the displacements in batches sized from GPU memory (from total memory under `--deterministic`). Results change only by rounding.
+- A Hessian read with `--read-hess` only seeds the TS search (and the Dimer). The final saddle check uses a Hessian computed at the final geometry, so a minimum is no longer reported as a first-order saddle.
+- The endpoint optimizations of `all` use the YAML `opt`, `lbfgs` and `rfo` settings, including `thresh`, following the usual root/downstream rules; an explicit `--thresh-post` that conflicts with a YAML threshold is an error.
+- `--solvent-model cpcmx` is rejected for forces and Hessians, because CPCM-X gives energies only (use it with `trj2fig`); before, the forces came from a different solvent model.
+- Configuration YAML with duplicate keys, or whose root is not a mapping, is rejected; unknown `calc.precision` values are rejected.
+- `--deterministic` with multi-worker UMA prediction is rejected.
+- `extract` refuses to write over its input, center or selected-residue files, and `--ref-pdb` must list the same elements and, for PDB or mmCIF, the same atom names in the same order.
+
+### Added
+
+- `examples/calc_file/g16_calc.py` and `orca_calc.py` run Gaussian 16 and ORCA through `--calc-file`; settings come from environment variables, so the files work without editing.
+
+### Changed
+
+- Vibrational analysis keeps the PHVA eigenvectors in active coordinates and expands only the modes that are written; TS and minimum optimizations do the same.
+- RS-I-RFO, RS-P-RFO and TRIM avoid a second diagonalisation and GPU-to-CPU copies in every step; restraint Hessians are added on the active block only; the IRC initial displacement back-transforms only the chosen mode; the EulerPC corrector computes the Hessian–displacement product once.
+- GSM keeps only the latest perpendicular forces, skips the highest-image search when climbing is off, interpolates only the Cartesian components that change, and reuses the gradient at the Lanczos base point.
+- AnySolv displaces only active atoms; PySCF energy-only requests skip the nuclear gradient.
+- `scan3d` evaluates the interpolation in chunks and frees used start candidates; `--no-plot` skips figure-only work, and the combined IRC plot is drawn without a temporary XYZ file.
+- Help, warnings and docs separate the optimizer's saddle check from the post-convergence frequency analysis of `--skip-final-freq`.
 
 ### Fixed
 
 - Keep the autograd graph of the UMA analytical Hessian with fairchem-core 2.26, which returned an all-zero Hessian without an error. If the predictor still returns an energy without a graph, the run stops and suggests `--hessian-calc-mode FiniteDifference`. The default finite-difference Hessian was not affected.
+- The ORB analytical Hessian stops with the same message when the energy has no autograd graph, instead of returning zeros.
+- `all --thermo` keeps the imaginary-mode count from TS optimization instead of recounting rounded frequencies.
+- The Dimer starting direction from a file is accepted when the rotation is biased; Dimer direction files are written only with `write_orientations: true`.
+- QRRHO free energies stay finite for tiny positive frequencies, and `energy-diagram` rejects non-finite energies.
+- `opt` no longer deletes an input that has the name of an output.
+- GSM refinement no longer updates the original endpoints, so bond changes at the ends are detected; `path-search` keeps the segment report order after inserting a reactive segment; `scan2d` starts DLC runs from the chosen neighbour and uses the periodic dihedral distance to choose it; `scan3d` skips the volume plot when coordinates repeat; IRC options are type- and range-checked; optimizer trajectories end with the final geometry at the cycle limit, without duplicate frames between Dimer segments.
+- Resume includes the calculator file's contents, works with an absolute `--tsopt-out-dir`, combines DFT diagrams only across segments with the same DFT settings, and writes its checkpoint before deleting outputs; the legacy `mep.pdb` is removed only after the output directory is locked; `all --dry-run` reports conflicting threshold settings; the log follows `all.out_dir` from YAML.
+- MACE model paths and URLs keep their case; a failed SCF resets the DFT cache; xTB block Hessians with missing or repeated columns are rejected.
+- `extract` reads Gaussian input with `Units=Bohr`, keeps modified-residue charges per call, and validates charges before writing.
+- Colab uses a source checkout only for debug installs, caches examples per release, and no longer reuses a partly downloaded example.
 
 ## [0.8.0] — 2026-11-09
 
