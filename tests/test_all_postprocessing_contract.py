@@ -1,5 +1,9 @@
+import re
+from pathlib import Path
+
 import click
 import pytest
+import yaml
 from click.testing import CliRunner
 
 from pdb2reaction.io.summary import write_summary_log
@@ -78,16 +82,20 @@ def test_all_accepts_scientifically_defined_postprocessing_combinations(
     )
 
 
-def test_all_show_config_separates_canonical_primary_and_post_dft(tmp_path) -> None:
-    from pdb2reaction.workflows.all import cli as all_cli
+def test_all_show_config_separates_canonical_primary_and_post_dft(tmp_path, monkeypatch) -> None:
+    from pdb2reaction.cli.app import cli as root_cli
 
     xyz = tmp_path / "h2.xyz"
     xyz.write_text("2\nH2\nH 0 0 0\nH 0 0 0.74\n", encoding="utf-8")
+    from pdb2reaction.core import utils
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(utils, "_base_dir", tmp_path)
     post_out = tmp_path / "post_dft"
     result = CliRunner().invoke(
-        all_cli,
+        root_cli,
         [
-            "-i", str(xyz), "-i", str(xyz), "-q", "-1", "-m", "2",
+            "all", "-i", str(xyz), "-i", str(xyz), "-q", "-1", "-m", "2",
             "--tsopt", "true", "--dft", "true",
             "--dft-func-basis", "hf/sto-3g",
             "--dft-engine", "cpu", "--dft-out-dir", str(post_out),
@@ -104,7 +112,10 @@ def test_all_show_config_separates_canonical_primary_and_post_dft(tmp_path) -> N
     assert "charge: -1" in result.output
     assert "multiplicity: 2" in result.output
     assert "engine: cpu" in result.output
-    assert f"out_dir_override: {post_out}" in result.output
+    block = re.search(r"^post_dft:\n(?: +[^\n]*\n)+", result.output, re.MULTILINE)
+    assert block is not None
+    post_dft = yaml.safe_load(block[0])["post_dft"]
+    assert Path(post_dft["out_dir_override"]).resolve() == post_out
 
 
 def test_all_show_config_primary_dft_uses_explicit_state(tmp_path) -> None:

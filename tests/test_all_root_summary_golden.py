@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 import pytest
+import yaml
 from click.testing import CliRunner
 
 from pdb2reaction.cli import cli as root_cli
@@ -35,6 +36,7 @@ from pdb2reaction.core.result_commit import (
 from pdb2reaction.workflows import all as all_workflow
 from pdb2reaction.workflows import path_search as path_search_workflow
 from pdb2reaction.workflows._outcomes import aggregate_workflow_truth, attach_outcomes
+from pdb2reaction.workflows.dft import DFT_RESULT_SETTINGS_KEY
 
 GOLDEN_DIR = Path(__file__).parent / "golden" / "all_root_summary"
 UPDATE_GOLDEN = os.environ.get("P2R_UPDATE_GOLDEN") == "1"
@@ -345,13 +347,18 @@ class PipelineStubs:
         if state in self.scenario.dft_failed_states:
             return {"_dft_converged": False, "_dft_failed": True, "_dft_returncode": 1}
         energy = energy_of(cart) + DFT_OFFSET
-        (out_dir / "result.yaml").write_text(
-            f"energy:\n  hartree: {energy!r}\n  converged: true\n", encoding="utf-8"
-        )
-        return {
+        overrides = kwargs.get("overrides") or {}
+        settings = {"func_basis": kwargs.get("func_basis"), "grid_level": overrides.get("grid_level")}
+        if "max_cycle" in overrides:
+            settings["max_cycle"] = overrides["max_cycle"]
+        result_path = out_dir / "result.yaml"
+        result_path.write_text(yaml.safe_dump({
             "energy": {"hartree": energy, "converged": True},
-            "_dft_converged": True, "_dft_failed": False, "_dft_returncode": 0,
-        }
+            DFT_RESULT_SETTINGS_KEY: settings,
+        }), encoding="utf-8")
+        result = yaml.safe_load(result_path.read_text(encoding="utf-8"))
+        result.update(_dft_converged=True, _dft_failed=False, _dft_returncode=0)
+        return result
 
     def calculator(self, **cfg):
         return EnergyCalculator(self.closed)

@@ -167,6 +167,37 @@ def test_endpoint_rfo_receives_stop_plateau(
     assert cfg["energy_plateau_window"] == (50 if stop_plateau is None else 7)
 
 
+@pytest.mark.parametrize(
+    ("mode", "optimizer", "default_name", "setting", "value"),
+    [
+        ("grad", "LBFGS", "LBFGS_KW", "keep_last", 3),
+        ("hess", "RFOptimizer", "RFO_KW", "trust_radius", 0.05),
+    ],
+)
+def test_endpoint_uses_resolved_optimizer_config(
+    tmp_path, monkeypatch, mode, optimizer, default_name, setting, value
+) -> None:
+    from pdb2reaction.workflows import path_search
+
+    captured = {}
+
+    def capture_config(_geom, **config):
+        captured.update(config)
+        raise _StopBeforeRun()
+
+    monkeypatch.setattr(allmod, optimizer, capture_config)
+    optimizer_config = {**getattr(path_search, default_name), "max_cycles": 7, setting: value}
+    with pytest.raises(_StopBeforeRun):
+        allmod._optimize_endpoint_geom(
+            _GeomStub(), mode, tmp_path, "reactant", dump=False, thresh=None,
+            optimizer_config=optimizer_config, stop_plateau=True,
+        )
+
+    assert captured["max_cycles"] == 7
+    assert captured[setting] == value
+    assert captured["energy_plateau"] is True
+
+
 def test_shared_opt_setting_reaches_the_ts_macro_kwargs(tmp_path: Path) -> None:
     """The RS-I-RFO/RS-P-RFO kwargs are assembled from the shared ``opt`` block
     plus ``rsirfo.*``; an opt-in plateau must survive that merge."""

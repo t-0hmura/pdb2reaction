@@ -51,6 +51,7 @@ from pdb2reaction.workflows.align_freeze import (
 from pdb2reaction.backends import create_calculator, fp64_rerun_available
 from pdb2reaction.core.defaults import (
     FREQ_KW,
+    OPT_BASE_KW,
     GEOM_KW_DEFAULT,
     OUT_DIR_ALL,
     SEGMENTS_DIRNAME,
@@ -61,7 +62,7 @@ from pdb2reaction.core.defaults import (
     fresh_dmf_config,
 )
 DEFAULT_COORD_TYPE = GEOM_KW_DEFAULT["coord_type"]
-from pdb2reaction.io.trj2fig import run_trj2fig
+from pdb2reaction.io.trj2fig import build_figure, run_trj2fig, transform_series
 from pdb2reaction.io.plotly_image import write_plotly_image
 from pdb2reaction.io.path_mode_cache import load_path_mode_cache, write_path_mode_cache
 from pdb2reaction.io.summary import (
@@ -97,6 +98,8 @@ from pdb2reaction.core.utils import (
     validate_charge_spin_at_path,
     load_yaml_dict,
     apply_yaml_overrides,
+    resolve_shared_optimizer_keys,
+    yaml_section_has_key,
     load_pdb_atom_metadata,
     _round_charge_with_note,
     apply_ref_pdb_override,
@@ -138,6 +141,7 @@ from pdb2reaction.workflows._segment_resume import (
     build_resume_identity,
     file_sha256,
     invalidate_from_segment,
+    resume_checkpoint,
     load_previous_manifest,
     next_resume_segment,
     retained_energy_diagrams,
@@ -2594,57 +2598,56 @@ def _merge_irc_trajectories_to_single_plot(
     trj_and_flags: Sequence[Tuple[Path, bool]],
     out_png: Path,
 ) -> None:
-    """
-    Build a single IRC plot over all reactive segments using trj2fig.
-
-    Parameters
-    ----------
-    trj_and_flags : Sequence[Tuple[Path, bool]]
-        For each segment: (finished_irc_trj.xyz path, reverse_flag). When reverse_flag is True,
-        the frame order of that segment is reversed before concatenation.
-    out_png : Path
-        Output PNG path for the aggregated plot.
-    """
+    """Plot the IRC energies in reaction order across all segments."""
     if not plot_enabled():
         return
-    # Collect blocks from each segment
-    all_blocks: List[str] = []
-    for trj_path, reverse in trj_and_flags:
-        if not isinstance(trj_path, Path) or not trj_path.exists():
-            continue
-        try:
-            blocks = read_xyz_as_blocks(trj_path)
-        except click.ClickException as e:
-            _echo(str(e))
-            continue
-        if not blocks:
-            continue
-        if reverse:
-            blocks = list(reversed(blocks))
-        all_blocks.extend("\n".join(b) for b in blocks)
-
-    if not all_blocks:
-        return
-
-    tmp_trj = out_png.with_name(f"{out_png.stem}_trj.xyz")
-    ensure_dir(tmp_trj.parent)
+    energies: List[float] = []
     try:
-        tmp_trj.write_text("\n".join(all_blocks) + "\n", encoding="utf-8")
-    except Exception as e:
-        _echo(f"[irc_all] WARNING: Failed to write concatenated IRC trajectory: {e}", err=True)
-        return
+        for trajectory, reverse in trj_and_flags:
+            if not trajectory.is_file():
+                continue
+            blocks = read_xyz_as_blocks(trajectory, strict=True)
+            segment = _required_xyz_block_energies(blocks, path=trajectory, context="IRC")
+            energies.extend(reversed(segment) if reverse else segment)
+        if not energies:
+            return
+        values, ylabel, _ = transform_series(energies, "init", "kcal", False)
+        ensure_dir(out_png.parent)
+        if write_plotly_image(build_figure(values, ylabel, False), out_png, scale=2) is not None:
+            _echo(f"[irc_all] Wrote aggregated IRC plot → {out_png}")
+    except Exception as exc:
+        _echo(f"[irc_all] WARNING: failed to plot aggregate IRC energies: {exc}", err=True)
 
-    try:
-        run_trj2fig(tmp_trj, [out_png], unit="kcal", reference="init", reverse_x=False)
-        close_matplotlib_figures()
-        _echo(f"[irc_all] Wrote aggregated IRC plot → {out_png}")
-    except Exception as e:
-        _echo(f"[irc_all] WARNING: failed to plot concatenated IRC trajectory: {e}", err=True)
-    finally:
-        try:
-            tmp_trj.unlink()
-        except Exception:
-            pass
+
+
+def _endpoint_optimizer_kind(mode: str) -> str:
+    return "lbfgs" if mode.lower() in ("grad", "lbfgs", "dimer") else "rfo"
+
+
+def _resolve_endpoint_optimizer_config(
+    mode: str, yaml_cfg: Mapping[str, Any], overrides: Mapping[str, Any], default_thresh: str,
+) -> Dict[str, Any]:
+    """Resolve the endpoint optimizer with the same YAML sections as opt."""
+    kind = _endpoint_optimizer_kind(mode)
+    defaults = dict(_path_search.LBFGS_KW if kind == "lbfgs" else _path_search.RFO_KW)
+    defaults["thresh"] = default_thresh
+    opt_cfg = dict(OPT_BASE_KW)
+    downstream = dict(defaults)
+    sections = ((kind,), ("opt", kind))
+    apply_yaml_overrides(yaml_cfg, [(opt_cfg, (("opt",),)), (downstream, sections)])
+    cli_values = {key: value for key, value in overrides.items() if value is not None}
+    opt_cfg.update(cli_values)
+    resolve_shared_optimizer_keys(
+        opt_cfg, downstream, defaults, downstream_section=kind,
+        opt_explicit=set(cli_values) | {
+            key for key in opt_cfg if yaml_section_has_key(yaml_cfg, (("opt",),), key)
+        },
+        downstream_explicit={
+            key for key in defaults if yaml_section_has_key(yaml_cfg, sections, key)
+        },
+    )
+    downstream["max_cycles"] = optional_positive_int(downstream["max_cycles"], "endpoint max_cycles")
+    return downstream
 
 
 def _optimize_endpoint_geom(
@@ -2661,6 +2664,7 @@ def _optimize_endpoint_geom(
     stop_plateau_window: Optional[int] = None,
     print_every: Optional[int] = None,
     outcome: Optional[Dict[str, Any]] = None,
+    optimizer_config: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Any, Path, Optional[bool]]:
     """
     Optimize an endpoint geometry using LBFGS/RFO with settings mirroring path_search defaults.
@@ -2685,13 +2689,7 @@ def _optimize_endpoint_geom(
     """
     from pdb2reaction.workflows._outcomes import optimizer_converged_bit
     geom.set_calculator(getattr(geom, "calculator", None))
-    mode = (opt_mode_default or "hess").lower()
-    if mode in ("grad", "lbfgs", "dimer"):
-        run_sequence = ("lbfgs",)
-    elif mode in ("hess", "rfo", "rsprfo"):
-        run_sequence = ("rfo",)
-    else:
-        run_sequence = ("rfo",)
+    run_sequence = (_endpoint_optimizer_kind(opt_mode_default or "hess"),)
 
     if outcome is not None:
         outcome.clear()
@@ -2706,7 +2704,7 @@ def _optimize_endpoint_geom(
             base_cfg = dict(_path_search.RFO_KW)
             OptClass = RFOptimizer
 
-        cfg = dict(base_cfg)
+        cfg = dict(base_cfg if optimizer_config is None else optimizer_config)
         opt_dir = out_dir / f"{tag}_{sopt_kind}_opt"
         label = sopt_kind.upper()
 
@@ -3136,6 +3134,15 @@ def _read_imaginary_frequency(
 def _dft_succeeded(result: Dict[str, Any]) -> bool:
     """Return True only if DFT converged and produced a valid energy."""
     return bool(result) and not result.get("_dft_failed", True)
+
+
+def _common_dft_settings(settings: Sequence[Any]) -> Optional[Dict[str, Any]]:
+    """Return the first DFT record if the energy settings match."""
+    if not settings or any(not isinstance(value, dict) or not value for value in settings):
+        return None
+    ignored = {"max_cycle", "lowmem", "scf_stepwise_grid", "engine"}
+    comparable = [{k: v for k, v in value.items() if k not in ignored} for value in settings]
+    return settings[0] if all(value == comparable[0] for value in comparable[1:]) else None
 
 
 def _dft_energy_ha(result: Dict[str, Any]) -> Optional[float]:
@@ -4159,17 +4166,18 @@ def _irc_and_match(
             seg_tag=seg_tag,
             bond_cfg=bond_cfg,
         )
-        try:
-            run_trj2fig(
-                finished_trj,
-                [irc_plot],
-                unit="kcal",
-                reference="init",
-                reverse_x=False,
-            )
-            close_matplotlib_figures()
-        except Exception as e:
-            _echo(f"[irc] WARNING: failed to plot finished IRC trajectory: {e}", err=True)
+        if plot_enabled():
+            try:
+                run_trj2fig(
+                    finished_trj,
+                    [irc_plot],
+                    unit="kcal",
+                    reference="init",
+                    reverse_x=False,
+                )
+                close_matplotlib_figures()
+            except Exception as e:
+                _echo(f"[irc] WARNING: failed to plot finished IRC trajectory: {e}", err=True)
         current_plot = manifest.claim_optional(plot_key)
         if public_root is not None and _is_pipeline_public_destination(
             public_root, plot_destination
@@ -5600,6 +5608,32 @@ def cli(
     if stop_plateau_window is not None:
         tsopt_overrides["stop_plateau_window"] = int(stop_plateau_window)
 
+    if do_tsopt:
+        _tsopt.validate_ts_optimizer_settings(
+            merged_yaml_cfg,
+            tsopt_overrides.get("opt_mode", tsopt_opt_mode_default),
+            tsopt_overrides,
+        )
+
+    endpoint_cfg = None
+    if do_tsopt:
+        endpoint_cfg = _resolve_endpoint_optimizer_config(
+            tsopt_opt_mode_default,
+            merged_yaml_cfg,
+            {
+                "thresh": tsopt_overrides.get("thresh"),
+                "dump": tsopt_overrides.get("dump"),
+                "print_every": print_every_override,
+                "energy_plateau": _stop_plateau_eff,
+                "energy_plateau_thresh": stop_plateau_thresh,
+                "energy_plateau_window": stop_plateau_window,
+                "reject_uphill": (
+                    _reject_uphill_eff if _endpoint_optimizer_kind(tsopt_opt_mode_default) == "rfo" else None
+                ),
+            },
+            default_thresh=thresh_post,
+        )
+
     tsopt_reference_mode_applicable = _tsopt_reference_mode_is_applicable(
         tsopt_overrides.get("opt_mode", tsopt_opt_mode_default)
     )
@@ -5695,7 +5729,7 @@ def cli(
             + ", ".join("--" + name.replace("_", "-") for name in _unused_post_dft)
         )
 
-    from pdb2reaction.workflows.dft import DFT_KW as _DFT_KW
+    from pdb2reaction.workflows.dft import DFT_KW as _DFT_KW, DFT_RESULT_SETTINGS_KEY
     _dft_effective = dict(_DFT_KW)
     apply_yaml_overrides(merged_yaml_cfg, [(_dft_effective, (("dft",),))])
     if dft_func_basis is not None:
@@ -6059,9 +6093,6 @@ def cli(
     first_input = input_paths[0].resolve() if input_paths else None
 
     out_dir = out_dir.resolve()
-    # Remove the pre-0.5 aggregate trajectory name so a resumed output tree
-    # cannot present both the retired and canonical filenames.
-    (out_dir / "mep.pdb").unlink(missing_ok=True)
     session.resources.own_exclusive_lock(out_dir / WORK_DIRNAME / ".run.lock")
     # Public ownership is established at each producer immediately before its
     # exact destination is written.  No root/segments traversal participates
@@ -6568,6 +6599,12 @@ def cli(
         )
         if key in _shared_provenance
     }
+    if calc_cfg_shared.get("calc_file"):
+        _custom_source = Path(calc_cfg_shared["calc_file"]).expanduser().resolve()
+        _resume_calculator_identity["calc_file"] = {
+            "path": str(_custom_source),
+            "sha256": file_sha256(_custom_source),
+        }
     resume_identity = build_resume_identity(
         inputs=user_input_paths,
         ref_pdb=ref_pdb_cli,
@@ -6621,16 +6658,12 @@ def cli(
                     and artifact_key.endswith(".endpoint_trajectory")
                 )
             )
+            if not keep_source and not artifact_key.startswith("output.public."):
+                continue
             artifact_path = Path(entry["path"])
-            keep_public = (
-                artifact_key.startswith("output.public.")
-                and retained_public_artifact(
-                    artifact_path,
-                    out_dir=out_dir,
-                    resume_segment=int(resume_segment),
-                )
-            )
-            if not (keep_source or keep_public):
+            if not keep_source and not retained_public_artifact(
+                artifact_path, out_dir=out_dir, resume_segment=int(resume_segment)
+            ):
                 continue
             manifest.adopt_existing(
                 artifact_key,
@@ -6650,6 +6683,7 @@ def cli(
                 f"The saved MEP has no verified HEI artifact for segment "
                 f"{int(resume_segment):02d}."
             )
+        _publish_root_summary(resume_checkpoint(previous_root_summary, int(resume_segment)))
         invalidate_from_segment(out_dir, int(resume_segment))
         _persist_run_manifest(manifest, out_dir)
         _echo(
@@ -6657,6 +6691,9 @@ def cli(
             f"segment {int(resume_segment):02d}.",
             narrative=True,
         )
+
+    # Retire the old output name only after locking and validating the run.
+    (out_dir / "mep.pdb").unlink(missing_ok=True)
 
     # Preserve the source of parent CLI overrides. Child commands reread the
     # same YAML, so even values equal to child defaults must remain explicit.
@@ -6931,15 +6968,11 @@ def cli(
                     tsopt_opt_mode_default,
                     endpoint_opt_dir,
                     f"{endpoint_prefix}{state}",
-                    dump=dump,
-                    thresh=thresh_post,
+                    dump=endpoint_cfg["dump"],
+                    thresh=endpoint_cfg["thresh"],
                     calc_identity_cfg=calc_cfg_post,
-                    reject_uphill=_reject_uphill_eff,
-                    stop_plateau=_stop_plateau_eff,
-                    stop_plateau_thresh=stop_plateau_thresh,
-                    stop_plateau_window=stop_plateau_window,
-                    print_every=print_every_override,
                     outcome=opt_outcome,
+                    optimizer_config=endpoint_cfg,
                 )
             except Exception as e:
                 _echo(
@@ -7041,7 +7074,7 @@ def cli(
             }
 
         # Clean up endpoint_opt as a temporary working directory
-        if not dump and react_conv is True and prod_conv is True:
+        if not endpoint_cfg["dump"] and react_conv is True and prod_conv is True:
             shutil.rmtree(endpoint_opt_dir, ignore_errors=True)
             _echo_detail("[endpoint-opt] Clean endpoint-opt working dir.")
 
@@ -7301,6 +7334,9 @@ def cli(
                     if not ts_only:
                         dft_seg_energies.append((eR_dft, eT_dft, eP_dft))
                         record["dft"] = {
+                            "settings": _common_dft_settings(
+                                [result.get(DFT_RESULT_SETTINGS_KEY) for result in (dR, dT, dP)]
+                            ),
                             "labels": ["R", ts_label, "P"],
                             "energies_au": [eR_dft, eT_dft, eP_dft],
                             "energies_kcal": [
@@ -8626,13 +8662,13 @@ def cli(
         except Exception as e:
             raise click.ClickException(f"[all] Failed to write concatenated MEP: {e}")
 
-        try:
-            run_trj2fig(final_trj, [path_dir / "mep_plot.png"], unit="kcal", reference="init", reverse_x=False)
-            close_matplotlib_figures()
-            if plot_enabled():
+        if plot_enabled():
+            try:
+                run_trj2fig(final_trj, [path_dir / "mep_plot.png"], unit="kcal", reference="init", reverse_x=False)
+                close_matplotlib_figures()
                 _echo_detail(f"[plot] Saved energy plot → '{path_dir / 'mep_plot.png'}'")
-        except Exception as e:
-            _echo(f"[plot] WARNING: Failed to plot concatenated MEP: {e}", err=True)
+            except Exception as e:
+                _echo(f"[plot] WARNING: Failed to plot concatenated MEP: {e}", err=True)
 
         try:
             if convert_files and mep_ref_pdb is not None:
@@ -9520,7 +9556,7 @@ def cli(
 
         _seg_tsopt_overrides = dict(tsopt_overrides)
         if (
-            len(reactive) > 1
+            len(all_reactive) > 1
             and tsopt_out_dir is not None
             and tsopt_out_dir.is_absolute()
         ):
@@ -9561,7 +9597,7 @@ def cli(
         )
         freq_seg_root = _resolve_override_dir(seg_dir / "freq", freq_out_dir)
         dft_seg_root = _resolve_override_dir(seg_dir / "dft", dft_out_dir)
-        if len(reactive) > 1:
+        if len(all_reactive) > 1:
             if freq_out_dir is not None and freq_out_dir.is_absolute():
                 freq_seg_root = freq_out_dir / f"seg_{seg_idx:02d}"
             if dft_out_dir is not None and dft_out_dir.is_absolute():
@@ -9638,7 +9674,11 @@ def cli(
             if diag_payload:
                 energy_diagrams.append(diag_payload)
 
-    if do_dft and len(dft_seg_energies) == len(all_reactive):
+    comparable_dft = do_dft and _common_dft_settings([
+        (segment.get("dft") or {}).get("settings") for segment in post_segment_logs
+    ]) is not None
+
+    if comparable_dft and len(dft_seg_energies) == len(all_reactive):
         dft_all_energies = [e for triple in dft_seg_energies for e in triple]
         dft_all_labels = _build_global_segment_labels([int(s["index"]) for s in all_reactive])
         if dft_all_labels and len(dft_all_labels) == len(dft_all_energies):
@@ -9651,7 +9691,7 @@ def cli(
             if diag_payload:
                 energy_diagrams.append(diag_payload)
 
-    if do_dft and do_thermo and len(g_dft_mlip_seg_energies) == len(all_reactive):
+    if comparable_dft and do_thermo and len(g_dft_mlip_seg_energies) == len(all_reactive):
         g_dft_mlip_all_energies = [e for triple in g_dft_mlip_seg_energies for e in triple]
         g_dft_mlip_all_labels = _build_global_segment_labels([int(s["index"]) for s in all_reactive])
         if g_dft_mlip_all_labels and len(g_dft_mlip_all_labels) == len(g_dft_mlip_all_energies):

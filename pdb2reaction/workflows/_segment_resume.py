@@ -153,6 +153,10 @@ def load_previous_manifest(path: Path, *, out_dir: Path) -> dict[str, Any]:
         raise click.ClickException(f"Saved run manifest is invalid: {path}")
     root = Path(out_dir).resolve()
     for key, entry in produced.items():
+        # Stage outputs may live in an explicit external directory. Resume
+        # verifies and adopts only saved MEP sources and public deliverables.
+        if not key.startswith(("path.", "output.public.")):
+            continue
         if not isinstance(entry, dict) or not isinstance(entry.get("stamp"), dict):
             raise click.ClickException(f"Saved artifact entry is invalid: {key}")
         artifact = Path(str(entry.get("path", ""))).resolve()
@@ -181,8 +185,29 @@ def retained_public_artifact(
     return True
 
 
+def resume_checkpoint(summary: Mapping[str, Any], segment: int) -> dict[str, Any]:
+    """Keep the MEP and completed prefix before invalidating post-processing."""
+    checkpoint = dict(summary)
+    for key in (
+        "pipeline_stop", "stopped_segments", "rate_limiting_step",
+        "overall_reaction_energy_kcal", "overall_reaction_energy_method",
+        "observed_item_ids", "key_output_files", "current_output_paths",
+    ):
+        checkpoint.pop(key, None)
+    checkpoint.update(
+        post_segments=retained_post_segments(summary, segment),
+        energy_diagrams=retained_energy_diagrams(summary, segment),
+        resumed_from_segment=segment,
+        stopped_before_irc=False,
+        execution_status="failed",
+        scientific_status="failed",
+        scientific_status_reasons=["post-processing in progress"],
+    )
+    return checkpoint
+
+
 def invalidate_from_segment(out_dir: Path, segment: int) -> list[Path]:
-    """Remove selected/later post outputs and aggregate files, preserving the MEP."""
+    """Remove stale post outputs while preserving the MEP and resume summary."""
 
     root = Path(out_dir).resolve()
     removed: list[Path] = []
@@ -199,7 +224,7 @@ def invalidate_from_segment(out_dir: Path, segment: int) -> list[Path]:
                 else:
                     candidate.unlink(missing_ok=True)
                 removed.append(candidate)
-    for name in _REGENERATED_ROOT_OUTPUTS:
+    for name in _REGENERATED_ROOT_OUTPUTS - {"summary.json"}:
         candidate = root / name
         if candidate.is_file() or candidate.is_symlink():
             candidate.unlink(missing_ok=True)

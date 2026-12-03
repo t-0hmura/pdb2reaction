@@ -1411,6 +1411,37 @@ def yaml_section_has_key(
     return False
 
 
+class _UniqueKeySafeLoader(yaml.SafeLoader):
+    """Reject duplicate explicit keys while preserving YAML merge overrides."""
+
+    def flatten_mapping(self, node):
+        # PyYAML can flatten the same anchored node through several merges.
+        # On later visits its entries already include inherited keys.
+        if getattr(node, "_explicit_keys_checked", False):
+            return
+        seen = set()
+        for key_node, _ in node.value:
+            if key_node.tag in ("tag:yaml.org,2002:merge", "tag:yaml.org,2002:value"):
+                key = key_node.value
+            else:
+                key = self.construct_object(key_node)
+            try:
+                duplicate = key in seen
+                seen.add(key)
+            except TypeError as exc:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping", node.start_mark,
+                    "found an unhashable key", key_node.start_mark,
+                ) from exc
+            if duplicate:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping", node.start_mark,
+                    f"found duplicate key {key!r}", key_node.start_mark,
+                )
+        super().flatten_mapping(node)
+        node._explicit_keys_checked = True
+
+
 def load_yaml_dict(path: Optional[Path]) -> Dict[str, Any]:
     """
     Load a YAML file whose root must be a mapping. Return an empty dict if *path* is None.
@@ -1420,7 +1451,13 @@ def load_yaml_dict(path: Optional[Path]) -> Dict[str, Any]:
 
     try:
         with open(path, "r") as f:
-            data = yaml.safe_load(f) or {}
+            loader = _UniqueKeySafeLoader(f)
+            try:
+                node = loader.get_single_node()
+                empty = node is None or node.start_mark.index == node.end_mark.index
+                data = {} if empty else loader.construct_document(node)
+            finally:
+                loader.dispose()
     except yaml.YAMLError as exc:
         # The load runs before each command's own exception rendering, so
         # report it as the input error it is instead of a raw traceback.

@@ -48,6 +48,7 @@ from pdb2reaction.core.dft_settings import PCM_DIELECTRIC
 
 logger = logging.getLogger(__name__)
 
+DFT_RESULT_SETTINGS_KEY = "dft_settings"
 
 # Defaults (override via CLI / YAML)
 
@@ -1157,6 +1158,12 @@ def cli(
 
             result_yaml = {
                 "input": dict(echo_cfg),  # configuration snapshot
+                DFT_RESULT_SETTINGS_KEY: {
+                    **resolved_settings.scientific_identity(),
+                    "engine": engine_label,
+                    "effective_ecp": _ecp,
+                    "scf_stepwise_grid": resolved_settings.scf_stepwise_grid,
+                },
                 "energy": {
                     "hartree": e_h,
                     "kcal_per_mol": e_kcal,

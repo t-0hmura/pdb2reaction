@@ -81,6 +81,7 @@ from pdb2reaction.core.utils import (
     convert_xyz_like_outputs,
     strip_inherited_keys,
     resolve_shared_optimizer_value,
+    yaml_section_has_key,
     cli_param_overridden,
     yaml_freeze_to_internal,
     _parse_freeze_atoms,
@@ -2103,6 +2104,88 @@ OPT_BASE_KW_LOCAL = {
 }
 
 
+_TS_OPT_CLI_KEYS = {
+    "max_cycles": "max_cycles",
+    "dump": "dump",
+    "thresh": "thresh",
+    "out_dir": "out_dir",
+    "print_every": "print_every",
+    "energy_plateau": "stop_plateau",
+    "energy_plateau_thresh": "stop_plateau_thresh",
+    "energy_plateau_window": "stop_plateau_window",
+}
+
+
+def _resolve_ts_optimizer_settings(
+    kind, yaml_cfg, opt_cfg, simple_cfg, rsirfo_cfg, explicit_opt_keys,
+    *, check_out_dir=True,
+):
+    """Resolve the selected TS optimizer's shared settings without running it."""
+    def resolve(key, target, defaults, section):
+        resolve_shared_optimizer_value(
+            opt_cfg,
+            target,
+            key,
+            opt_explicit=(
+                key in explicit_opt_keys
+                or yaml_section_has_key(yaml_cfg, (("opt",),), key)
+            ),
+            downstream_explicit=yaml_section_has_key(yaml_cfg, (section,), key),
+            downstream_default=defaults[key],
+            downstream_section=".".join(section),
+        )
+
+    if kind == "dimer":
+        resolve("thresh", simple_cfg, HESSIAN_DIMER_CLI_KW, ("hessian_dimer",))
+        simple_lbfgs = dict(simple_cfg.get("lbfgs", {}))
+        for key in ("print_every", "energy_plateau", "energy_plateau_thresh", "energy_plateau_window"):
+            resolve(key, simple_lbfgs, HESSIAN_DIMER_CLI_KW["lbfgs"], ("hessian_dimer", "lbfgs"))
+        simple_cfg["lbfgs"] = simple_lbfgs
+    else:
+        for key in sorted(OPT_BASE_KW_LOCAL.keys() & RSIRFO_KW.keys()):
+            if key != "out_dir" or check_out_dir:
+                resolve(key, rsirfo_cfg, RSIRFO_KW, ("rsirfo",))
+
+    dimer_lbfgs = (("hessian_dimer", "lbfgs"),)
+    if yaml_section_has_key(yaml_cfg, dimer_lbfgs, "max_cycles"):
+        raise click.BadParameter(
+            "hessian_dimer.lbfgs.max_cycles is not configurable; use opt.max_cycles."
+        )
+    if simple_cfg.get("lbfgs", {}).get("line_search") is True:
+        raise click.BadParameter(
+            "hessian_dimer.lbfgs.line_search must be false because the "
+            "Dimer effective force is not the gradient of the physical energy."
+        )
+
+
+def validate_ts_optimizer_settings(yaml_cfg, opt_mode, overrides):
+    """Check the optimizer settings that all will forward to tsopt."""
+    kind = normalize_choice(
+        opt_mode,
+        param="--opt-mode",
+        alias_groups=TSOPT_MODE_ALIASES,
+        allowed_hint="grad|hess|dimer|rsirfo|trim|rsprfo",
+    )
+    opt_cfg = dict(OPT_BASE_KW_LOCAL)
+    simple_cfg = deepcopy(HESSIAN_DIMER_CLI_KW)
+    rsirfo_cfg = dict(RSIRFO_KW)
+    apply_yaml_overrides(yaml_cfg, [
+        (opt_cfg, (("opt",),)),
+        (simple_cfg, (("hessian_dimer",),)),
+        (rsirfo_cfg, (("rsirfo",),)),
+    ])
+    shared = {
+        key: overrides[name]
+        for key, name in _TS_OPT_CLI_KEYS.items()
+        if name in overrides and key != "out_dir"
+    }
+    opt_cfg.update(shared)
+    # tsopt receives a concrete output directory only after segment selection.
+    _resolve_ts_optimizer_settings(
+        kind, yaml_cfg, opt_cfg, simple_cfg, rsirfo_cfg, shared, check_out_dir=False,
+    )
+
+
 def _force_ts_reject_uphill_off(kwargs: Dict[str, Any]) -> Dict[str, Any]:
     """Return TS optimizer kwargs with physical-energy rejection disabled."""
     effective = dict(kwargs)
@@ -2601,91 +2684,10 @@ def cli(
             alias_groups=TSOPT_MODE_ALIASES,
             allowed_hint="grad|hess|dimer|rsirfo|trim|rsprfo",
         )
-        if kind != "dimer":
-            cli_shared = {
-                "max_cycles": "max_cycles",
-                "dump": "dump",
-                "thresh": "thresh",
-                "out_dir": "out_dir",
-                "print_every": "print_every",
-                "energy_plateau": "stop_plateau",
-                "energy_plateau_thresh": "stop_plateau_thresh",
-                "energy_plateau_window": "stop_plateau_window",
-            }
-            for key in sorted(OPT_BASE_KW_LOCAL.keys() & RSIRFO_KW.keys()):
-                cli_name = cli_shared.get(key)
-                resolve_shared_optimizer_value(
-                    opt_cfg,
-                    rsirfo_cfg,
-                    key,
-                    opt_explicit=(
-                        _yaml_has("opt", key)
-                        or (cli_name is not None and cli_param_overridden(ctx, cli_name))
-                    ),
-                    downstream_explicit=_yaml_has("rsirfo", key),
-                    downstream_default=RSIRFO_KW[key],
-                    downstream_section="rsirfo",
-                )
-        else:
-            resolve_shared_optimizer_value(
-                opt_cfg,
-                simple_cfg,
-                "thresh",
-                opt_explicit=(
-                    _yaml_has("opt", "thresh")
-                    or cli_param_overridden(ctx, "thresh")
-                ),
-                downstream_explicit=_yaml_has("hessian_dimer", "thresh"),
-                downstream_default=HESSIAN_DIMER_CLI_KW["thresh"],
-                downstream_section="hessian_dimer",
-            )
-            simple_lbfgs = dict(simple_cfg.get("lbfgs", {}))
-            dimer_shared = {
-                "print_every": "print_every",
-                "energy_plateau": "stop_plateau",
-                "energy_plateau_thresh": "stop_plateau_thresh",
-                "energy_plateau_window": "stop_plateau_window",
-            }
-            dimer_yaml = merged_yaml_cfg.get("hessian_dimer", {})
-            dimer_lbfgs_yaml = (
-                dimer_yaml.get("lbfgs", {})
-                if isinstance(dimer_yaml, dict)
-                else {}
-            )
-            for key, cli_name in dimer_shared.items():
-                resolve_shared_optimizer_value(
-                    opt_cfg,
-                    simple_lbfgs,
-                    key,
-                    opt_explicit=(
-                        _yaml_has("opt", key)
-                        or cli_param_overridden(ctx, cli_name)
-                    ),
-                    downstream_explicit=(
-                        isinstance(dimer_lbfgs_yaml, dict)
-                        and key in dimer_lbfgs_yaml
-                    ),
-                    downstream_default=HESSIAN_DIMER_CLI_KW["lbfgs"][key],
-                    downstream_section="hessian_dimer.lbfgs",
-                )
-            simple_cfg["lbfgs"] = simple_lbfgs
-
-        _dimer_lbfgs = merged_yaml_cfg.get("hessian_dimer", {})
-        if isinstance(_dimer_lbfgs, dict):
-            _dimer_lbfgs = _dimer_lbfgs.get("lbfgs", {})
-        if isinstance(_dimer_lbfgs, dict) and "max_cycles" in _dimer_lbfgs:
-            raise click.BadParameter(
-                "hessian_dimer.lbfgs.max_cycles is not configurable; "
-                "use opt.max_cycles."
-            )
-        if (
-            isinstance(_dimer_lbfgs, dict)
-            and _dimer_lbfgs.get("line_search") is True
-        ):
-            raise click.BadParameter(
-                "hessian_dimer.lbfgs.line_search must be false because the "
-                "Dimer effective force is not the gradient of the physical energy."
-            )
+        _resolve_ts_optimizer_settings(
+            kind, merged_yaml_cfg, opt_cfg, simple_cfg, rsirfo_cfg,
+            {key for key, name in _TS_OPT_CLI_KEYS.items() if cli_param_overridden(ctx, name)},
+        )
         if kind == "rsprfo":
             # RS-P-RFO does not use line searches; an explicit true falls back to false.
             for key in ("min_line_search", "max_line_search"):

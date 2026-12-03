@@ -58,7 +58,7 @@ The optimized R, TS, and P are written to `result_all/segments/seg_01/`.
 
 After a process stops, repeat the original command with the same `--out-dir` and add `--resume`. It keeps finished segments and restarts the first unfinished segment from its saved HEI.
 
-To redo the post-processing from segment N, repeat the original command with the same inputs, extraction, path, and calculator options and the same `--out-dir`, and add `--resume-segment N`. Post-processing options other than `--precision-post`, such as `--tsopt-max-cycles`, can be changed.
+To redo the post-processing from segment N, repeat the original command with the same inputs, extraction, path, and calculator options and the same `--out-dir`, and add `--resume-segment N`. Post-processing options other than `--precision-post`, such as `--tsopt-max-cycles`, can be changed. The combined DFT and DFT-based Gibbs energy plots require the DFT settings that affect the energies to match across all segments.
 
 ```bash
 pdb2reaction all -i 1.R.pdb 3.P.pdb -c 'SAM,GPP,MG' -l 'SAM:1,GPP:-3' \
@@ -225,7 +225,8 @@ For every option, run `pdb2reaction all --help-advanced` or see the [generated C
 * **Charge and multiplicity**: with `-c`, the total charge is the sum over the extracted model: built-in values for amino acids, ions, and water, `-l` for the other residues, and 0 for residues not listed in `-l`. Without `-c`, it comes from `-l` applied to the input, or from the `.gjf` header. The multiplicity is `-m`, otherwise the `.gjf` header, otherwise 1. See {ref}`Charge specification <charge-specification>`.
 * **Separately prepared structures**: when the input structures were prepared independently, their differences outside the reaction coordinate enter the barrier. Compare the structures before reading the barrier. For two mechanisms of the same composition, use one common atom set and atom order for both paths.
 * **`--write-ref-merge`**: writes the path merged back into the original full input, for inspection: `mep_w_ref*` in the output directory and `hei_w_ref_seg_NN.pdb` in `_work/path_search/`. It needs `--refine-path`, `-c`, and PDB or mmCIF input.
-* **`--resume-segment`**: it needs `--tsopt` and cannot be combined with `--dry-run`. The run stops with an error when the saved inputs and MEP do not match the command.
+* **`--resume-segment`**: it needs `--tsopt` and cannot be combined with `--dry-run`. The run stops with an error when the saved inputs and MEP do not match the command. With `--calc-file`, keep the original calculator path and file contents. The saved run must include the calculator fingerprint.
+* **IRC endpoint optimization** uses the YAML `opt` and the selected optimizer section (`lbfgs` or `rfo`). The default convergence preset is `baker`. An explicit `--thresh-post` sets the shared threshold. Conflicting explicit shared and optimizer-specific settings cause an error.
 
 ### Comparing a mutant with the wild type
 

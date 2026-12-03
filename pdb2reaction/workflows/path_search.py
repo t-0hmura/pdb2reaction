@@ -499,16 +499,16 @@ def _run_mep_between(
         click.echo(f"[{tag}] Wrote '{final_trj}'.")
 
     # Energy plot for the segment
-    try:
-        if wrote_with_energy:
-            run_trj2fig(final_trj, [seg_dir / "mep_plot.png"], unit="kcal", reference="init", reverse_x=False)
-            close_matplotlib_figures()
-            if plot_enabled():
+    if plot_enabled():
+        try:
+            if wrote_with_energy:
+                run_trj2fig(final_trj, [seg_dir / "mep_plot.png"], unit="kcal", reference="init", reverse_x=False)
+                close_matplotlib_figures()
                 emit(f"[{tag}] Saved energy plot → '{seg_dir / 'mep_plot.png'}'", detail=True)
-        else:
-            click.echo(f"[{tag}] WARNING: Energies missing; skipping plot.", err=True)
-    except Exception as e:
-        click.echo(f"[{tag}] WARNING: Failed to plot energy: {e}", err=True)
+            else:
+                click.echo(f"[{tag}] WARNING: Energies missing; skipping plot.", err=True)
+        except Exception as e:
+            click.echo(f"[{tag}] WARNING: Failed to plot energy: {e}", err=True)
 
     # Convert trajectory and HEI outputs based on the input template
     prepared_for_outputs = prepared_input
@@ -657,13 +657,13 @@ def _run_dmf_between(
     write_xyz_trj_with_energy(dmf_res.images, energies, final_trj)
     _convert_to_pdb_logged(final_trj, ref_pdb_path)
 
-    try:
-        run_trj2fig(final_trj, [seg_dir / "mep_plot.png"], unit="kcal", reference="init", reverse_x=False)
-        close_matplotlib_figures()
-        if plot_enabled():
+    if plot_enabled():
+        try:
+            run_trj2fig(final_trj, [seg_dir / "mep_plot.png"], unit="kcal", reference="init", reverse_x=False)
+            close_matplotlib_figures()
             emit(f"[{tag}] Saved energy plot → '{seg_dir / 'mep_plot.png'}'", detail=True)
-    except Exception as e:
-        click.echo(f"[{tag}] WARNING: Failed to plot energy: {e}", err=True)
+        except Exception as e:
+            click.echo(f"[{tag}] WARNING: Failed to plot energy: {e}", err=True)
 
     imgs: List[Any] = []
     for atoms in dmf_res.images:
@@ -3083,13 +3083,13 @@ def cli(
         final_trj = out_dir_path / "mep_trj.xyz"
         write_xyz_trj_with_energy(combined_all.images, combined_all.energies, final_trj)
         emit(f"[write] Wrote '{final_trj}'.", detail=True)
-        try:
-            run_trj2fig(final_trj, [out_dir_path / "mep_plot.png"], unit="kcal", reference="init", reverse_x=False)
-            close_matplotlib_figures()
-            if plot_enabled():
+        if plot_enabled():
+            try:
+                run_trj2fig(final_trj, [out_dir_path / "mep_plot.png"], unit="kcal", reference="init", reverse_x=False)
+                close_matplotlib_figures()
                 emit(f"[plot] Saved energy plot → '{out_dir_path / 'mep_plot.png'}'", detail=True)
-        except Exception as e:
-            click.echo(f"[plot] WARNING: Failed to plot final energy: {e}", err=True)
+            except Exception as e:
+                click.echo(f"[plot] WARNING: Failed to plot final energy: {e}", err=True)
 
         if needs_pdb or needs_gjf:
             try:

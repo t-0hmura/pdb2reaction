@@ -801,6 +801,10 @@
         "delta_kcal": -5.647585266575208
       },
       "dft": {
+        "settings": {
+          "func_basis": null,
+          "grid_level": null
+        },
         "labels": [
           "R",
           "TS1",
@@ -1034,6 +1038,10 @@
         "delta_kcal": -5.647585266557374
       },
       "dft": {
+        "settings": {
+          "func_basis": null,
+          "grid_level": null
+        },
         "labels": [
           "R",
           "TS2",
