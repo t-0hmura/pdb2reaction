@@ -73,13 +73,15 @@ Options:
   --dry-run / --no-dry-run        Validate options and inputs without running TS
                                   optimization.  [default: no-dry-run]
   --skip-final-freq / --no-skip-final-freq
-                                  Skip the final PHVA/frequency analysis after
-                                  convergence (a plateau stop still runs it);
-                                  RS-P-RFO/RS-I-RFO/TRIM also skip --flatten,
-                                  which needs it. Standalone tsopt retains the
-                                  final structure with unverified saddle order;
-                                  'all' skips IRC and the later stages of that
-                                  segment.  [default: no-skip-final-freq]
+                                  Skip post-convergence frequency analysis and
+                                  mode output. For RS-P-RFO/RS-I-RFO/TRIM, this
+                                  also skips --flatten. The optimizer's saddle
+                                  check still runs when enabled. A plateau stop
+                                  still runs frequency analysis and writes the
+                                  mode files. It also runs --flatten if
+                                  requested. 'all' stops the segment before IRC
+                                  when frequency analysis is skipped.  [default:
+                                  no-skip-final-freq]
   --read-hess FILE                Start from the Hessian in this .npy file (e.g.
                                   from freq or tsopt --dump-hess) instead of
                                   computing it: the Cartesian Hessian of the
@@ -105,8 +107,10 @@ Options:
                                   see docs for model access and setup.
                                   [default: none]
   --solvent-model [alpb|cpcmx|anysolv|pcm|smd]
-                                  Solvent model: ALPB/CPCMx or AnySolv for MLIP
-                                  backends; PCM/SMD for dft. For AnySolv, MoE is
+                                  Solvent model: ALPB or AnySolv for MLIP
+                                  backends, or PCM/SMD for dft. CPCMx supports
+                                  energy-only evaluation in trj2fig and is
+                                  rejected here. For AnySolv, MoE is
                                   recommended; select its weights with
                                   calc.anysolv_checkpoint (see docs for model
                                   access).  [default: alpb]
@@ -128,9 +132,10 @@ Options:
                                   orb only); avoid it for Hessians. aimnet2:
                                   fp32 only.  [default: (per backend: uma fp32;
                                   orb, mace fp64)]
-  --compile / --no-compile        torch.compile the UMA or ORB model: slower
-                                  first call, slightly faster afterwards; worth
-                                  it only for long runs.  [default: (off)]
+  --compile / --no-compile        Compile the UMA or ORB model with
+                                  torch.compile. The first call is slower.
+                                  Analytical Hessians use an uncompiled model.
+                                  [default: (on for UMA and ORB)]
   --backend-model TEXT            Model variant for the selected --backend (e.g.
                                   uma-s-1p2p1 / uma-s-1p2p1-ft-d4rev / uma-m-1p1
                                   for uma, orbmol-v2 / orb_v3_conservative_omol

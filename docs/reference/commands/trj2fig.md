@@ -45,9 +45,10 @@ Options:
                                   orb only); avoid it for Hessians. aimnet2:
                                   fp32 only.  [default: (per backend: uma fp32;
                                   orb, mace fp64)]
-  --compile / --no-compile        torch.compile the UMA or ORB model: slower
-                                  first call, slightly faster afterwards; worth
-                                  it only for long runs.  [default: (off)]
+  --compile / --no-compile        Compile the UMA or ORB model with
+                                  torch.compile. The first call is slower.
+                                  Analytical Hessians use an uncompiled model.
+                                  [default: (on for UMA and ORB)]
   --solvent TEXT                  Optional xTB or AnySolv solvent correction.
                                   'none' disables it. AnySolv MoE is recommended
                                   for accuracy-sensitive reaction calculations;

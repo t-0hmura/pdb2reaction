@@ -100,8 +100,10 @@ Options:
                                   see docs for model access and setup.
                                   [default: none]
   --solvent-model [alpb|cpcmx|anysolv|pcm|smd]
-                                  Solvent model: ALPB/CPCMx or AnySolv for MLIP
-                                  backends; PCM/SMD for dft. For AnySolv, MoE is
+                                  Solvent model: ALPB or AnySolv for MLIP
+                                  backends, or PCM/SMD for dft. CPCMx supports
+                                  energy-only evaluation in trj2fig and is
+                                  rejected here. For AnySolv, MoE is
                                   recommended; select its weights with
                                   calc.anysolv_checkpoint (see docs for model
                                   access).  [default: alpb]
@@ -128,9 +130,10 @@ Options:
                                   orb only); avoid it for Hessians. aimnet2:
                                   fp32 only.  [default: (per backend: uma fp32;
                                   orb, mace fp64)]
-  --compile / --no-compile        torch.compile the UMA or ORB model: slower
-                                  first call, slightly faster afterwards; worth
-                                  it only for long runs.  [default: (off)]
+  --compile / --no-compile        Compile the UMA or ORB model with
+                                  torch.compile. The first call is slower.
+                                  Analytical Hessians use an uncompiled model.
+                                  [default: (on for UMA and ORB)]
   --backend-model TEXT            Model variant for the selected --backend (e.g.
                                   uma-s-1p2p1 / uma-s-1p2p1-ft-d4rev / uma-m-1p1
                                   for uma, orbmol-v2 / orb_v3_conservative_omol

@@ -102,8 +102,10 @@ Options:
                                   see docs for model access and setup.
                                   [default: none]
   --solvent-model [alpb|cpcmx|anysolv|pcm|smd]
-                                  Solvent model: ALPB/CPCMx or AnySolv for MLIP
-                                  backends; PCM/SMD for dft. For AnySolv, MoE is
+                                  Solvent model: ALPB or AnySolv for MLIP
+                                  backends, or PCM/SMD for dft. CPCMx supports
+                                  energy-only evaluation in trj2fig and is
+                                  rejected here. For AnySolv, MoE is
                                   recommended; select its weights with
                                   calc.anysolv_checkpoint (see docs for model
                                   access).  [default: alpb]
@@ -252,12 +254,12 @@ Options:
                                   loop in tsopt; --no-flatten forces
                                   flatten_max_iter=0.  [default: no-flatten]
   --skip-final-freq / --no-skip-final-freq
-                                  Skip the final PHVA/frequency analysis in
-                                  tsopt. The TS structure is retained with
-                                  unverified saddle order, and IRC and the later
-                                  stages of that segment are skipped; other
-                                  segments continue.  [default: no-skip-final-
-                                  freq]
+                                  Skip post-convergence frequency analysis in
+                                  tsopt. The optimizer's saddle check still runs
+                                  when enabled. When frequency analysis is
+                                  skipped, that segment stops before IRC and
+                                  other segments continue.  [default: no-skip-
+                                  final-freq]
   --reject-uphill / --no-reject-uphill
                                   Reject uphill RFO steps during post-IRC
                                   endpoint re-optimization only (tolerance: 1e-4
@@ -373,9 +375,10 @@ Options:
                                   endpoint optimizations and freq. Unset uses
                                   --precision.  [default: (inherits
                                   --precision)]
-  --compile / --no-compile        torch.compile the UMA or ORB model: slower
-                                  first call, slightly faster afterwards; worth
-                                  it only for long runs.  [default: (off)]
+  --compile / --no-compile        Compile the UMA or ORB model with
+                                  torch.compile. The first call is slower.
+                                  Analytical Hessians use an uncompiled model.
+                                  [default: (on for UMA and ORB)]
   --backend-model TEXT            Model variant for the selected --backend (e.g.
                                   uma-s-1p2p1 / uma-s-1p2p1-ft-d4rev / uma-m-1p1
                                   for uma, orbmol-v2 / orb_v3_conservative_omol
