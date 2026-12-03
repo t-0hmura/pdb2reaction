@@ -367,11 +367,19 @@ class OrbCalculator(MLIPCalculator):
             if isinstance(out, dict):
                 for key in ("energy", "free_energy", "total_energy", "E"):
                     if key in out:
-                        return out[key].reshape(-1)[0]
-                raise BackendError(
-                    f"Orb predict() output has no energy key; got {sorted(out)!r}."
+                        out = out[key]
+                        break
+                else:
+                    raise BackendError(
+                        f"Orb predict() output has no energy key; got {sorted(out)!r}."
+                    )
+            energy = out.reshape(-1)[0]
+            if not energy.requires_grad:
+                raise RuntimeError(
+                    "The predicted energy has no autograd graph. "
+                    "Retry with --hessian-calc-mode FiniteDifference."
                 )
-            return out.reshape(-1)[0]
+            return energy
 
         # Disable aot_autograd's donated-buffer optimization for the duration of
         # the Hessian's double backward. Orb's conservative model enables it, and

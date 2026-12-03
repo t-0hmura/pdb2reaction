@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 torch = pytest.importorskip("torch")
 
 from pdb2reaction.backends.orb import (  # noqa: E402
+    BackendError,
+    OrbCalculator,
     _autograd_hessian_with_mutation_guard,
 )
 
@@ -37,3 +41,46 @@ def test_orb_hessian_wraps_forward_and_backward_in_mutation_guard() -> None:
         coords,
     )
     torch.testing.assert_close(hessian, 2.0 * torch.eye(2))
+
+
+@pytest.mark.parametrize("output_key", ["free_energy", None], ids=["mapping", "tensor"])
+@pytest.mark.parametrize("energy_kind", ["detached", "linear", "quadratic"])
+def test_orb_analytical_hessian_requires_energy_graph(energy_kind, output_key):
+    class OrbModel(torch.nn.Module):
+        def predict(self, graph):
+            positions = graph.node_features["positions"]
+            if energy_kind == "linear":
+                energy = positions.sum()
+            else:
+                energy = positions.square().sum()
+            if energy_kind == "detached":
+                energy = energy.detach()
+            return energy if output_key is None else {output_key: energy}
+
+    def from_ase_atoms(*, atoms, device):
+        positions = torch.tensor(atoms.positions, dtype=torch.float64, device=device)
+        return SimpleNamespace(node_features={"positions": positions})
+
+    model = OrbModel().eval()
+    adapter = SimpleNamespace(from_ase_atoms=from_ase_atoms)
+    calc = object.__new__(OrbCalculator)
+    calc._torch = torch
+    calc.device_str = "cpu"
+    calc.charge = 0
+    calc.mult = 1
+    calc._model_obj = model
+    calc._adapter = adapter
+
+    def compute_hessian():
+        return calc._compute_analytical_hessian_ev(["H"], [[0.2, 0.3, 0.4]])
+
+    if energy_kind == "detached":
+        with pytest.raises(BackendError, match="no autograd graph.*--hessian-calc-mode FiniteDifference"):
+            compute_hessian()
+    else:
+        expected = torch.zeros((3, 3), dtype=torch.float64)
+        if energy_kind == "quadratic":
+            expected += 2.0 * torch.eye(3, dtype=torch.float64)
+        torch.testing.assert_close(compute_hessian().reshape(3, 3), expected)
+
+    assert not model.training
