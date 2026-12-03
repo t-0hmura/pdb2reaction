@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.8.1] — 2026-12-03
+
+### Breaking changes
+
+None.
+
+### Fixed
+
+- Keep the autograd graph of the UMA analytical Hessian with fairchem-core 2.26, which returned an all-zero Hessian without an error. If the predictor still returns an energy without a graph, the run stops and suggests `--hessian-calc-mode FiniteDifference`. The default finite-difference Hessian was not affected.
+
 ## [0.8.0] — 2026-11-09
 
 ### Breaking changes
