@@ -141,3 +141,14 @@ def test_numpy_seed_failure_restores_process_rng_state(monkeypatch) -> None:
         _determinism._DONE = prior_done
         _determinism._ORIG_INDEX_REDUCE = prior_orig
         np.random.set_state(prior_numpy_rng)
+
+
+@pytest.mark.parametrize("factory", ["create_calculator", "create_ase_calculator"])
+def test_strict_determinism_rejects_uma_ray_workers_before_loading(monkeypatch, factory):
+    from pdb2reaction import backends
+    from pdb2reaction.backends import _determinism
+
+    monkeypatch.setattr(_determinism, "_DONE", True)
+    monkeypatch.setattr(backends, "_import_cls", lambda *args: pytest.fail("model was loaded"))
+    with pytest.raises(backends.BackendError, match="deterministic.*uma-workers"):
+        getattr(backends, factory)(backend="uma", workers=2, device="cpu")

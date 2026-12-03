@@ -392,3 +392,67 @@ def test_stepwise_grid_is_skipped_for_hartree_fock() -> None:
     calc.get_energy(["He"], np.zeros(3))
 
     assert calc.session.metrics[0]["cycles"] == plain.session.metrics[0]["cycles"]
+
+
+def test_energy_only_dft_defers_gradient_and_reuses_scf() -> None:
+    from pdb2reaction.backends import create_calculator
+
+    calc = create_calculator(backend="dft", dft_settings=_settings(), print_timing=False)
+    energy = calc.get_energy(["He"], np.zeros(3))["energy"]
+
+    assert energy == pytest.approx(-2.80778395754, abs=1e-9)
+    assert calc.session._cache["forces_au"] is None
+    forces = calc.get_forces(["He"], np.zeros(3))
+    assert forces["energy"] == pytest.approx(energy)
+    np.testing.assert_allclose(forces["forces"], np.zeros(3), atol=1e-10)
+    assert len(calc.session.metrics) == 1
+
+
+def test_energy_only_dft_preserves_force_path_rounding(monkeypatch) -> None:
+    from pdb2reaction.backends import create_calculator
+    from pdb2reaction.backends.base import AU2EV, EV2AU
+
+    calc = create_calculator(backend="dft", dft_settings=_settings(), print_timing=False)
+    energy_au = -100.0
+    expected = energy_au * AU2EV * EV2AU
+    monkeypatch.setattr(
+        calc.session, "evaluate",
+        lambda *args, **kwargs: {"energy_au": energy_au, "forces_au": np.zeros((1, 3))},
+    )
+
+    assert calc.get_energy(["He"], np.zeros(3))["energy"] == expected
+    assert calc.get_forces(["He"], np.zeros(3))["energy"] == expected
+
+
+def test_dft_retry_after_failed_geometry_invalidates_previous_result(monkeypatch):
+    from pdb2reaction.backends import create_calculator
+
+    session = create_calculator(
+        backend="dft", dft_settings=_settings(save_scf_checkpoint=True),
+    ).session
+    symbols = ["H", "H"]
+    a = np.array([[0., 0., 0.], [0., 0., 0.74]])
+    b = np.array([[0., 0., 0.], [0., 0., 0.85]])
+    energy = session.evaluate(symbols, a, need_forces=False)["energy_au"]
+    previous_density = session._last_good
+
+    class Unconverged:
+        converged = False
+
+        def __call__(self, *args):
+            return energy
+
+    def install_unconverged(*args):
+        session._scanner = Unconverged()
+
+    with monkeypatch.context() as patch:
+        install_unconverged()
+        patch.setattr(session, "_build_method", install_unconverged)
+        with pytest.raises(RuntimeError, match="did not converge"):
+            session.evaluate(symbols, b)
+    assert session._last_good is previous_density
+    recovered = session.evaluate(symbols, a)
+    assert not recovered["cache_hit"]
+    assert recovered["energy_au"] == pytest.approx(energy)
+    assert np.isfinite(recovered["forces_au"]).all()
+    assert np.isfinite(session.hessian(symbols, a)).all()

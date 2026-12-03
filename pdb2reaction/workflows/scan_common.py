@@ -414,7 +414,7 @@ def add_scan_common_options(
             default="alpb",
             type=click.Choice(["alpb", "cpcmx", "anysolv", "pcm", "smd"]),
             show_default=True,
-            help="Solvent model: ALPB/CPCMx or AnySolv for MLIP backends; PCM/SMD for dft. For AnySolv, MoE is recommended; select its weights with calc.anysolv_checkpoint (see docs for model access).",
+            help="Solvent model: ALPB or AnySolv for MLIP backends, or PCM/SMD for dft. CPCMx supports energy-only evaluation in trj2fig and is rejected here. For AnySolv, MoE is recommended; select its weights with calc.anysolv_checkpoint (see docs for model access).",
         ),
     ]
     if include_baseline:

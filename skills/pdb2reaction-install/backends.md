@@ -376,11 +376,14 @@ SCF, so do not plan capacity by summing VRAM across GPUs.
 E_total = E_base + ΔE
 ```
 
-Forces and Hessians use the matching difference. The correction is off by
-default and expensive, because each evaluation runs xTB in solvent and in
-vacuum. It is meant mainly for small molecules in solution; about 200–300 atoms
-is a practical upper size, not a hard limit, so benchmark the actual system.
-`--solvent-model` selects `alpb` (default) or `cpcmx`. The option models a
+With the default `--solvent-model alpb`, forces and Hessians use the matching
+difference. The correction is off by default and expensive, because each
+evaluation runs xTB in solvent and in vacuum. It is meant mainly for small
+molecules in solution; about 200–300 atoms is a practical upper size, not a hard
+limit, so benchmark the actual system.
+`--solvent-model` selects `alpb` (default) or `cpcmx`; `cpcmx` is energy-only
+(for example `trj2fig`), and commands that need forces or a Hessian, including
+`sp`, reject it. The option models a
 named bulk solvent, so use it on an enzyme cluster only when that dielectric is
 justified. To compare a solution barrier with a cluster barrier, keep the
 reacting species, charge, multiplicity, backend and model, and energy

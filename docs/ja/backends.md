@@ -85,7 +85,7 @@ pdb2reaction all -i r.pdb p.pdb -q -1 --tsopt --deterministic
 
 | バックエンド | `--deterministic` |
 |---|---|
-| `uma` | 対応 |
+| `uma` | `--uma-workers 1` が必要です |
 | `orb` / `mace` | PyTorch の決定論的モードは有効になります。入れた版で 2 回の計算が一致するか確かめてください |
 | `aimnet2` | **非対応**：エラーで止まります（[使用上の注意点](#使用上の注意点)） |
 | `custom` | 自作の ASE calculator しだいで、このフラグでは保証できません |
@@ -105,7 +105,7 @@ MLIPバックエンドでは、`--solvent NAME`で暗黙溶媒の補正を加え
 
 ### xTB 溶媒補正
 
-MLIP のバックエンドでは、`--solvent NAME` で xTB の溶媒和エネルギー `E_xTB(solvent) - E_xTB(vacuum)` と、それに対応する力と Hessian の差を MLIP のポテンシャル面に足します。主な用途は小分子の溶液中の計算です。`--solvent-model` で `alpb`（デフォルト）か `cpcmx` を選びます。`--solvent-xtb-cmd` には追加の引数を含めた xTB のコマンドを渡せます。xTB の SCC（自己無撞着電荷）の反復が収束しないときは、`'xtb --etemp 1000'` のように指定してください。xTB は `pdb2reaction` と一緒には入らないので、`conda install -c conda-forge xtb` で導入してください。
+MLIP バックエンドでは、`--solvent NAME` で xTB の溶媒和エネルギー `E_xTB(solvent) - E_xTB(vacuum)` を MLIP のポテンシャル面に加えます。主な用途は溶液中の小分子の計算です。既定の `--solvent-model alpb` では、対応する力と Hessian の差も加えます。`cpcmx` は `trj2fig` でのエネルギー評価など、エネルギーだけを求める場合に使えます。`sp` など、力や Hessian を求めるコマンドでは `cpcmx` を指定するとエラーになります。`--solvent-xtb-cmd` には追加の引数を含めた xTB のコマンドを渡せます。xTB の SCC（自己無撞着電荷）の反復が収束しないときは、`'xtb --etemp 1000'` のように指定してください。xTB は `pdb2reaction` と一緒には入らないので、`conda install -c conda-forge xtb` で導入してください。
 
 補正のたびに xTB を 2 回（溶媒中と真空中）実行するので、200〜300 原子程度が実用の目安です（上限ではありません）。実際の系と計算機で計算時間を測ってください。この補正は指定したバルクの溶媒を表すので、酵素クラスターに使うのはその環境を仮定する根拠があるときだけにしてください。
 

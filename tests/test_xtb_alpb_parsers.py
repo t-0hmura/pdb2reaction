@@ -131,3 +131,78 @@ def test_xtb_command_keeps_explicit_scc_convergence_options() -> None:
 
     assert cmd[:5] == ["xtb", "--etemp", "1200", "--iterations", "500"]
     assert cmd[5] == "input.xyz"
+
+
+def test_cpcmx_uses_post_scf_energy(monkeypatch, tmp_path):
+    from pathlib import Path
+
+    from pdb2reaction.backends import xtb_alpb_correction as xtb
+    from pysisyphus.constants import AU2EV
+
+    def run(**kwargs):
+        assert kwargs["mode"] == "sp"
+        if kwargs["solvent"] == "none":
+            return "| TOTAL ENERGY -5.000000000000 Eh |"
+        Path(kwargs["run_dir"], "fort.6").write_text(
+            "| TOTAL ENERGY -5.078340719387 Eh |\n"
+        )
+        return ":: total energy -5.080015041999 Eh ::\nCPCM-X post-SCF solvation evaluation\n"
+
+    monkeypatch.setattr(xtb, "_run_xtb", run)
+    result = xtb.delta_alpb_minus_vac(
+        ["H"], [[0, 0, 0]], 0, 2, "water", False, False,
+        solvent_model="cpcmx", xtb_workdir=str(tmp_path), ncores=1,
+    )
+    assert result == (pytest.approx((-5.078340719387 + 5.0) * AU2EV), None, None)
+
+
+def test_cpcmx_does_not_accept_uncorrected_summary(monkeypatch, tmp_path):
+    from pdb2reaction.backends import xtb_alpb_correction as xtb
+
+    monkeypatch.setattr(xtb, "_run_xtb", lambda **kwargs: "| TOTAL ENERGY -5.08 Eh |")
+    with pytest.raises(xtb.XTBError, match="CPCM-X"):
+        xtb.xtb_energy(["H"], [[0, 0, 0]], 0, 2, solvent="water",
+                       solvent_model="cpcmx", xtb_workdir=str(tmp_path))
+
+
+@pytest.mark.parametrize("method", ["get_forces", "get_hessian"])
+def test_cpcmx_rejects_derivatives_before_base_calculation(method):
+    from pdb2reaction.backends.base import MLIPCalculator
+    from pdb2reaction.backends.solvent import SolventCorrectedCalculator
+
+    class Base(MLIPCalculator):
+        def _compute_energy_forces_ev(self, elem, coord_ang):
+            pytest.fail("base model was evaluated before rejecting CPCM-X")
+
+    calculator = SolventCorrectedCalculator(
+        Base(device="cpu"), solvent="water", solvent_model="cpcmx",
+    )
+    with pytest.raises(RuntimeError, match="CPCM-X"):
+        getattr(calculator, method)(["H"], [0, 0, 0])
+
+
+@pytest.mark.parametrize("offset", [0, 1])
+def test_xtb_block_hessian_uses_same_index_origin_in_all_blocks(tmp_path, offset):
+    from pdb2reaction.backends import xtb_alpb_correction as xtb
+
+    matrix = tmp_path / "hessian"
+    matrix.write_text(
+        f"$hessian\n3\n{offset}\n{offset} 2\n{offset+1} 1\n{offset+2} 0\n"
+        f"{offset+1} {offset+2}\n{offset} 1 0\n{offset+1} 3 0\n{offset+2} 0 4\n$end\n"
+    )
+    np.testing.assert_array_equal(
+        xtb._parse_xtb_hessian(matrix, 1), [[2, 1, 0], [1, 3, 0], [0, 0, 4]],
+    )
+
+
+@pytest.mark.parametrize("data", [
+    "3\n1\n1 2.0\n2 1.0\n3 0.0",
+    "3\n1 1 2 3\n1.0 1.0 0.0 0.0\n0.0 0.0 1.0 0.0\n0.0 0.0 0.0 1.0",
+])
+def test_xtb_hessian_rejects_invalid_data(tmp_path, data):
+    from pdb2reaction.backends import xtb_alpb_correction as xtb
+
+    matrix = tmp_path / "hessian"
+    matrix.write_text(f"$hessian\n{data}\n$end\n")
+    with pytest.raises(xtb.XTBError):
+        xtb._parse_xtb_hessian(matrix, 1)

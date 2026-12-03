@@ -46,6 +46,15 @@ def is_deterministic_active() -> bool:
     return _DONE
 
 
+def validate_uma_workers(workers) -> None:
+    if (is_deterministic_active() or is_deterministic_requested()) and int(workers or 1) > 1:
+        from .base import BackendError
+
+        raise BackendError(
+            "--deterministic requires --uma-workers 1 because it cannot control Ray workers."
+        )
+
+
 def _index_reduce_mean_deterministic(self, dim, index, source, reduce, include_self=True):
     """Drop-in for ``Tensor.index_reduce_`` routing mean reductions through
     ``scatter_reduce`` (which has a deterministic CUDA kernel)."""

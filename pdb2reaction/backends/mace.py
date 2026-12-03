@@ -226,14 +226,10 @@ class MACECalculator(MLIPCalculator):
 
         if spec_l.startswith("omol:"):
             alias = spec.split(":", 1)[1].strip() or None
-            if alias == "":
-                alias = None
             if alias is not None:
                 alias_l = str(alias).lower()
-                if alias_l in ("mace-omol-0", "mace_omol_0", "maceomol0"):
+                if alias_l in ("extra_large", "mace-omol-0", "mace_omol_0", "maceomol0"):
                     alias = "extra_large"
-                else:
-                    alias = alias_l
             return mace_omol(model=alias, device=self.device_str, default_dtype=self.default_dtype)
 
         if spec_l.startswith("anicc"):

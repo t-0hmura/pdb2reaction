@@ -190,3 +190,38 @@ def test_base_hessian_error_propagates_without_solvent_evaluation() -> None:
     with pytest.raises(BackendError, match="analytical unavailable"):
         calc.get_hessian(["H"], np.zeros(3))
     assert called is False
+
+
+@pytest.mark.parametrize("partial", [False, True])
+def test_anysolv_differences_displace_only_active_atoms(monkeypatch, partial):
+    import sys
+
+    from pdb2reaction.backends.base import MLIPCalculator
+    from pysisyphus.constants import AU2EV, BOHR2ANG
+
+    class Zero(MLIPCalculator):
+        def _compute_energy_forces_ev(self, elem, coord_ang):
+            return 0.0, np.zeros_like(coord_ang)
+
+    calls = []
+    stiffness = np.arange(1.0, 13.0).reshape(4, 3)
+
+    def predict(inputs, **kwargs):
+        _, coordinates = inputs
+        calls.append(coordinates.copy())
+        return 0.5 * np.sum(stiffness * coordinates**2), -stiffness * coordinates
+
+    monkeypatch.setitem(sys.modules, "anysolv", SimpleNamespace(predict_solvation_energy=predict))
+    base = Zero(device="cpu", freeze_atoms=[0, 1, 2], return_partial_hessian=partial,
+                out_hess_torch=False, print_timing=False)
+    calc = SolventCorrectedCalculator(base, solvent="water", solvent_model="anysolv")
+    coords = np.arange(12).reshape(4, 3) / 100
+    result = calc.get_hessian(["H"] * 4, coords.ravel() / BOHR2ANG)
+
+    assert len(calls) == 7
+    np.testing.assert_array_equal(np.asarray(calls)[:, :3], np.broadcast_to(calls[0][:3], (7, 3, 3)))
+    expected = np.diag(stiffness.ravel()[-3:] * BOHR2ANG**2 / AU2EV)
+    if not partial:
+        expected = np.pad(expected, ((9, 0), (9, 0)))
+    np.testing.assert_allclose(result["hessian"], expected, atol=1e-12)
+    assert result["energy"] == pytest.approx(0.5 * np.sum(stiffness * coords**2) / AU2EV)

@@ -118,7 +118,7 @@ pdb2reaction all -i r.pdb p.pdb -q -1 --tsopt --deterministic
 
 | Backend | `--deterministic` |
 |---|---|
-| `uma` | Supported |
+| `uma` | Requires `--uma-workers 1` |
 | `orb` / `mace` | PyTorch's deterministic mode is turned on; check that two runs match for the installed backend version |
 | `aimnet2` | **Not supported**: the run stops with an error (see [Notes](#notes)) |
 | `custom` | Up to the user-supplied ASE calculator; the flag cannot guarantee it |
@@ -146,12 +146,13 @@ For MLIP backends, `--solvent NAME` adds an implicit-solvent correction. xTB ALP
 
 ### xTB solvent correction
 
-For MLIP backends, `--solvent NAME` adds the xTB solvation energy,
-`E_xTB(solvent) - E_xTB(vacuum)`, and the matching force and Hessian differences
-to the MLIP surface. It is intended mainly for small-molecule solution
-calculations. `--solvent-model` selects `alpb` (default) or `cpcmx` for MLIP
-backends, and `--solvent-xtb-cmd` passes the
-xTB command with extra arguments, for example `'xtb --etemp 1000'` when the xTB
+For MLIP backends, `--solvent NAME` adds the xTB solvation energy
+`E_xTB(solvent) - E_xTB(vacuum)` to the MLIP surface, mainly for small molecules
+in solution. The default `--solvent-model alpb` also adds the corresponding
+force and Hessian corrections. `cpcmx` supports energy-only calls, such as
+energy evaluation in `trj2fig`. Commands that require forces or a Hessian,
+including `sp`, reject `cpcmx`. `--solvent-xtb-cmd` passes the xTB command
+with extra arguments, for example `'xtb --etemp 1000'` when the xTB
 self-consistent charge (SCC) iterations do not converge.
 xTB is not installed with `pdb2reaction`; install it with `conda install -c conda-forge xtb`.
 

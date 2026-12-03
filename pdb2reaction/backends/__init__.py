@@ -246,21 +246,21 @@ def apply_effective_precision(
     ``_BACKEND_DEFAULT_PRECISION``; already backend-specific values are left
     untouched.
     """
-    if resolve_backend(calc_cfg.get("backend") or "uma") == "custom":
-        calc_cfg.pop("precision", None)
-        return
-    if resolve_backend(calc_cfg.get("backend") or "uma") == "dft":
+    backend = resolve_backend(calc_cfg.get("backend") or "uma")
+    if backend in {"custom", "dft"}:
         calc_cfg.pop("precision", None)
         return
     eff = cli_precision if cli_precision is not None else calc_cfg.get("precision")
     if eff is None or str(eff).lower() == "auto":
-        backend = resolve_backend(calc_cfg.get("backend") or "uma")
         native_dtype = calc_cfg.get("default_dtype") if backend == "mace" else None
         eff = {"float32": "fp32", "float64": "fp64"}.get(
             native_dtype, _BACKEND_DEFAULT_PRECISION.get(backend, "fp32")
         )
-    if str(eff).lower() in _PRECISION_DISPATCH:
-        apply_precision_to_calc_cfg(calc_cfg, str(eff).lower())
+    if backend == "orb" and cli_precision is None and eff in (
+        "float32", "float32-high", "float32-highest", "float64",
+    ):
+        return
+    apply_precision_to_calc_cfg(calc_cfg, str(eff).lower())
 
 
 def apply_backend_model_to_calc_cfg(calc_cfg: Dict[str, Any], backend_model: Optional[str] = None) -> None:
@@ -435,7 +435,10 @@ def create_calculator(backend: str = "uma", **kwargs) -> MLIPCalculator:
         is_deterministic_active,
         is_deterministic_requested,
         setup_deterministic,
+        validate_uma_workers,
     )
+    if backend == "uma":
+        validate_uma_workers(kwargs.get("workers"))
     if is_deterministic_requested():
         setup_deterministic()
     if backend == "aimnet2" and is_deterministic_active():
@@ -502,7 +505,10 @@ def create_ase_calculator(backend: str = "uma", **kwargs):
         is_deterministic_active,
         is_deterministic_requested,
         setup_deterministic,
+        validate_uma_workers,
     )
+    if backend == "uma":
+        validate_uma_workers(kwargs.get("workers"))
     if is_deterministic_requested():
         setup_deterministic()
     if backend == "aimnet2" and is_deterministic_active():

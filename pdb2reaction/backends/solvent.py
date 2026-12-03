@@ -123,8 +123,12 @@ class SolventCorrectedCalculator(MLIPCalculator):
     ):
         """Compute the selected solvent correction in eV/Å units."""
         if self._anysolv is not None:
+            active_dofs = None
+            if need_hessian and self.freeze_atoms:
+                _, active_dofs, _ = self._active_and_frozen_dof_idx(len(symbols))
             return self._anysolv.compute(
                 symbols, coords_ang, need_forces=need_forces, need_hessian=need_hessian,
+                active_dofs=active_dofs,
             )
         mod = _get_xtb_mod()
         de_ev, df_ev_ang, dh_ev_ang2 = mod.delta_alpb_minus_vac(
@@ -158,6 +162,8 @@ class SolventCorrectedCalculator(MLIPCalculator):
         )
 
     def get_forces(self, elem, coords):
+        if self._enabled and self.solvent_model == "cpcmx":
+            _get_xtb_mod().validate_solvent_derivatives(self.solvent_model)
         base_result = self.base.get_forces(elem, coords)
         if not self._enabled:
             return clone_pes_result(base_result)
@@ -175,6 +181,8 @@ class SolventCorrectedCalculator(MLIPCalculator):
         )
 
     def get_hessian(self, elem, coords):
+        if self._enabled and self.solvent_model == "cpcmx":
+            _get_xtb_mod().validate_solvent_derivatives(self.solvent_model)
         base_result = self.base.get_hessian(elem, coords)
         if not self._enabled:
             return clone_pes_result(base_result)

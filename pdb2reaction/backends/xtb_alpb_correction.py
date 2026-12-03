@@ -32,6 +32,7 @@ _TOTAL_ENERGY_RE = re.compile(
     r"TOTAL ENERGY\s+([-+]?(?:\d+\.\d*|\d*\.\d+|\d+)(?:[DdEe][-+]?\d+)?)"
 )
 _INT_TOKEN_RE = re.compile(r"^[+-]?\d+$")
+_CPCMX_POST_SCF_HEADER = "CPCM-X post-SCF solvation evaluation"
 _SOLVENT_MODEL_TO_XTB_FLAG = {
     "alpb": "--alpb",
     "cpcmx": "--cpcmx",
@@ -40,6 +41,13 @@ _SOLVENT_MODEL_TO_XTB_FLAG = {
 
 class XTBError(RuntimeError):
     """Raised for xTB implicit-solvent correction failures."""
+
+
+def validate_solvent_derivatives(solvent_model):
+    if solvent_model == "cpcmx":
+        raise XTBError(
+            "CPCM-X supports only single-point energies. Use ALPB for forces or Hessians."
+        )
 
 
 def normalize_solvent_name(solvent):
@@ -203,6 +211,8 @@ def _build_xtb_cmd(
     solvent_name = normalize_solvent_name(solvent)
     if solvent_name != "none":
         model_name = normalize_solvent_model(solvent_model)
+        if m != "sp":
+            validate_solvent_derivatives(model_name)
         cmd.extend([_SOLVENT_MODEL_TO_XTB_FLAG[model_name], solvent_name])
 
     if charge is not None:
@@ -286,6 +296,26 @@ def _parse_energy_from_stdout(stdout_text):
     if not matches:
         return None
     return _parse_float_token(matches[-1])
+
+
+def _parse_cpcmx_energy(stdout, run_dir):
+    # Some xTB builds write the post-SCF summary to Fortran unit 6.
+    # The earlier COSMO SCF summary is not a CPCM-X energy.
+    _, header, post_scf = stdout.partition(_CPCMX_POST_SCF_HEADER)
+    energy = _parse_energy_from_stdout(post_scf)
+    if energy is not None and np.isfinite(energy):
+        return energy
+    output_file = Path(run_dir) / "fort.6"
+    if output_file.is_file():
+        file_output = output_file.read_text()
+        _, file_header, file_post_scf = file_output.partition(_CPCMX_POST_SCF_HEADER)
+        if file_header:
+            energy = _parse_energy_from_stdout(file_post_scf)
+        elif header:
+            energy = _parse_energy_from_stdout(file_output)
+    if energy is None or not np.isfinite(energy):
+        raise XTBError("Could not parse the final CPCM-X post-SCF energy from xTB.")
+    return energy
 
 
 def _parse_engrad(path, natoms):
@@ -423,43 +453,37 @@ def _parse_xtb_hessian(path, natoms):
             )
         )
 
-    hess = np.zeros((ndim, ndim), dtype=np.float64)
+    hess = np.empty((ndim, ndim), dtype=np.float64)
     i = 1
-    saw_block = False
+    index_origin = None
+    seen_cols = set()
 
     while i < len(data_lines):
-        line = data_lines[i].strip()
-        if not line:
-            i += 1
-            continue
-
+        line = data_lines[i]
         header = line.split()
         if not _all_int_tokens(header):
-            i += 1
-            continue
+            raise XTBError(f"Malformed Hessian column header in {path}: {line!r}.")
 
         raw_cols = [int(tok) for tok in header]
-        if min(raw_cols) == 0:
-            cols = raw_cols
-        elif min(raw_cols) == 1:
-            cols = [c - 1 for c in raw_cols]
-        else:
-            raise XTBError("Unexpected Hessian column indices in '{}'".format(line))
+        if index_origin is None:
+            index_origin = min(raw_cols)
+            if index_origin not in (0, 1):
+                raise XTBError(f"Unexpected Hessian column indices in {line!r}.")
+        cols = [column - index_origin for column in raw_cols]
         if min(cols) < 0 or max(cols) >= ndim:
             raise XTBError("Hessian column index out of range in '{}'".format(line))
+        if len(set(cols)) != len(cols) or seen_cols.intersection(cols):
+            raise XTBError(f"Duplicate Hessian column indices in {line!r}.")
 
         i += 1
         irow = 0
         while i < len(data_lines) and irow < ndim:
-            row_line = data_lines[i].strip()
-            if not row_line:
-                i += 1
-                continue
+            row_line = data_lines[i]
             row_parts = row_line.split()
-            if _all_int_tokens(row_parts):
-                break
 
             if len(row_parts) == (len(cols) + 1) and _INT_TOKEN_RE.match(row_parts[0]):
+                if int(row_parts[0]) != irow + index_origin:
+                    raise XTBError(f"Unexpected Hessian row index in {row_line!r}.")
                 data_tokens = row_parts[1:]
             elif len(row_parts) == len(cols):
                 data_tokens = row_parts
@@ -469,7 +493,7 @@ def _parse_xtb_hessian(path, natoms):
                 )
 
             vals = [_parse_float_token(tok) for tok in data_tokens]
-            hess[np.asarray(cols, dtype=int), irow] = np.asarray(vals, dtype=np.float64)
+            hess[irow, cols] = vals
             irow += 1
             i += 1
 
@@ -481,10 +505,10 @@ def _parse_xtb_hessian(path, natoms):
                     ndim,
                 )
             )
-        saw_block = True
+        seen_cols.update(cols)
 
-    if not saw_block:
-        raise XTBError("No Hessian matrix blocks parsed from {}".format(path))
+    if len(seen_cols) != ndim or not np.isfinite(hess).all():
+        raise XTBError(f"Hessian blocks in {path} must contain all {ndim} columns with finite values.")
 
     # Numerical noise can break strict symmetry slightly.
     hess = 0.5 * (hess + hess.T)
@@ -520,7 +544,10 @@ def xtb_energy(
             mode="sp",
             ncores=ncores,
         )
-        energy_ha = _parse_energy_from_stdout(stdout)
+        if solvent_correction_enabled(solvent) and normalize_solvent_model(solvent_model) == "cpcmx":
+            energy_ha = _parse_cpcmx_energy(stdout, run_dir)
+        else:
+            energy_ha = _parse_energy_from_stdout(stdout)
         if energy_ha is None:
             raise XTBError("Could not parse xTB energy from stdout.")
 
@@ -642,6 +669,8 @@ def delta_alpb_minus_vac(
         return 0.0, zero_forces, zero_hessian
 
     model_name = normalize_solvent_model(solvent_model)
+    if need_forces or need_hessian:
+        validate_solvent_derivatives(model_name)
 
     ncores = resolve_xtb_ncores(ncores)
     child_ncores = max(1, ncores // 2)

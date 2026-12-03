@@ -18,7 +18,7 @@ import numpy as np
 
 from pysisyphus.constants import ANG2BOHR, AU2EV, BOHR2ANG
 
-from pdb2reaction.backends.base import BackendError, MLIPCalculator
+from pdb2reaction.backends.base import BackendError, EV2AU, MLIPCalculator
 from pdb2reaction.core.dft_settings import DFTSettings, PCM_DIELECTRIC, resolve_dft_settings
 
 
@@ -584,7 +584,13 @@ class PySCFDFTSession:
 
         mol = self._make_mol(symbols, coords)
         if key != self._last_key:
-            energy, guess_source = self._run_scf(mol, mm_coords, charges)
+            try:
+                energy, guess_source = self._run_scf(mol, mm_coords, charges)
+            except Exception:
+                self._scanner = None
+                self._last_key = None
+                self._cache.clear()
+                raise
             self._last_key = key
             self._last_symbols = tuple(map(str, symbols))
             self._last_coords = coords.copy()
@@ -822,6 +828,11 @@ class DFTCalculator(MLIPCalculator):
         self.session = PySCFDFTSession(settings)
         self.device_str = settings.engine
         self._closed = False
+
+    def get_energy(self, elem, coords):
+        coord_ang = np.asarray(coords, dtype=np.float64).reshape(-1, 3) * BOHR2ANG
+        result = self.session.evaluate(elem, coord_ang, need_forces=False)
+        return {"energy": float(result["energy_au"]) * AU2EV * EV2AU}
 
     def _compute_energy_forces_ev(self, elem, coord_ang):
         result = self.session.evaluate(elem, coord_ang, need_forces=True)

@@ -177,3 +177,11 @@ def test_auto_sentinel_never_survives_dispatch() -> None:
         calc_cfg = {"backend": backend, "precision": "auto"}
         apply_effective_precision(calc_cfg, None)
         assert calc_cfg["precision"] != "auto", backend
+
+
+def test_mace_rejects_typo_in_yaml_precision():
+    from pdb2reaction.backends import BackendError, apply_effective_precision
+
+    with pytest.raises(BackendError, match="f64"):
+        apply_effective_precision({"backend": "mace", "precision": "f64",
+                                   "default_dtype": "float32"}, None)

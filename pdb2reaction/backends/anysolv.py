@@ -50,7 +50,8 @@ class AnySolvCorrection:
             raise ValueError("AnySolv returned non-finite energy/forces or an invalid force shape")
         return float(energy), forces
 
-    def compute(self, symbols, coordinates, *, need_forces=False, need_hessian=False):
+    def compute(self, symbols, coordinates, *, need_forces=False, need_hessian=False,
+                active_dofs=None):
         coordinates = np.asarray(coordinates, dtype=np.float64).reshape(len(symbols), 3)
         if not np.isfinite(coordinates).all():
             raise ValueError("AnySolv coordinates must be finite")
@@ -58,15 +59,16 @@ class AnySolvCorrection:
         hessian = None
         if need_hessian:
             n = coordinates.size
-            hessian = np.empty((n, n), dtype=np.float64)
+            active = np.arange(n) if active_dofs is None else np.asarray(active_dofs, dtype=int)
+            hessian = np.zeros((n, n), dtype=np.float64)
             step = self.hessian_step
-            for column in range(n):
+            for column in active:
                 plus, minus = coordinates.copy(), coordinates.copy()
                 plus.flat[column] += step
                 minus.flat[column] -= step
                 _, fp = self._predict(symbols, plus)
                 _, fm = self._predict(symbols, minus)
-                hessian[:, column] = -(fp - fm).reshape(-1) / (2 * step)
+                hessian[active, column] = -(fp - fm).reshape(-1)[active] / (2 * step)
             hessian = 0.5 * (hessian + hessian.T)
         return energy, forces if need_forces or need_hessian else None, hessian
 
