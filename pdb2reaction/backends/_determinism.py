@@ -48,9 +48,7 @@ def is_deterministic_active() -> bool:
 
 def validate_uma_workers(workers) -> None:
     if (is_deterministic_active() or is_deterministic_requested()) and int(workers or 1) > 1:
-        from .base import BackendError
-
-        raise BackendError(
+        raise ValueError(
             "--deterministic requires --uma-workers 1 because it cannot control Ray workers."
         )
 

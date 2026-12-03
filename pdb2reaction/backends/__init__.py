@@ -438,7 +438,10 @@ def create_calculator(backend: str = "uma", **kwargs) -> MLIPCalculator:
         validate_uma_workers,
     )
     if backend == "uma":
-        validate_uma_workers(kwargs.get("workers"))
+        try:
+            validate_uma_workers(kwargs.get("workers"))
+        except ValueError as exc:
+            raise BackendError(str(exc)) from None
     if is_deterministic_requested():
         setup_deterministic()
     if backend == "aimnet2" and is_deterministic_active():
@@ -508,7 +511,10 @@ def create_ase_calculator(backend: str = "uma", **kwargs):
         validate_uma_workers,
     )
     if backend == "uma":
-        validate_uma_workers(kwargs.get("workers"))
+        try:
+            validate_uma_workers(kwargs.get("workers"))
+        except ValueError as exc:
+            raise BackendError(str(exc)) from None
     if is_deterministic_requested():
         setup_deterministic()
     if backend == "aimnet2" and is_deterministic_active():
