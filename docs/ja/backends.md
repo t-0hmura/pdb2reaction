@@ -99,6 +99,10 @@ pdb2reaction all -i r.pdb p.pdb -q -1 --tsopt --deterministic
 
 `--hessian-calc-mode` で Hessian の計算方式を選びます。`FiniteDifference`（デフォルト）は力の中心差分を取り、`Analytical` は選んだデバイスで 2 階の自動微分を行います。UMA、ORB、MACE、AIMNet2、DFT は解析 Hessian を計算でき、自作の calculator は `FiniteDifference` だけに対応します。
 
+GPU では、UMA とバッチ推論に対応した ORB が差分 Hessian の変位をまとめて評価します。一度に評価する構造数は、通常は GPU の空きメモリから決めます。`--deterministic` では、GPU の総メモリの 80% から Hessian 計算前にプロセスが予約したメモリを引いた容量を使います。メモリ不足で構造数を減らす場合、`--deterministic` では Hessian の列の分け方が実行間で変わり得ることを警告します。CPU、複数ワーカーの UMA、UMA の `tf32`、UMA の単原子計算では逐次評価します。
+
+UMA と ORB は、`sp` 以外の計算コマンドで既定でモデルをコンパイルします。初回の評価に時間がかかり、以降の評価が速くなります。`--no-compile` で無効にできます。解析 Hessian と UMA の 1 ワーカーの `tf32` では、コンパイル済みのモデルを使いません。CPU で C++ コンパイラが見つからない場合、既定の動作では警告を出して計算を続け、`--compile` を明示した場合は案内を表示して停止します。
+
 ## 溶媒補正
 
 MLIPバックエンドでは、`--solvent NAME`で暗黙溶媒の補正を加えられます。溶媒を指定したときのデフォルトはxTBのALPBです。高速・高精度とされる溶媒補正MLモデルのAnySolvも選べます。MoEモデルの利用には、別途申請などの手順が必要です。`--solvent none`（デフォルト）では補正しません。DFTバックエンドと`dft`コマンドでは、PySCFのPCM/SMDを使います。

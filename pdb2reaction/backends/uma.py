@@ -44,7 +44,10 @@ except Exception:
 from pysisyphus.constants import BOHR2ANG, ANG2BOHR, AU2EV
 
 from .base import MLIPCalculator, BackendError, normalize_hessian_calc_mode
-from pdb2reaction.core.compile_policy import resolve_compile
+from pdb2reaction.backends._fd_batch import (
+    batched_fd_columns, batching_allowed, deterministic_batch_budget,
+)
+from pdb2reaction.core.compile_policy import CompileRequest, resolve_compile
 from pdb2reaction.core.defaults import DEFAULT_UMA_MODEL
 
 
@@ -334,7 +337,7 @@ class UMAcore:
         mod = getattr(mdl, "module", mdl)
         return getattr(mod, "backbone", None)
 
-    def _ase_to_batch(self, atoms: Atoms):
+    def _atomic_data(self, atoms: Atoms):
         backbone = self._model_backbone()
         default_max_neigh = getattr(backbone, "max_neighbors", None) if backbone is not None else None
         default_radius = getattr(backbone, "cutoff", None) if backbone is not None else None
@@ -367,12 +370,19 @@ class UMAcore:
             r_data_keys=["spin", "charge"],
         )
         data.dataset = self.task_name
-        batch = self._collater([data], otf_graph=True)
+        return data
+
+    def _ase_to_batch(self, atoms: Atoms):
         # FAIR-Chem owns the device transfer. Since 2.22 its first prediction
         # prepares the still-CPU model from this batch before moving both to
         # the execution device.
         # First-call mismatch analysis: https://github.com/t-0hmura/pdb2reaction/pull/298
-        return batch
+        return self._collater([self._atomic_data(atoms)], otf_graph=True)
+
+    def _forces_batch(self, geometries: list[np.ndarray]) -> torch.Tensor:
+        data = [self._atomic_data(Atoms(self.elem, positions=coords)) for coords in geometries]
+        batch = self._collater(data, otf_graph=True)
+        return self.predict.predict(batch)["forces"].detach()
 
     def compute(
         self,
@@ -459,7 +469,7 @@ class UMACalculator(MLIPCalculator):
         radius: Optional[float] = None,
         r_edges: bool = False,
         precision: str = "fp32",
-        compile_model: bool = False,
+        compile_model: CompileRequest = False,
         out_hess_torch: bool = True,
         print_vram: bool = True,
         # Base class parameters
@@ -549,6 +559,7 @@ class UMACalculator(MLIPCalculator):
         vram_base_alloc: Optional[float] = None,
         vram_base_reserved: Optional[float] = None,
         vram_total: Optional[float] = None,
+        pre_probe_peaks: tuple[int, int] = (0, 0),
     ) -> None:
         hessian_vram_summary = ""
         hessian_vram_detail = None
@@ -557,8 +568,9 @@ class UMACalculator(MLIPCalculator):
             torch.cuda.synchronize(device=dev)
             base_alloc = float(vram_base_alloc or 0.0)
             base_reserved = float(vram_base_reserved or 0.0)
-            peak_alloc = max(float(torch.cuda.max_memory_allocated(device=dev)) - base_alloc, 0.0) / 1e9
-            peak_reserved_abs = float(torch.cuda.max_memory_reserved(device=dev))
+            peak_alloc_abs = max(torch.cuda.max_memory_allocated(device=dev), pre_probe_peaks[0])
+            peak_alloc = max(peak_alloc_abs - base_alloc, 0.0) / 1e9
+            peak_reserved_abs = float(max(torch.cuda.max_memory_reserved(device=dev), pre_probe_peaks[1]))
             peak_reserved = max(peak_reserved_abs - base_reserved, 0.0) / 1e9
             total_vram = float(vram_total or torch.cuda.get_device_properties(dev).total_memory) / 1e9
             remaining_vram = max((total_vram * 1e9) - peak_reserved_abs, 0.0) / 1e9
@@ -637,6 +649,20 @@ class UMACalculator(MLIPCalculator):
         active_atoms = [i for i in range(n_atoms) if i not in frozen_set]
         active_dof_idx = [3 * i + j for i in active_atoms for j in range(3)]
 
+        # On the native torch-model path, read forces directly as a
+        # device tensor and assemble each column without a GPU->CPU->GPU
+        # round-trip (and without the per-displacement scalar energy sync). The
+        # NumPy round-trip is retained for non-native providers.
+        native_tensor = getattr(core, "has_torch_model", False) and not getattr(
+            core, "parallel_predict", False
+        )
+
+        can_batch = (
+            native_tensor and batching_allowed(dev)
+            and core.precision != "tf32" and n_atoms > 1 and bool(active_dof_idx)
+        )
+        budget = deterministic_batch_budget(dev) if can_batch else None
+
         res0 = core.compute(coord_ang, forces=True, hessian=False)
         energy0_eV = res0["energy"]
         F0 = res0["forces"]
@@ -660,15 +686,25 @@ class UMACalculator(MLIPCalculator):
         coord_plus = coord_ang.copy()
         coord_minus = coord_ang.copy()
 
-        # On the native torch-model path, read forces directly as a
-        # device tensor and assemble each column without a GPU->CPU->GPU
-        # round-trip (and without the per-displacement scalar energy sync). The
-        # NumPy round-trip is retained for non-native providers.
-        native_tensor = getattr(core, "has_torch_model", False) and not getattr(
-            core, "parallel_predict", False
-        )
+        completed = 0
+        pre_probe_peaks = (0, 0)
+        if can_batch:
+            if self.print_vram:
+                pre_probe_peaks = (
+                    torch.cuda.max_memory_allocated(dev),
+                    torch.cuda.max_memory_reserved(dev),
+                )
+            for start, completed, columns in batched_fd_columns(
+                coord_ang, active_dof_idx, eps_ang, dev, hessian_dtype, core._forces_batch,
+                deterministic_budget=budget,
+            ):
+                if _partial_alloc:
+                    H[start:completed, :] = columns
+                else:
+                    H[:, active_dof_idx[start:completed]] = columns.T
+                del columns
 
-        for i_local, k in enumerate(active_dof_idx):
+        for i_local, k in enumerate(active_dof_idx[completed:], start=completed):
             a = k // 3
             c = k % 3
             coord_plus[a, c] = coord_ang[a, c] + eps_ang
@@ -717,7 +753,12 @@ class UMACalculator(MLIPCalculator):
                 H.index_fill_(1, fidx, 0.0)
             H = H.view(n_atoms, 3, n_atoms, 3)
 
-        return {"energy": energy0_eV, "forces": np.asarray(F0, dtype=np.float64).reshape(-1, 3), "hessian": H}
+        return {
+            "energy": energy0_eV,
+            "forces": np.asarray(F0, dtype=np.float64).reshape(-1, 3),
+            "hessian": H,
+            "pre_probe_peaks": pre_probe_peaks,
+        }
 
     # PySisyphus API (override base to use GPU path + torch Hessian)
 
@@ -813,6 +854,7 @@ class UMACalculator(MLIPCalculator):
             vram_base_alloc=vram_base_alloc,
             vram_base_reserved=vram_base_reserved,
             vram_total=vram_total,
+            pre_probe_peaks=res.get("pre_probe_peaks", (0, 0)),
         )
 
         partial_meta = self._build_partial_hessian_meta(len(elem))
@@ -834,7 +876,7 @@ class UMAASECalculator(FAIRChemCalculator):
         workers: int = 1,
         workers_per_node: int = 1,
         precision: str = "fp32",
-        compile_model: bool = False,
+        compile_model: CompileRequest = False,
     ):
         if device == "auto":
             device = "cuda" if torch.cuda.is_available() else "cpu"

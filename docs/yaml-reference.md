@@ -144,7 +144,7 @@ calc:
  charge: 0 # Total charge; used only when written here (no built-in default); -q and -l override it
  spin: 1 # Spin multiplicity 2S+1 (overridden by CLI -m)
  model: uma-s-1p2p1 # UMA: uma-s-1p2p1 | uma-s-1p2p1-ft-d4rev | uma-s-1p2 | uma-m-1p1. Without a model set, backend orb / mace / aimnet2 uses orbmol-v2 / MACE-OMOL-0 / aimnet2
- compile_model: null # UMA and ORB: true compiles the model with torch.compile, as --compile does (never for the analytical Hessian); null or false does not
+ compile_model: null # UMA and ORB: null uses the command default (on except in sp). true enables compilation, false disables it. Analytical Hessians use uncompiled models.
  task_name: omol # Task tag recorded in UMA batches
  device: auto # Device: "cuda", "cpu", or "auto"
  max_neigh: null # Maximum neighbors for graph construction

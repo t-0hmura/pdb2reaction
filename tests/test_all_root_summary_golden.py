@@ -555,6 +555,8 @@ SCENARIOS = [
 
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=[s.name for s in SCENARIOS])
 def test_all_root_outputs_match_golden(tmp_path, monkeypatch, scenario):
+    # The stub calculators run no model. Make provenance independent of the host compiler.
+    monkeypatch.setattr("pdb2reaction.core.compile_policy.find_compiler", lambda device: None)
     run = invoke(tmp_path, monkeypatch, scenario)
     current = snapshot(run, tmp_path)
     golden_json = GOLDEN_DIR / f"{scenario.name}.summary.json"

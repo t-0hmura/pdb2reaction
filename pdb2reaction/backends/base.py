@@ -16,6 +16,9 @@ import time
 from typing import Any, Dict, List, Optional, Sequence
 
 import click
+from pdb2reaction.backends._fd_batch import (
+    ForceBatch, batched_fd_columns, batching_allowed, deterministic_batch_budget,
+)
 from pdb2reaction.core.output import emit, verbose_level
 import numpy as np
 import torch
@@ -282,6 +285,10 @@ class MLIPCalculator(Calculator):
 
     # FD Hessian (CPU, used by non-UMA backends)
 
+    def _fd_force_batch(self, elem: Sequence[str]) -> Optional[ForceBatch]:
+        """Optional device predictor for batched displacement forces."""
+        return None
+
     def _build_fd_hessian_cpu(
         self,
         elem: Sequence[str],
@@ -302,6 +309,10 @@ class MLIPCalculator(Calculator):
         active_atoms = [i for i in range(n_atoms) if i not in frozen_set]
         active_dof_idx = [3 * i + j for i in active_atoms for j in range(3)]
 
+        device = torch.device(self.device_str if str(self.device_str).startswith("cuda") else "cpu")
+        predict_batch = self._fd_force_batch(elem) if batching_allowed(device) else None
+        budget = deterministic_batch_budget(device) if active_dof_idx and predict_batch is not None else None
+
         # Base point
         e0, F0 = self._compute_energy_forces_ev(elem, coord_ang)
         F0 = np.asarray(F0, dtype=np.float64).reshape(n_atoms, 3)
@@ -321,7 +332,20 @@ class MLIPCalculator(Calculator):
         coord_plus = coord_ang.copy()
         coord_minus = coord_ang.copy()
 
-        for i_local, k in enumerate(active_dof_idx):
+        completed = 0
+        if predict_batch is not None:
+            for start, completed, columns in batched_fd_columns(
+                coord_ang, active_dof_idx, eps_ang, device, torch.float64, predict_batch,
+                deterministic_budget=budget,
+            ):
+                columns_np = columns.cpu().numpy()
+                if _partial_alloc:
+                    H[start:completed, :] = columns_np
+                else:
+                    H[:, active_dof_idx[start:completed]] = columns_np.T
+                del columns
+
+        for i_local, k in enumerate(active_dof_idx[completed:], start=completed):
             a = k // 3
             c = k % 3
 

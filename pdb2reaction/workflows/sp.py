@@ -149,7 +149,7 @@ logger = logging.getLogger(__name__)
 @add_solvent_xtb_cmd_option()
 @add_ml_charge_spin_options(allow_ref_pdb=False)
 @add_precision_option()
-@add_compile_option()
+@add_compile_option(auto=False)
 @add_backend_model_option()
 @add_calc_file_option()
 @add_deterministic_option()
@@ -247,7 +247,7 @@ def cli(
         )
         apply_backend_defaults(calc_cfg)
         from pdb2reaction.core.compile_policy import apply_compile_option
-        apply_compile_option(calc_cfg, compile_model)
+        apply_compile_option(calc_cfg, compile_model, auto=False)
 
         # YAML uses human-facing 1-based atom indices; pysisyphus and the
         # calculator adapters use 0-based indices internally.

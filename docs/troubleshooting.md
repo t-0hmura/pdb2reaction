@@ -43,7 +43,7 @@ Find your symptom in the quick table, then read the fix in the section it points
 Before a long run, check that:
 
 - A Hugging Face login is set up on this machine (needed for the default UMA model).
-- A compiler is on `PATH` (`gcc` for UMA on a GPU; `g++` too for `--compile` on a CPU), and Chrome's libraries are installed if you want PNG figures: {ref}`System prerequisites <system-prerequisites>`.
+- A compiler is on `PATH` (`gcc` for UMA on a GPU; `g++` for model compilation on a CPU), and Chrome's libraries are installed if you want PNG figures: {ref}`System prerequisites <system-prerequisites>`.
 - Your input PDB/mmCIF structures contain hydrogens and element symbols.
 - When you pass several PDBs, they share the same atoms in the same order.
 
@@ -123,7 +123,7 @@ First confirm that the optional packages are installed in the active environment
 | ORB import still fails after installing the package | A package in the environment conflicts with `orb-models` | Fix the package that the import error names. |
 | `torch.cuda.is_available()` returns `False`, or a CUDA runtime error at import | The PyTorch build does not match the GPU or driver of the node | Check the assigned GPU, the installed wheel, and the driver with `nvidia-smi`, `python -m torch.utils.collect_env`, and `python -m pip check`; the boolean alone does not reveal the cause. The `CUDA Version` that `nvidia-smi` shows is the newest CUDA the driver supports; install a wheel for that CUDA or an older one (`cu126`, `cu130`, `cu132`). A local CUDA toolkit is not needed |
 | `--mep-mode dmf` fails with `DMF mode (--mep-mode dmf) requires ase, cyipopt, and pydmf>=1.2`, or `No module named 'dmf'` | `cyipopt` is missing | Create the environment with cyipopt and PyTorch from conda-forge, as in steps 2–3 of {ref}`Step-by-step installation <step-by-step-installation>`. `pydmf` is installed with `pdb2reaction` |
-| `Missing system prerequisite: C compiler (gcc).`, `C++ compiler (g++).` or `CUDA build tools.` (a PyTorch error `Failed to find C compiler` or `No working C++ compiler found`) | No compiler on `PATH`, or no CUDA headers or `ptxas`: UMA on a GPU compiles code at run time for speed, as do UMA and ORB with `--compile` | Load gcc and CUDA from the system (for example, with `module load`), or run `conda install -c conda-forge cuda-nvcc` and reactivate the environment; then rerun the command |
+| `Missing system prerequisite: C compiler (gcc).`, `C++ compiler (g++).` or `CUDA build tools.` (a PyTorch error `Failed to find C compiler` or `No working C++ compiler found`) | No compiler on `PATH`, or no CUDA headers or `ptxas`: UMA on a GPU and model compilation for UMA or ORB need these tools at run time | Load gcc and CUDA from the system (for example, with `module load`), or run `conda install -c conda-forge cuda-nvcc` and reactivate the environment; then rerun the command |
 | Plot export fails (`Missing system prerequisite: Chrome for PNG export.`) | Headless Chrome is not installed, or an operating-system library it needs is missing | Run `plotly_get_chrome -y` once, then install the libraries in {ref}`System prerequisites <system-prerequisites>` |
 
 ### DMF is unusually slow inside IPOPT

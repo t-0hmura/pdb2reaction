@@ -24,7 +24,7 @@ pip install pdb2reaction
 plotly_get_chrome -y
 ```
 
-GPU での UMA と `--compile` にはコンパイラが、画像（PNG・JPEG・SVG・PDF）の出力には Chrome のライブラリが要ります。足りないときは先に入れてください: {ref}`システムの前提パッケージ <ja-system-prerequisites>`。
+GPU での UMA とモデルのコンパイルにはコンパイラが、画像（PNG・JPEG・SVG・PDF）の出力には Chrome のライブラリが要ります。足りないときは先に入れてください: {ref}`システムの前提パッケージ <ja-system-prerequisites>`。
 
 最後に、UMA モデルをダウンロードできるように **Hugging Face Hub** にログインします。無料の HF アカウントと読み取り専用トークンが要り、UMA モデルのページでライセンスへの同意が要ることもあります:
 
@@ -59,7 +59,7 @@ AnySolvを使う場合は`pip install 'pdb2reaction[anysolv]'`で任意依存を
 
 `pip install pdb2reaction` では、コンパイラと Chrome が使うライブラリは入りません。ワークステーションには通常ありますが、最小構成のコンテナや素のクラスターノードにはないことが多いです。
 
-- **UMA と `--compile` 用のコンパイラ:** GPU で UMA を使うときと、GPU で `--compile` を付けるときは、C コンパイラ（`gcc`）が要ります。CPU で `--compile` を付けるときは、C++ コンパイラ（`g++`）が要ります。
+- **コンパイラ:** GPU で UMA を使うときと、GPU でモデルをコンパイルするときは、C コンパイラ（`gcc`）が必要です。CPU でのモデルのコンパイルには C++ コンパイラ（`g++`）が必要です。
 - **Chrome 用のライブラリ:** PNG・JPEG・SVG・PDF の図（`energy-diagram`、`trj2fig`、`all` の図）はヘッドレス Chrome で描きます。`plotly_get_chrome -y` でダウンロードした Chrome は、下の OS のライブラリを読み込みます。
 
 Ubuntu/Debian（Ubuntu 22.04 と Debian 12 では `libasound2t64` の代わりに `libasound2` と書きます。root なら `sudo` は不要）:
@@ -131,7 +131,7 @@ sudo dnf install -y alsa-lib at-spi2-atk at-spi2-core atk ca-certificates cairo 
     plotly_get_chrome -y
     ```
 
-    GPU での UMA と `--compile` が使うコンパイラと、Chrome が使うライブラリはシステムのパッケージです: {ref}`システムの前提パッケージ <ja-system-prerequisites>` を参照してください。
+    GPU での UMA とモデルのコンパイルに必要なコンパイラと、Chrome が使うライブラリはシステムのパッケージです: {ref}`システムの前提パッケージ <ja-system-prerequisites>` を参照してください。
 
     aarch64 では、UMA が `fairchem-core` を通して読み込む `warp-lang` 1.18.0 の wheel が glibc 2.35 を必要とし、それより古いシステム（`ldd --version` で確認できます）では import が `GLIBC_2.35' not found` で止まります。その場合は `warp-lang==1.17.0` をインストールしてください。
 

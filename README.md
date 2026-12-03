@@ -46,7 +46,7 @@ Without `-c`, the input structures are used as they are; set the total charge wi
 
 ## Installation
 
-Requirements: Linux, Python 3.12 (recommended) or 3.13, and an NVIDIA GPU with the official PyTorch 2.13 CUDA wheel for your driver (`cu130` recommended). UMA on a GPU and `--compile` need a compiler, and image export needs Chrome's OS libraries: see [System prerequisites](docs/installation.md#system-prerequisites).
+Requirements: Linux, Python 3.12 (recommended) or 3.13, and an NVIDIA GPU with the official PyTorch 2.13 CUDA wheel for your driver (`cu130` recommended). UMA on a GPU and model compilation need a compiler, and image export needs Chrome's OS libraries: see [System prerequisites](docs/installation.md#system-prerequisites).
 
 ```bash
 # 1. CUDA-enabled PyTorch (choose the official 2.13 wheel for your driver/GPU)

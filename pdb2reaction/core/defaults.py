@@ -70,9 +70,7 @@ CALC_KW_DEFAULT: Dict[str, Any] = {
     # "user named no precision" distinguishable from an explicit "--precision fp32";
     # a literal "fp32" here dispatched reduced precision to ORB and MACE.
     "precision": "auto",
-    # None (unset) | True | False. UMA and ORB run uncompiled unless --compile or
-    # True asks for torch.compile (core.compile_policy). The sentinel keeps
-    # "user named nothing" apart from an explicit False for the CLI/YAML check.
+    # None lets the command select the compilation default. True and False are explicit.
     "compile_model": None,
     "hessian_calc_mode": "FiniteDifference",
     "out_hess_torch": True,

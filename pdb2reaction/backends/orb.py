@@ -21,7 +21,9 @@ from .base import (
     _prepare_model_for_autograd_hessian,
     _restore_model_after_autograd_hessian,
 )
-from pdb2reaction.core.compile_policy import resolve_compile
+from pdb2reaction.backends._fd_batch import ForceBatch
+from pdb2reaction.backends._orb_force_batch import orb_force_batch
+from pdb2reaction.core.compile_policy import CompileRequest, resolve_compile
 from pdb2reaction.core.defaults import DEFAULT_ORB_MODEL
 
 def _is_conservative_orb_model(model_name: str) -> bool:
@@ -102,7 +104,7 @@ class OrbCalculator(MLIPCalculator):
         # finite-difference Hessians.  Callers may request "float32-high"
         # explicitly for screening.
         precision: str = "float64",
-        compile_model: bool = False,
+        compile_model: CompileRequest = False,
         # Base class parameters
         charge: int = 0,
         spin: int = 1,
@@ -277,6 +279,22 @@ class OrbCalculator(MLIPCalculator):
 
         raise BackendError("Failed to build ORBCalculator.")
 
+    def _fd_force_batch(self, elem) -> Optional[ForceBatch]:
+        from ase import Atoms
+
+        predict = orb_force_batch(self._ase_calc, self._model_obj)
+        if predict is None:
+            return None
+
+        def forces(geometries):
+            atoms_list = [
+                Atoms(list(elem), positions=coords, info={"charge": int(self.charge), "spin": int(self.mult)})
+                for coords in geometries
+            ]
+            return predict(atoms_list)
+
+        return forces
+
     def _compute_energy_forces_ev(self, elem, coord_ang):
         from ase import Atoms
 
@@ -434,7 +452,7 @@ class OrbASECalculator:
         model: str = DEFAULT_ORB_MODEL,
         device: str = "auto",
         precision: str = "float64",
-        compile_model: bool = False,
+        compile_model: CompileRequest = False,
     ):
         calc = OrbCalculator(
             model=model, device=device, precision=precision,

@@ -24,7 +24,7 @@ pip install pdb2reaction
 plotly_get_chrome -y
 ```
 
-UMA on a GPU and `--compile` need a compiler, and image export (PNG, JPEG, SVG, PDF) needs Chrome's libraries. Install them first if they are missing: {ref}`System prerequisites <system-prerequisites>`.
+UMA on a GPU and model compilation need a compiler, and image export (PNG, JPEG, SVG, PDF) needs Chrome's libraries. Install them first if they are missing: {ref}`System prerequisites <system-prerequisites>`.
 
 Finally, log in to **Hugging Face Hub** so that UMA models can be downloaded. This needs a free HF account with a read-only token, and you may need to accept the license on the UMA model page:
 
@@ -59,7 +59,7 @@ Install the optional dependency with `pip install 'pdb2reaction[anysolv]'` to us
 
 `pip install pdb2reaction` does not install a compiler or the libraries Chrome needs. A workstation usually has them; a minimal container or a bare cluster node often does not.
 
-- **A compiler for UMA and `--compile`.** UMA on a GPU and `--compile` on a GPU need a C compiler (`gcc`); `--compile` on a CPU needs a C++ compiler (`g++`).
+- **Compilers.** UMA on a GPU and model compilation on a GPU need a C compiler (`gcc`). Model compilation on a CPU needs a C++ compiler (`g++`).
 - **Libraries for Chrome.** PNG, JPEG, SVG and PDF figures (`energy-diagram`, `trj2fig`, and the diagrams of `all`) are drawn by headless Chrome, which `plotly_get_chrome -y` downloads. Chrome loads the operating-system libraries below.
 
 Ubuntu/Debian (on Ubuntu 22.04 and Debian 12, write `libasound2` instead of `libasound2t64`; drop `sudo` if you are root):
@@ -134,7 +134,7 @@ If you prefer to build the environment piece by piece:
     plotly_get_chrome -y
     ```
 
-    The compiler that UMA and `--compile` need and the libraries Chrome needs are system packages: see {ref}`System prerequisites <system-prerequisites>`.
+    The compilers for UMA and model compilation and the libraries Chrome needs are system packages: see {ref}`System prerequisites <system-prerequisites>`.
 
     On aarch64, the `warp-lang` 1.18.0 wheel, which UMA loads through `fairchem-core`, needs glibc 2.35 and stops the import with `GLIBC_2.35' not found` on older systems (`ldd --version`); there, install `warp-lang==1.17.0`.
 
