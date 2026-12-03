@@ -179,6 +179,7 @@ def _fake_ts_optimizer(*, first_cycles, target_mode_is_negative=None):
         def __init__(self, geometry, **kwargs):
             self.geometry = geometry
             self.max_cycles = kwargs.get("max_cycles")
+            self.initial_hessian_is_guess = kwargs.get("initial_hessian_is_guess", False)
             self.final_fn = Path(kwargs["out_dir"]) / "final_geometry.xyz"
             self.saddle_imaginary_threshold_cm = DEFAULT_FREQUENCY_ZERO_CUTOFF_CM
             self.forces = []
@@ -200,7 +201,7 @@ def _fake_ts_optimizer(*, first_cycles, target_mode_is_negative=None):
 def _run_hessian_family(
     monkeypatch, tmp_path, *, max_cycles, first_cycles, flatten=True,
     freqs=TWO_IMAGINARY, flatten_moves=True, ref_mode=False,
-    target_mode_is_negative=None,
+    target_mode_is_negative=None, read_hess=False,
 ):
     import pdb2reaction.io.hessian_cache as hessian_cache
 
@@ -243,7 +244,17 @@ def _run_hessian_family(
         np.save(mode_path, np.array([1.0, 0.0, 0.0]))
         args += ["--ref-mode", str(mode_path)]
 
+    if read_hess:
+        seed = tmp_path / "seed.npy"
+        np.save(seed, -np.eye(3))
+        args += ["--read-hess", str(seed)]
+
     result = CliRunner().invoke(root_cli, args)
+    if read_hess:
+        assert len(optimizer_cls.instances) > 1, result.output
+        first, *retries = optimizer_cls.instances
+        assert first.initial_hessian_is_guess
+        assert all(not attempt.initial_hessian_is_guess for attempt in retries)
     result_json = out_dir / "result.json"
     assert result_json.is_file(), result.output
     return json.loads(result_json.read_text(encoding="utf-8")), result
@@ -304,3 +315,9 @@ def test_hessian_family_without_flatten_reports_no_skip_reason(
     assert payload["flatten_requested"] is False, result.output
     assert payload["flatten_enabled"] is False
     assert payload["flatten_skip_reason"] is None
+
+
+def test_flatten_retries_do_not_treat_fresh_hessians_as_guesses(tmp_path, monkeypatch):
+    _run_hessian_family(
+        monkeypatch, tmp_path, max_cycles=3, first_cycles=1, read_hess=True,
+    )

@@ -3075,8 +3075,10 @@ def _tsopt_summary_metadata(payload: Dict[str, Any]) -> Dict[str, Any]:
 def _read_imaginary_frequency(
     freq_dir: Path,
     frequency_zero_cutoff_cm: Optional[float] = None,
+    *,
+    tsopt_payload: Optional[Dict[str, Any]] = None,
 ) -> Optional[Dict[str, Any]]:
-    """Return diagnostic info about imaginary frequencies if present."""
+    """Read spectrum diagnostics, using the certified TS count when available."""
 
     from pysisyphus.normal_modes import (
         DEFAULT_FREQUENCY_ZERO_CUTOFF_CM,
@@ -3104,10 +3106,18 @@ def _read_imaginary_frequency(
         if not vals:
             return None
         negatives = [v for v in vals if v < -cutoff]
+        tsopt_payload = tsopt_payload or {}
+        n_imag = tsopt_payload.get("n_imaginary_modes")
+        if n_imag is None:
+            n_imag = len(negatives)
+        else:
+            exact_frequencies = tsopt_payload.get("imaginary_frequencies_cm")
+            if exact_frequencies is not None:
+                negatives = exact_frequencies
         nu_imag = min(negatives) if negatives else None
         min_abs_imag = min((abs(v) for v in negatives), default=None)
         return {
-            "n_imag": len(negatives),
+            "n_imag": n_imag,
             "nu_imag_max_cm": nu_imag,
             "min_abs_imag_cm": min_abs_imag,
             "min_freq_cm": min(vals),
@@ -4733,9 +4743,9 @@ _ALL_PRIMARY_HELP_OPTIONS = frozenset(
     default=False,
     show_default=True,
     help=(
-        "Skip the final PHVA/frequency analysis in tsopt. The TS structure is "
-        "retained with unverified saddle order, and IRC and the later stages of "
-        "that segment are skipped; other segments continue."
+        "Skip post-convergence frequency analysis in tsopt. The optimizer's "
+        "saddle check still runs when enabled. When frequency analysis is skipped, "
+        "that segment stops before IRC and other segments continue."
     ),
 )
 @click.option(
@@ -7194,6 +7204,7 @@ def cli(
                 ts_freq_info = _read_imaginary_frequency(
                     freq_root / "TS",
                     tsopt_payload.get("frequency_zero_cutoff_cm"),
+                    tsopt_payload=tsopt_payload,
                 )
                 if ts_freq_info is not None:
                     record["ts_imag"] = ts_freq_info
@@ -7769,6 +7780,7 @@ def cli(
                     _read_imaginary_frequency(
                         freq_root / "TS",
                         _tsopt_payload.get("frequency_zero_cutoff_cm"),
+                        tsopt_payload=_tsopt_payload,
                     )
                     if do_thermo and _endpoint_stop is None
                     else None

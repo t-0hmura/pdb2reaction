@@ -98,7 +98,7 @@ N より前のセグメントはそのまま残し、セグメント N 以降の
 | 収束、n_imag = 1 | IRC を実行し、IRC の両端を最適化します。 |
 | 収束、n_imag ≥ 2 | 警告を出し、MEP の方向に最もよく合う虚振動（合うものが無ければ最も低い虚振動）に沿って IRC を実行します。結果は `partial` です。 |
 | 収束、n_imag = 0 | IRC の前で止まります。 |
-| 未収束（サイクル上限か `--stop-plateau`）、`--skip-final-freq`（最後の Hessian を省く） | IRC の前で止まります。 |
+| 未収束（サイクル上限か `--stop-plateau`）、`--skip-final-freq` で収束後の振動解析を省略 | IRC の前で止まります。 |
 | 最後の Hessian がエラーで失敗 | 実行全体が止まり（`execution_status` が `failed`、終了コード 1）、後のセグメントは処理しません。 |
 
 IRC の前で止まったセグメントは IRC とその後の段を行わず、結果は `success` になりません。TS のファイルは `segments/seg_NN/ts/` に残ります。ほかのセグメントは後処理を続けます。`irc_plot_all.png` は全セグメントに IRC があるときだけ描きます。TS 最適化の終わり方の一覧は [`tsopt` の「TS の判定」](tsopt.md#ts-の判定) にあります。

@@ -567,3 +567,34 @@ def test_all_root_outputs_match_golden(tmp_path, monkeypatch, scenario):
     assert meta == json.loads(golden_meta.read_text(encoding="utf-8"))
     expected_log = golden_log.read_text(encoding="utf-8") if golden_log.is_file() else None
     assert current["summary_log"] == expected_log
+
+
+@pytest.mark.parametrize("name", ["ts_only_post", "mep_post_two_segments"])
+def test_thermo_summary_keeps_tsopt_imaginary_count_near_cutoff(tmp_path, monkeypatch, name):
+    write_ts_result = ts_result
+
+    def two_imaginary_modes(*args, **kwargs):
+        payload = write_ts_result(*args, **kwargs)
+        payload.update(n_imaginary_modes=2, n_negative_modes=2,
+                       imaginary_frequencies_cm=[-500., -5.00004],
+                       saddle_validation="higher_order")
+        return payload
+
+    monkeypatch.setitem(globals(), "ts_result", two_imaginary_modes)
+    original_freq = PipelineStubs._freq
+
+    def freq_with_rounded_cutoff(self, out, args):
+        original_freq(self, out, args)
+        frequencies = out / "frequencies_cm-1.txt"
+        if "-500.0" in frequencies.read_text():
+            frequencies.write_text("1 -500.0000\n2 -5.0000\n3 980.0000\n")
+
+    monkeypatch.setattr(PipelineStubs, "_freq", freq_with_rounded_cutoff)
+    scenario = next(s for s in SCENARIOS if s.name == name)
+    run = invoke(tmp_path, monkeypatch, scenario)
+    assert run.exit_code == 0, run.output
+    segments = json.loads((run.out / "summary.json").read_text())["post_segments"]
+    assert segments
+    for segment in segments:
+        assert segment["ts_imag"]["n_imag"] == 2
+        assert segment["ts_imag"]["min_abs_imag_cm"] == 5.00004

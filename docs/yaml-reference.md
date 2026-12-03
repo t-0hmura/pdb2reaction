@@ -462,7 +462,7 @@ hessian_dimer:
    bias_translation: false # Bias translational search
    bias_gaussian_dot: 0.1 # Gaussian bias dot product
    seed: null # RNG seed for rotations
-   write_orientations: false # Write rotation orientations (explicit true is allowed)
+   write_orientations: false # Write Dimer directions at each force evaluation
    forward_hessian: true # Propagate Hessian forward
  lbfgs:                    # sibling of `dimer` under `hessian_dimer`, not nested inside it
    # Same keys as the top-level lbfgs section

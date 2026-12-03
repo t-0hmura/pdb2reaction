@@ -98,7 +98,7 @@ Full structure(s) (PDB / mmCIF / XYZ / GJF)
 | Converged, n_imag = 1 | Runs IRC and optimizes both IRC ends. |
 | Converged, n_imag ≥ 2 | Runs IRC, with a warning, along the imaginary mode that best matches the MEP direction (the lowest one when none matches). The result is `partial`. |
 | Converged, n_imag = 0 | Stops before IRC. |
-| Not converged (cycle limit or `--stop-plateau`), or the final Hessian skipped with `--skip-final-freq` | Stops before IRC. |
+| Not converged (cycle limit or `--stop-plateau`), or frequency analysis skipped with `--skip-final-freq` | Stops before IRC. |
 | The final Hessian fails with an error | Stops the whole run (`execution_status` `failed`, exit 1); no later segment is processed. |
 
 A segment that stops before IRC skips IRC and the later stages, and the result is not `success`; its TS files stay in `segments/seg_NN/ts/`. The other segments are still post-processed. `irc_plot_all.png` is drawn only when every segment has an IRC. The full table of how a TS optimization can end is in [`tsopt` → Reading the TS result](tsopt.md#reading-the-ts-result).

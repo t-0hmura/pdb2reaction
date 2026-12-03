@@ -97,6 +97,7 @@ from pdb2reaction.workflows.freq import (
     _calc_energy,
 )
 from pysisyphus.normal_modes import (
+    _expand_mw_mode,
     normalize_frequency_zero_cutoff_cm,
     resolved_imaginary_mask,
 )
@@ -283,6 +284,7 @@ def _flatten_all_imag_modes_for_geom(
     neg_freq_thresh_cm: float,
     flatten_amp_ang: float,
     calculator=None,
+    *, active_atoms: Optional[Sequence[int]] = None,
 ) -> bool:
     """
     Flatten all imaginary modes for a geometry in a single pass.
@@ -298,7 +300,8 @@ def _flatten_all_imag_modes_for_geom(
 
     m3 = np.repeat(masses_amu, 3).reshape(-1, 3)
     for idx in targets:
-        v_mw = modes[idx].detach().cpu().numpy().reshape(-1, 3)
+        mode_mw = _expand_mw_mode(modes[idx], len(masses_amu), active_atoms)
+        v_mw = mode_mw.detach().cpu().numpy().reshape(-1, 3)
         # A returned mode row is a mass-weighted eigenvector q of
         # M^(-1/2) H M^(-1/2).  The Cartesian normal-mode direction is
         # u = M^(-1/2) q / ||M^(-1/2) q||, computed once here (divide by
@@ -1036,6 +1039,7 @@ def cli(
                         tr_projection=geom_cfg["tr_projection"],
                         projection_info=rigid_projection_info,
                         frequency_zero_cutoff_cm=frequency_zero_cutoff_cm,
+                        expand_modes=False,
                     )
                     rigid_projection_info.update({
                         "hessian_space": (
@@ -1072,6 +1076,7 @@ def cli(
                         frequency_zero_cutoff_cm,
                         OPT_FLATTEN_AMP_ANG,
                         calculator=opt_calc,
+                        active_atoms=rigid_projection_info.get("active_atoms"),
                     )
                     if not did_flatten:
                         click.echo("[flatten] No eligible imaginary modes to flatten; stopping.")

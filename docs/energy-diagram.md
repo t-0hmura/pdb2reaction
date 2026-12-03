@@ -85,6 +85,7 @@ See the [generated CLI reference](reference/commands/energy_diagram.md) for ever
 ## Notes
 
 * **At least two values**: fewer values stop the run with `Provide at least two numeric values with -i/--input.`
+* **Finite values**: `nan` and `inf` are rejected.
 * **Several values after one `-i`**: `-i 0 12.5 4.3` is rejected. Repeat `-i` or quote the list.
 * **Label count**: the number of `--label-x` labels must equal the number of values.
 * **Order**: the input order is the order on the x-axis.

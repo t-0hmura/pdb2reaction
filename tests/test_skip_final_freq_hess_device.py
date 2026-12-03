@@ -212,7 +212,7 @@ def test_hessian_family_skip_final_freq_records_skipped_hessian(
     assert payload["imaginary_frequencies_cm"] == []
     assert payload["saddle_order_verified"] is False
     assert phva_calls == []
-    assert SKIP_WARNING in result.output
+    assert "Skipped post-convergence frequency analysis" in result.output
 
 
 def test_hessian_family_plateau_stop_keeps_phva_with_skip_final_freq(
@@ -226,7 +226,7 @@ def test_hessian_family_plateau_stop_keeps_phva_with_skip_final_freq(
     assert payload["hessian_status"] == "completed"
     assert payload["n_imaginary_modes"] == 1
     assert len(phva_calls) == 1
-    assert SKIP_WARNING not in result.output
+    assert "Skipped post-convergence frequency analysis" not in result.output
 
 
 # ----------------------------------------------------------------------- all

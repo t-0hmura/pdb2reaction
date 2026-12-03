@@ -78,7 +78,7 @@ pdb2reaction tsopt -i ts_cand.pdb -q 0 -m 1 --read-hess ts_cand_hess.npy --out-d
 | 収束 | `[tsopt] Converged (n_imag=1).`。n_imag ≥ 2 では `[tsopt] WARNING: Higher-order stationary point (n_imag=N, …)`、n_imag = 0 では `[tsopt] No imaginary mode detected. …` | 0 | final geometry、n_imag、虚振動モード | n_imag ≥ 1 なら IRC へ進み、n_imag = 0 なら IRC の前で止まる |
 | エネルギーが変わらなくなって停止 | `[tsopt] ERROR: Not converged (plateau stop, n_imag=N).` | 1 | final geometry と n_imag | IRC の前で止まる |
 | 未収束で停止（多くは `--max-cycles` に達したとき） | `[tsopt] ERROR: Not converged.` | 1 | final geometry（Hessian なし） | IRC の前で止まる |
-| `--skip-final-freq` を付けて収束 | `[tsopt] Converged; terminal PHVA is unavailable.` | 0 | final geometry（Hessian なし） | 反応モードを確かめられないため、IRC の前で止まる |
+| `--skip-final-freq` を付けて収束 | `[tsopt] Converged; terminal PHVA is unavailable.` | 0 | final geometry（Hessian なし） | IRC の前で止まる |
 | 最後の Hessian の計算に失敗 | `[tsopt] Converged; terminal PHVA is unavailable.` | 1 | final geometry と、`hessian_status: failed` とその理由 | 実行全体が止まる（終了コード 1） |
 
 n_imag は次のように読みます。
@@ -156,7 +156,7 @@ result_tsopt/
 | `--thresh` | プリセット | `baker` | 収束条件（`gau_loose`, `gau`, `gau_tight`, `gau_vtight`, `baker`, `never`） |
 | `--max-cycles` | 整数 | `100000` | 最適化サイクルの上限 |
 | `--stop-plateau/--no-stop-plateau` | フラグ | `False` | エネルギーが変わらなくなったら（直近 50 サイクルの幅が 1e-4 hartree 未満）止め、Hessian を計算 |
-| `--skip-final-freq/--no-skip-final-freq` | フラグ | `False` | 収束後の最後の Hessian を省く |
+| `--skip-final-freq/--no-skip-final-freq` | フラグ | `False` | 収束後の振動解析と振動モードの出力を省く |
 | `--read-hess` | パス | `None` | Hessian を計算せず `.npy` ファイルから読んで開始（Cartesian、Hartree/bohr²、全原子または可動原子だけ） |
 | `--dump-hess` | パス | `None` | final geometry の Hessian を `.npy` ファイルに保存（`freq`・`tsopt`・`irc` の `--read-hess` 用）。最後の Hessian を計算したときだけ書く |
 | `--precision` | `tf32` / `fp32` / `fp64` | バックエンドごと（`uma`: `fp32`、`orb`・`mace`: `fp64`） | バックエンドの精度。`mace` と `aimnet2` は `tf32` を、`aimnet2` は `fp64` を受け付けない（{ref}`MLIP バックエンド: 精度 <ja-precision-by-gpu-class>` を参照） |
@@ -199,8 +199,8 @@ flatten の回数は、Dimer 法でも RS-P-RFO・RS-I-RFO・TRIM でも、YAML 
 * **そのほかの RS-P-RFO の設定**: `trust_norm: max_atom` はステップ全体ではなく原子ごとの変位を制限し（Cartesian 座標だけ）、`hessian_update: ts_bfgs` は Bofill の代わりに TS-BFGS で Hessian を更新します。どちらも信頼半径は変えません。
 * **追加の探索は指定したときだけ**: 収束後は、n_imag が 1 でなくても、自動では追加の探索をしません。`--flatten` を使うか、`rsirfo.saddle_recovery_max_cycles` を `0` より大きくしてください（デフォルト `0`）。後者では、厳密な Hessian に虚振動が無いとき、RS-P-RFO・RS-I-RFO・TRIM がエネルギーの上がる向きにステップを進めます。
 * **併用できない組み合わせ**: `--skip-final-freq` と `--dump-hess`、2 以上の `--uma-workers` と `--hessian-calc-mode Analytical`。
-* **`--skip-final-freq` と `--flatten`**: RS-P-RFO・RS-I-RFO・TRIM では、`--skip-final-freq` を付けると、最後の Hessian を使う `--flatten` も省かれます。
-* **`--read-hess` を RS-P-RFO・RS-I-RFO・TRIM で使う場合**: ファイルの Hessian が最初の厳密な Hessian の代わりになるので、`rsirfo.hessian_init` はデフォルトの `calc` のままにしてください。ほかの値ではエラーで止まります。
+* **`--skip-final-freq` と `--flatten`**: `--skip-final-freq` を指定しても、RS-P-RFO・RS-I-RFO・TRIM は `rsirfo.verify_saddle` が有効（既定）なら最適化中に鞍点を検証します。`--flatten` は省略します。プラトーで停止した場合は、振動解析と虚振動モードの出力を行い、`--flatten` も指定されていれば実行します。
+* **`--read-hess` を RS-P-RFO・RS-I-RFO・TRIM で使う場合**: ファイルの Hessian から最適化を始めるには、`rsirfo.hessian_init` を既定の `calc` にしてください。ほかの値ではエラーで止まります。鞍点の検証には、候補構造で計算した Hessian を使います。
 * **Dimer の方向**: Dimer 法は今の方向を出力先の `.dimer_mode.dat` に書きます。
 * **`--ref-mode` と固定原子**: `--ref-mode` は MEP から反応の方向を与えるだけで、固定境界の扱いは変えません。
 

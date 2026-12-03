@@ -925,6 +925,7 @@ def cli(
             tr_projection=geom_cfg["tr_projection"],
             projection_info=_rigid_projection,
             frequency_zero_cutoff_cm=freq_cfg["zero_cutoff_cm"],
+            expand_modes=False,
         )
         _rigid_projection.update(
             {
@@ -987,9 +988,17 @@ def cli(
         # Write modes and retain their authoritative relative paths for
         # result.json/Results consumers.
         _mode_output_files: list[str] = []
+        active_dof_mask = None
+        if n_write and modes_mw.shape[1] != 3 * _n_atoms:
+            active_dof_mask = torch.as_tensor(
+                np.repeat(~np.isin(np.arange(_n_atoms), freeze_list), 3),
+                device=modes_mw.device,
+            )
         for k, idx in enumerate(order[:n_write], start=1):
             freq = float(freqs_cm[idx])
-            mode_cart_3N = _mw_mode_to_cart(modes_mw[idx], masses_au_t)
+            mode_cart_3N = _mw_mode_to_cart(
+                modes_mw[idx], masses_au_t, active_dof_mask=active_dof_mask
+            )
             out_trj = out_dir_path / f"mode_{k:04d}_{freq:+.2f}cm-1_trj.xyz"
             out_pdb = (
                 out_dir_path / f"mode_{k:04d}_{freq:+.2f}cm-1.pdb"

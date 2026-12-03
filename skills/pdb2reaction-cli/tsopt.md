@@ -43,7 +43,7 @@ The `[tsopt]` verdict line tells how the run ended:
 | `[tsopt] No imaginary mode detected. …` | Converged toward a minimum |
 | `[tsopt] ERROR: Not converged (plateau stop, n_imag=N).` | Stopped on an energy plateau (`--stop-plateau`). Not converged, but the Hessian is always computed and n_imag reported |
 | `[tsopt] ERROR: Not converged.` | Stopped without converging, usually at `--max-cycles`. No Hessian is computed, so n_imag is not reported |
-| `[tsopt] Converged; terminal PHVA is unavailable.` | `--skip-final-freq` or a failed final Hessian; the saddle order is unchecked |
+| `[tsopt] Converged; terminal PHVA is unavailable.` | `--skip-final-freq` (post-convergence frequency analysis skipped) or a failed final Hessian. Neither case reports `n_imag`. RS-P-RFO/RS-I-RFO/TRIM still run the optimizer's saddle check when `rsirfo.verify_saddle` is on (the default). |
 
 A mode counts as imaginary below −5 cm⁻¹, the tsopt cutoff (YAML
 `freq.zero_cutoff_cm`). The warning `[tsopt] WARNING: the leading imaginary

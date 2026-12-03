@@ -69,6 +69,19 @@ def test_exact_frequency_cache_requires_matching_active_atoms(requested, reusabl
     assert (cached is not None) is reusable
 
 
+def test_terminal_cache_keeps_compact_modes_in_their_original_basis():
+    optimizer, geometry = _two_atom_exact_cache()
+    compact_modes = torch.arange(18., dtype=torch.float64).reshape(3, 6)
+    optimizer._last_exact_modes = compact_modes
+
+    reused = tsopt._optimizer_exact_frequency_data(optimizer, geometry)
+
+    assert reused is not None
+    _, modes, projection, _ = reused
+    torch.testing.assert_close(modes, compact_modes)
+    assert projection["active_atoms"] == [0, 1]
+
+
 def test_exact_frequency_cache_detects_restored_full_geometry_mask():
     optimizer, geometry = _two_atom_exact_cache()
     geometry.freeze_atoms = []
@@ -248,7 +261,8 @@ def test_dimer_read_hessian_replaces_the_initial_evaluation(monkeypatch, tmp_pat
     runner.run()
 
     assert hessian_calls == [True]
-    assert torch.equal(runner._raw_hessian_cache_cpu, 2.0 * torch.eye(3, dtype=torch.float64))
+    assert runner._raw_hessian_cache_cpu is None
+    torch.testing.assert_close(runner.stored_hessians[0], torch.eye(3))
 
 
 @pytest.mark.parametrize("key,value", [

@@ -117,6 +117,7 @@ from pdb2reaction.workflows.freq import (
     _frequencies_cm_and_modes,
 )
 from pysisyphus.normal_modes import (
+    _expand_mw_mode,
     DEFAULT_FREQUENCY_ZERO_CUTOFF_CM,
     frequency_criterion_info,
     normalize_frequency_zero_cutoff_cm,
@@ -468,6 +469,8 @@ def _select_flatten_targets_for_geom(
     flatten_sep_cutoff: float,
     flatten_k: int,
     primary_idx: Optional[int] = None,
+    *,
+    active_atoms: Optional[Sequence[int]] = None,
 ) -> List[int]:
     """
     Select a subset of imaginary modes to flatten for a geometry.
@@ -497,7 +500,8 @@ def _select_flatten_targets_for_geom(
     reps_list: List[np.ndarray] = []
 
     for idx in candidates:
-        rep = _representative_atoms_for_mode(modes[idx], flatten_k)
+        mode_mw = _expand_mw_mode(modes[idx], len(coords_ang), active_atoms)
+        rep = _representative_atoms_for_mode(mode_mw, flatten_k)
         if rep.size == 0:
             continue
         rep_coords = coords_ang[rep]
@@ -533,6 +537,8 @@ def _flatten_once_with_modes_for_geom(
     flatten_k: int,
     root: int,
     reference_mode: Optional[np.ndarray] = None,
+    *,
+    active_atoms: Optional[Sequence[int]] = None,
 ) -> bool:
     """
     Flatten extra imaginary modes for a geometry (single pass).
@@ -548,7 +554,8 @@ def _flatten_once_with_modes_for_geom(
         reference /= np.linalg.norm(reference)
         overlaps = []
         for idx in neg_idx_all:
-            v_mw = modes[int(idx)].detach().cpu().numpy().reshape(-1, 3)
+            mode_mw = _expand_mw_mode(modes[int(idx)], len(masses_amu), active_atoms)
+            v_mw = mode_mw.detach().cpu().numpy().reshape(-1, 3)
             v_cart = (v_mw / np.sqrt(m3)).reshape(-1)
             v_cart /= np.linalg.norm(v_cart)
             overlaps.append(abs(float(np.dot(reference, v_cart))))
@@ -563,6 +570,7 @@ def _flatten_once_with_modes_for_geom(
         flatten_sep_cutoff,
         flatten_k,
         primary_idx=primary_idx,
+        active_atoms=active_atoms,
     )
     if not targets:
         return False
@@ -571,7 +579,8 @@ def _flatten_once_with_modes_for_geom(
     E_ref = _calc_energy(geom, calc_kwargs)
 
     for idx in targets:
-        v_mw = modes[idx].detach().cpu().numpy().reshape(-1, 3)
+        mode_mw = _expand_mw_mode(modes[idx], len(masses_amu), active_atoms)
+        v_mw = mode_mw.detach().cpu().numpy().reshape(-1, 3)
         v_cart = v_mw / np.sqrt(m3)
         v_cart /= np.linalg.norm(v_cart)
 
@@ -915,6 +924,7 @@ def _write_all_imaginary_modes(
     ref_pdb: Optional[Path] = None,
     amplitude_ang: float = 0.8,
     n_frames: int = 20,
+    active_atoms: Optional[Sequence[int]] = None,
 ) -> int:
     """
     Write all imaginary modes as trajectory (and optional PDB) files.
@@ -934,7 +944,7 @@ def _write_all_imaginary_modes(
     for mode_idx in order:
         i = int(mode_idx)
         freq = float(freqs_cm[i])
-        mode_mw = modes[i]
+        mode_mw = _expand_mw_mode(modes[i], len(masses_amu), active_atoms)
         v_cart = (mode_mw / torch.sqrt(m3)).detach().cpu().numpy()
         norm = np.linalg.norm(v_cart)
         if norm <= 0.0:
@@ -1114,8 +1124,9 @@ def _optimizer_exact_frequency_data(
         if isinstance(modes, torch.Tensor)
         else torch.as_tensor(np.asarray(modes), dtype=torch.float64).clone()
     )
+    mode_shapes = ((len(freqs), current.size), (len(freqs), 3 * len(requested)))
     if (
-        tuple(modes_t.shape) != (len(freqs), current.size)
+        tuple(modes_t.shape) not in mode_shapes
         or not bool(torch.isfinite(modes_t).all())
     ):
         return None
@@ -1686,8 +1697,10 @@ class HessianDimer:
         targets: List[int] = []
         reps_list: List[np.ndarray] = []
 
+        active_atoms = getattr(self, "rigid_projection_info", {}).get("active_atoms")
         for idx in candidates:
-            rep = self._representative_atoms_for_mode(modes[idx])
+            mode_mw = _expand_mw_mode(modes[idx], len(coords_ang), active_atoms)
+            rep = self._representative_atoms_for_mode(mode_mw)
             if rep.size == 0:
                 continue
             rep_coords = coords_ang[rep]  # (k, 3)
@@ -1713,7 +1726,7 @@ class HessianDimer:
 
     def _flatten_once_with_modes(self, freqs_cm: np.ndarray, modes: torch.Tensor) -> bool:
         """
-        Flatten using precomputed modes (mass-weighted, embedded).
+        Flatten using precomputed mass-weighted modes.
 
         Only spatially separated extra imaginary modes are used, following a
         greedy selection similar to the PartialHessianDimer implementation.
@@ -1735,9 +1748,10 @@ class HessianDimer:
         E_ref = _calc_energy(self.geom, self.uma_kwargs)
 
         # work in Bohr coordinates
+        active_atoms = getattr(self, "rigid_projection_info", {}).get("active_atoms")
         for idx in targets:
-            # mode is currently mass-weighted & embedded to 3N
-            v_mw = modes[idx].detach().cpu().numpy().reshape(-1, 3)
+            mode_mw = _expand_mw_mode(modes[idx], len(self.masses_amu), active_atoms)
+            v_mw = mode_mw.detach().cpu().numpy().reshape(-1, 3)
             # convert to Cartesian (Å-scale amplitude, but coords are Bohr)
             m3 = np.repeat(self.masses_amu, 3).reshape(-1, 3)
             v_cart = v_mw / np.sqrt(m3)
@@ -1787,8 +1801,6 @@ class HessianDimer:
             H = torch.as_tensor(
                 self.initial_hessian["hessian"], dtype=torch.float64, device=self.device
             )
-            self._cache_raw_hessian_cpu(H)
-            self._sync_geom_hessian_cache(H)
         else:
             H = self._calc_full_hessian_cached(allow_reuse=False)
         coords_bohr_t = torch.as_tensor(self.geom.cart_coords.reshape(-1, 3),
@@ -1902,7 +1914,7 @@ class HessianDimer:
                     break
 
                 # (a) Frequencies & modes from the active Hessian
-                freqs_cm, modes_embedded = _frequencies_cm_and_modes(
+                freqs_cm, modes_mw = _frequencies_cm_and_modes(
                     H.clone(),
                     self.geom.atomic_numbers,
                     self.geom.cart_coords.reshape(-1, 3),
@@ -1911,6 +1923,7 @@ class HessianDimer:
                     tr_projection=self.tr_projection,
                     projection_info=self.rigid_projection_info,
                     frequency_zero_cutoff_cm=self.neg_freq_thresh_cm,
+                    expand_modes=False,
                 )
                 n_imag = int(np.sum(freqs_cm < -abs(self.neg_freq_thresh_cm)))
                 ims = [float(x) for x in freqs_cm if x < -abs(self.neg_freq_thresh_cm)]
@@ -1924,7 +1937,7 @@ class HessianDimer:
                     x_before_flat = self.geom.cart_coords.copy().reshape(-1)
                     g_before_flat = _calc_gradient(self.geom, self.uma_kwargs).reshape(-1)
 
-                did_flatten = self._flatten_once_with_modes(freqs_cm, modes_embedded)
+                did_flatten = self._flatten_once_with_modes(freqs_cm, modes_mw)
                 if not did_flatten:
                     self.flatten_skip_reason = "no eligible extra imaginary modes"
                     break
@@ -2017,6 +2030,7 @@ class HessianDimer:
                 tr_projection=self.tr_projection,
                 projection_info=self.rigid_projection_info,
                 frequency_zero_cutoff_cm=self.neg_freq_thresh_cm,
+                expand_modes=False,
             )
 
             del H
@@ -2038,6 +2052,7 @@ class HessianDimer:
                     ref_pdb=self.ref_pdb,
                     amplitude_ang=0.8,
                     n_frames=20,
+                    active_atoms=self.rigid_projection_info.get("active_atoms"),
                 )
                 if n_written == 0:
                     click.echo(
@@ -2301,10 +2316,12 @@ def _validate_reference_mode_optimizer(
     default=False,
     show_default=True,
     help=(
-        "Skip the final PHVA/frequency analysis after convergence (a plateau "
-        "stop still runs it); RS-P-RFO/RS-I-RFO/TRIM also skip --flatten, which "
-        "needs it. Standalone tsopt retains the final structure with unverified "
-        "saddle order; 'all' skips IRC and the later stages of that segment."
+        "Skip post-convergence frequency analysis and mode output. "
+        "For RS-P-RFO/RS-I-RFO/TRIM, this also skips --flatten. "
+        "The optimizer's saddle check still runs when enabled. "
+        "A plateau stop still runs frequency analysis and writes the mode files. "
+        "It also runs --flatten if requested. "
+        "'all' stops the segment before IRC when frequency analysis is skipped."
     ),
 )
 @click.option(
@@ -3139,6 +3156,7 @@ def cli(
                         dtype=torch.float64,
                         device=_torch_device(calc_cfg.get("device", "auto")),
                     )
+                    rsirfo_kwargs["initial_hessian_is_guess"] = True
                     del _initial
 
                 optimizer = TSOPT_CLASS_MAP[kind](geometry, **rsirfo_kwargs)
@@ -3224,6 +3242,7 @@ def cli(
                         tr_projection=geom_cfg["tr_projection"],
                         projection_info=rigid_projection_info,
                         frequency_zero_cutoff_cm=neg_freq_thresh_cm,
+                        expand_modes=False,
                     )
                     rigid_projection_info.update({
                         "hessian_space": (
@@ -3289,8 +3308,9 @@ def cli(
                 )
                 if _final_freq_skipped:
                     click.echo(
-                        "[tsopt] WARNING: TS saddle-point order is not verified "
-                        "(--skip-final-freq).",
+                        "[tsopt] WARNING: Skipped post-convergence frequency analysis "
+                        "(--skip-final-freq). The optimizer's saddle check still runs "
+                        "when enabled.",
                         err=True,
                     )
                     hessian_postprocessing_ready = False
@@ -3403,6 +3423,7 @@ def cli(
                         ).copy()
                         _attach_rsirfo_calc()
                         retry_kwargs = dict(rsirfo_kwargs)
+                        retry_kwargs.pop("initial_hessian_is_guess", None)
                         retry_kwargs["flatten_enabled"] = True
                         if heavy_cycle_limit is not None:
                             retry_kwargs["max_cycles"] = (
@@ -3558,6 +3579,7 @@ def cli(
                             int(simple_cfg.get("flatten_k", 10)),
                             main_root,
                             reference_mode=flatten_reference_mode,
+                            active_atoms=rigid_projection_info.get("active_atoms"),
                         )
                         if not did_flatten:
                             _flatten_skip_reason = (
@@ -3754,6 +3776,7 @@ def cli(
                             ref_pdb=ref_pdb_mode,
                             amplitude_ang=0.8,
                             n_frames=20,
+                            active_atoms=rigid_projection_info.get("active_atoms"),
                         )
 
                 if torch.cuda.is_available():

@@ -446,7 +446,7 @@ hessian_dimer:
    bias_translation: false # Bias translational search
    bias_gaussian_dot: 0.1 # Gaussian bias dot product
    seed: null # RNG seed for rotations
-   write_orientations: false # 方向を出力（明示的な true も可）
+   write_orientations: false # 力の評価ごとに Dimer の方向を出力
    forward_hessian: true # Propagate Hessian forward
  lbfgs:                    # `hessian_dimer` 内で `dimer` と同階層
    # Same keys as lbfgs section

@@ -78,7 +78,7 @@ How the run ended decides what you get:
 | Converged | `[tsopt] Converged (n_imag=1).`; with n_imag ≥ 2, `[tsopt] WARNING: Higher-order stationary point (n_imag=N, …)`; with n_imag = 0, `[tsopt] No imaginary mode detected. …` | 0 | Final geometry, n_imag, and the imaginary modes | Continues to IRC if n_imag ≥ 1; stops before IRC if n_imag = 0 |
 | Stopped on an energy plateau | `[tsopt] ERROR: Not converged (plateau stop, n_imag=N).` | 1 | Final geometry and n_imag | Stops before IRC |
 | Stopped without converging, usually at `--max-cycles` | `[tsopt] ERROR: Not converged.` | 1 | Final geometry; no Hessian | Stops before IRC |
-| Converged with `--skip-final-freq` | `[tsopt] Converged; terminal PHVA is unavailable.` | 0 | Final geometry; no Hessian | Stops before IRC, because the reaction mode is unchecked |
+| Converged with `--skip-final-freq` | `[tsopt] Converged; terminal PHVA is unavailable.` | 0 | Final geometry; no Hessian | Stops before IRC |
 | The final Hessian failed | `[tsopt] Converged; terminal PHVA is unavailable.` | 1 | Final geometry, with `hessian_status: failed` and the reason | Stops the whole run (exit 1) |
 
 Read n_imag as follows:
@@ -155,7 +155,7 @@ result_tsopt/
 | `--thresh` | preset | `baker` | Convergence criteria (`gau_loose`, `gau`, `gau_tight`, `gau_vtight`, `baker`, `never`) |
 | `--max-cycles` | integer | `100000` | Maximum number of optimization cycles |
 | `--stop-plateau/--no-stop-plateau` | flag | `False` | Stop when the energy stops changing (range below 1e-4 hartree over 50 cycles), then compute the Hessian |
-| `--skip-final-freq/--no-skip-final-freq` | flag | `False` | Skip the final Hessian after convergence |
+| `--skip-final-freq/--no-skip-final-freq` | flag | `False` | Skip post-convergence frequency analysis and mode output |
 | `--read-hess` | path | `None` | Start from the Hessian in a `.npy` file instead of computing it (Cartesian, Hartree/bohr², for all atoms or only the movable ones) |
 | `--dump-hess` | path | `None` | Save the final-geometry Hessian to a `.npy` file for `--read-hess` in `freq`, `tsopt`, or `irc`. Written only when the final Hessian is computed |
 | `--precision` | `tf32` / `fp32` / `fp64` | per backend (`uma`: `fp32`; `orb`, `mace`: `fp64`) | Backend precision. `mace` and `aimnet2` reject `tf32`, and `aimnet2` rejects `fp64` (see [MLIP Backends: Precision](backends.md#precision)) |
@@ -198,8 +198,8 @@ One YAML key, `hessian_dimer.flatten_max_iter`, sets the number of flatten round
 * **Other RS-P-RFO settings**: `trust_norm: max_atom` limits the displacement of each atom instead of the whole step (Cartesian coordinates only), and `hessian_update: ts_bfgs` selects the TS-BFGS update instead of Bofill. Neither changes the trust radii.
 * **Extra searches are opt-in**: after convergence, `tsopt` does not search further on its own, even when n_imag is not 1. Use `--flatten`, or set `rsirfo.saddle_recovery_max_cycles` above `0` (default `0`) to let RS-P-RFO / RS-I-RFO / TRIM step uphill when the exact Hessian shows no imaginary mode.
 * **Flags that cannot be combined**: `--skip-final-freq` with `--dump-hess`; `--uma-workers` above 1 with `--hessian-calc-mode Analytical`.
-* **`--skip-final-freq` and `--flatten`**: with RS-P-RFO / RS-I-RFO / TRIM, `--skip-final-freq` also skips `--flatten`, which needs the final Hessian.
-* **`--read-hess` with RS-P-RFO / RS-I-RFO / TRIM**: the file replaces the first exact Hessian, so keep `rsirfo.hessian_init` at its default `calc`; other values stop with an error.
+* **`--skip-final-freq` and `--flatten`**: With `--skip-final-freq`, RS-P-RFO, RS-I-RFO, and TRIM still check the saddle during optimization when `rsirfo.verify_saddle` is enabled (the default). They skip `--flatten`. A plateau stop still runs the full frequency analysis, writes the mode files, and runs `--flatten` if requested.
+* **`--read-hess` with RS-P-RFO / RS-I-RFO / TRIM**: Keep `rsirfo.hessian_init: calc` (the default) to use the file as the initial Hessian model. Other values stop with an error. Saddle validation uses a Hessian evaluated at the candidate structure.
 * **Dimer direction**: Dimer writes its current direction to `.dimer_mode.dat` in the output directory.
 * **`--ref-mode` and frozen atoms**: `--ref-mode` only gives the reaction direction from the MEP; it does not change how frozen boundaries are treated.
 

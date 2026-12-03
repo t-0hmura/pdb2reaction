@@ -12,6 +12,7 @@ from __future__ import annotations
 from pdb2reaction.cli.completion import completion_guard
 
 import ast
+import math
 import time
 from pathlib import Path
 from typing import List, Sequence
@@ -49,14 +50,19 @@ def _flatten_numeric_token(token: str) -> List[float]:
 
     def _to_float(x) -> float:
         try:
-            return float(x)
-        except Exception:
+            value = float(x)
+        except (TypeError, ValueError, OverflowError) as exc:
             raise click.BadParameter(
                 f"Invalid numeric value in -i/--input: {x!r}"
+            ) from exc
+        if not math.isfinite(value):
+            raise click.BadParameter(
+                f"Expected a finite energy in -i/--input, got {x!r}."
             )
+        return value
 
     if isinstance(obj, (int, float)):
-        return [float(obj)]
+        return [_to_float(obj)]
 
     if isinstance(obj, (list, tuple)):
         out: List[float] = []
