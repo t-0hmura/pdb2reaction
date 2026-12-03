@@ -171,6 +171,27 @@ pdb2reaction all    -i R.pdb P.pdb -c 'A:LIG' --calc-file my_calc.py -q 0 -m 1
 - Hessian は力の有限差分で求めるので、`freq` と `tsopt --opt-mode hess` はどのエンジンでも動きます。`--freeze-links`・`--freeze-atoms` による固定も通常どおり効きます。
 - `all`、`sp`、`opt`、`tsopt`、`freq`、`irc`、`scan`・`scan2d`・`scan3d`、`path-opt`、`path-search` で使えます。`all` は、calculator を使うすべての段に同じ関数を渡します。独自の `--backend` 名を持つ、インストールできるバックエンドにするときは [開発者向け](#開発者向け) を見てください。
 
+### Gaussian 16 と ORCA
+
+[`examples/calc_file/`](https://github.com/t-0hmura/pdb2reaction/tree/main/examples/calc_file) に、Gaussian 16 用の `g16_calc.py` と ORCA 用の `orca_calc.py` があります。どちらも設定を環境変数から読むので、ファイルを書き換えずに使えます。電荷と多重度は `-q` と `-m` から受け取り、エネルギーと力は 1 回の実行でまとめて求めます（Gaussian は `force`、ORCA は `EnGrad`）。calculator ごとに作業ディレクトリの下に別のディレクトリを作り、そこにファイルを書き出します。
+
+| 設定 | `g16_calc.py` | `orca_calc.py` |
+|---|---|---|
+| プログラム | `G16_COMMAND`（`g16`） | `ORCA_COMMAND`（`PATH` 上の `orca` のフルパス） |
+| 手法・基底関数・その他のキーワード | `G16_ROUTE`（`B3LYP/def2SVP EmpiricalDispersion=GD3BJ`） | `ORCA_SIMPLE_INPUT`（`B3LYP D3BJ def2-SVP`。`EnGrad` は自動で付きます） |
+| CPU コア数 | `G16_NPROCS`（`4`） | `ORCA_NPROCS`（`4`） |
+| メモリ | `G16_MEM`（全体で `8GB`） | `ORCA_MAXCORE`（1 コアあたり `2000` MB） |
+| 作業ディレクトリ | `G16_WORKDIR`（`g16_runs`） | `ORCA_WORKDIR`（`orca_runs`） |
+
+括弧内はデフォルトです。Gaussian は、通常の `g16` の実行と同じように設定しておきます（`g16root`、`GAUSS_SCRDIR`）。たとえば、Gaussian 16 の 16 コアで構造を最適化するときは次のようにします。
+
+```bash
+export G16_ROUTE="wB97XD/def2SVP" G16_NPROCS=16 G16_MEM=32GB
+pdb2reaction opt -i model.xyz --calc-file g16_calc.py -q 0 -m 1
+```
+
+ORCA では `ORCA_` で始まる変数を設定し、`--calc-file orca_calc.py` を渡します。
+
 ## Python API
 
 ### クイックスタート

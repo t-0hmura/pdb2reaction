@@ -246,6 +246,34 @@ pdb2reaction all    -i R.pdb P.pdb -c 'A:LIG' --calc-file my_calc.py -q 0 -m 1
   permanent, installable backend with its own `--backend` name, see
   [For developers](#for-developers).
 
+### Gaussian 16 and ORCA
+
+[`examples/calc_file/`](https://github.com/t-0hmura/pdb2reaction/tree/main/examples/calc_file)
+has `g16_calc.py` for Gaussian 16 and `orca_calc.py` for ORCA. Both read their
+settings from environment variables, so you can use them without editing. The
+charge and multiplicity come from `-q` and `-m`. One program run returns both the
+energy and the forces (Gaussian `force`, ORCA `EnGrad`). Every calculator writes
+its files to a separate subdirectory of the work directory.
+
+| Setting | `g16_calc.py` | `orca_calc.py` |
+|---|---|---|
+| Program | `G16_COMMAND` (`g16`) | `ORCA_COMMAND` (full path of `orca` on `PATH`) |
+| Method, basis, and other keywords | `G16_ROUTE` (`B3LYP/def2SVP EmpiricalDispersion=GD3BJ`) | `ORCA_SIMPLE_INPUT` (`B3LYP D3BJ def2-SVP`; `EnGrad` is added) |
+| CPU cores | `G16_NPROCS` (`4`) | `ORCA_NPROCS` (`4`) |
+| Memory | `G16_MEM` (`8GB` in total) | `ORCA_MAXCORE` (`2000` MB per core) |
+| Work directory | `G16_WORKDIR` (`g16_runs`) | `ORCA_WORKDIR` (`orca_runs`) |
+
+Defaults are in parentheses. Set up Gaussian as for a normal `g16` run
+(`g16root`, `GAUSS_SCRDIR`). For example, to optimize a structure with Gaussian 16
+on 16 cores:
+
+```bash
+export G16_ROUTE="wB97XD/def2SVP" G16_NPROCS=16 G16_MEM=32GB
+pdb2reaction opt -i model.xyz --calc-file g16_calc.py -q 0 -m 1
+```
+
+For ORCA, set the `ORCA_` variables and pass `--calc-file orca_calc.py`.
+
 ## Python API
 
 ### Quick start

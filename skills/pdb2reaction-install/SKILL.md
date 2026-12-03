@@ -144,6 +144,18 @@ the ASE contract (eV, eV/Å). Hessians always use finite differences, and frozen
 atoms (`--freeze-links`, `--freeze-atoms`) are honored. The full guide is the
 "Custom backend" section of [MLIP Backends](../../docs/backends.md).
 
+For Gaussian 16 and ORCA, use `g16_calc.py` and `orca_calc.py` in
+[`examples/calc_file/`](../../examples/calc_file/). They read their settings
+from environment variables, so set the variables instead of editing the file:
+`G16_COMMAND`, `G16_ROUTE`, `G16_NPROCS`, `G16_MEM`, and `G16_WORKDIR` for
+Gaussian; `ORCA_COMMAND`, `ORCA_SIMPLE_INPUT`, `ORCA_NPROCS`, `ORCA_MAXCORE`,
+and `ORCA_WORKDIR` for ORCA. The header of each file lists the defaults.
+
+```bash
+export G16_ROUTE="wB97XD/def2SVP" G16_NPROCS=16 G16_MEM=32GB
+pdb2reaction opt -i model.xyz --calc-file examples/calc_file/g16_calc.py -q 0 -m 1
+```
+
 ## Verify the install
 
 ```bash

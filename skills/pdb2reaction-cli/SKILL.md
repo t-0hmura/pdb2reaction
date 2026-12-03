@@ -41,7 +41,7 @@ keeps the original chain IDs and residue numbers.
 - `-i, --input`: input structure(s). Geometry commands read `.pdb`, `.cif` / `.mmcif`, `.xyz`, and `.gjf`.
 - `-q, --charge`: total charge. `-l, --ligand-charge 'RES1:Q1,RES2:Q2'`: charges of non-standard residues in a PDB/mmCIF, from which the total is derived. `-m, --multiplicity`: 2S+1, default 1.
 - Charge order: explicit `-q` wins over the `-l` derivation, then the YAML value. This holds for `all -c/--center` too: extraction derives the cluster charge, an explicit `-q` sets the total, and a mismatch is reported as a warning. A bare XYZ needs `-q` (or `--ref-pdb` with `-l`); a GJF supplies its header value.
-- `-b, --backend`: `uma` (default), `orb`, `mace`, `aimnet2`, or `dft`.
+- `-b, --backend`: `uma` (default), `orb`, `mace`, `aimnet2`, or `dft`. `--calc-file FILE` uses your own ASE calculator instead, such as the Gaussian 16 and ORCA files in `examples/calc_file/` ([setup](../pdb2reaction-install/SKILL.md#custom-backend---calc-file)).
 - `-o, --out-dir`: output directory; each command has its own default (`all` writes to `./result_all/`). `extract`, `add-elem-info`, `fix-altloc`, `trj2fig`, and `energy-diagram` take output file paths with `-o` instead.
 - `--config FILE`: YAML applied on top of the built-in defaults and below explicit CLI flags.
 - `--show-config`: prints the configuration and **continues** with the run. `all`, `path-search`, and `sp` print the settings after merging defaults, YAML, and CLI; the other commands that accept it print the loaded YAML and its top-level keys.
