@@ -114,6 +114,7 @@ result_opt/
 | `--ref-pdb` | パス | `None` | `.xyz` / `.gjf` 入力に使う PDB/mmCIF のトポロジー。座標は `-i` から取る（例: IRC の端点。[irc](irc.md) を参照） |
 | `-b, --backend` | 文字列 | `uma` | バックエンド（`uma`, `orb`, `mace`, `aimnet2`, `dft`） |
 | `--opt-mode` | `grad` / `hess` | `grad` | 最適化法: L-BFGS / RFO（`lbfgs` と `rfo` は別名） |
+| `--hess-device` | `auto` / `cuda` / `cpu` | `auto` | RFO と `--flatten` で Hessian を保持し、行列演算を行うデバイス。`cpu` は評価後の行列を CPU に移す |
 | `--coord-type` | `cart` / `redund` / `dlc` / `tric` | `cart` | 最適化に使う座標系：デカルト座標 / 冗長内部座標 / 非局在化内部座標（DLC）/ 並進・回転を含む内部座標（TRIC） |
 | `--thresh` | プリセット | `gau` | 収束条件（`gau_loose`, `gau`, `gau_tight`, `gau_vtight`, `baker`, `never`） |
 | `--max-cycles` | 整数 | `100000` | 最適化サイクルの上限。`--flatten` の各回と共有 |

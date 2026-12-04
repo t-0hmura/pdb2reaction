@@ -61,6 +61,7 @@ from pdb2reaction.cli.common_options import (
     add_dft_calculator_options,
 )
 from pdb2reaction.cli.decorators import load_merged_yaml_cfg, render_cli_exception
+from pdb2reaction.workflows._hessian_device import _resolve_hessian_device
 
 logger = logging.getLogger(__name__)
 
@@ -253,30 +254,6 @@ def _validate_resolved_irc_config(irc_cfg: Dict[str, Any]) -> None:
         raise click.BadParameter(f"irc.{displ_name} must be positive.")
     if finite("imag_below") > 0.0:
         raise click.BadParameter("irc.imag_below must be non-positive.")
-
-
-def _resolve_hessian_device(requested: str, cuda_available: bool) -> Tuple[str, str]:
-    """Return ``(effective_device, reason)`` for the IRC seed Hessian.
-
-    An explicit ``cuda`` request raises ValueError without CUDA instead of
-    silently moving to CPU; ``cpu`` is an explicit offload.
-    """
-    req = (requested or "auto").strip().lower()
-    if req == "cpu":
-        return "cpu", "explicit_cpu"
-    if req == "cuda":
-        if not cuda_available:
-            raise ValueError(
-                "--hess-device cuda was requested but no CUDA device is available; "
-                "an explicit CUDA request is never silently moved to CPU. "
-                "Use --hess-device cpu (or auto) instead."
-            )
-        return "cuda", "explicit_cuda"
-    if req == "auto":
-        if cuda_available:
-            return "cuda", "auto_gpu_first"
-        return "cpu", "auto_no_cuda"
-    raise ValueError(f"Unknown --hess-device value {requested!r}.")
 
 
 def _echo_convert_trj_if_exists(

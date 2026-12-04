@@ -227,6 +227,10 @@ Options:
   --hessian-calc-mode [finitedifference|analytical]
                                   How the backend computes the Hessian in tsopt,
                                   irc and freq.  [default: (FiniteDifference)]
+  --hess-device [auto|cuda|cpu]   Device for Hessian storage and matrix
+                                  operations in tsopt, irc, freq and RFO
+                                  endpoint optimization. Does not change the
+                                  calculator device.  [default: auto]
   --tsopt / --no-tsopt            Run TS optimization and IRC per reactive
                                   segment (or TSOPT-only mode for a single
                                   structure) and build energy diagrams.

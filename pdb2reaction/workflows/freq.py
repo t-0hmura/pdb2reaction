@@ -30,6 +30,7 @@ import time
 # ---------------- pysisyphus / pdb2reaction imports ----------------
 from pysisyphus.helpers import geom_loader
 from pysisyphus.constants import BOHR2ANG, AMU2AU
+from pdb2reaction.workflows._hessian_device import _resolve_hessian_device, place_hessian
 
 # Compatibility re-exports from the dependency-free bundled-engine module.
 from pysisyphus.normal_modes import (  # noqa: F401
@@ -103,6 +104,7 @@ def _calc_full_hessian_torch(
     refresh_geom_meta: bool = False,
     calculator=None,
     cache_geometry: bool = True,
+    cache_on_device: bool = False,
     result_metadata: Optional[dict] = None,
 ) -> torch.Tensor:
     """
@@ -126,6 +128,8 @@ def _calc_full_hessian_torch(
         Store the result on ``geom`` and return a protective clone. Standalone
         frequency analysis sets this to false because it consumes the Hessian
         once and must not keep a second dense GPU copy alive.
+    cache_on_device : bool, default False
+        Also place the geometry's cached Hessian on the requested device.
     """
     def _to_torch(H_obj: Any, clone: bool = True) -> torch.Tensor:
         if isinstance(H_obj, torch.Tensor):
@@ -159,6 +163,8 @@ def _calc_full_hessian_torch(
     # Keep Geometry cache in sync so optimizers/freq analysis can share one Hessian
     # evaluation on unchanged coordinates.
     if cache_geometry:
+        if cache_on_device:
+            results = {**results, "hessian": place_hessian(results["hessian"], device)}
         try:
             geom.set_results(results)
         except Exception:
@@ -748,7 +754,6 @@ def cli(
 
     if hess_device.lower() != "auto":
         # An explicit cuda request without CUDA fails here, also under --dry-run (as in irc).
-        from pdb2reaction.workflows.irc import _resolve_hessian_device
         try:
             _resolve_hessian_device(hess_device, torch.cuda.is_available())
         except ValueError as exc:

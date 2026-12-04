@@ -107,6 +107,7 @@ from pdb2reaction.cli.common_options import (
 )
 from pdb2reaction.cli.decorators import load_merged_yaml_cfg, _write_error_json, render_cli_exception
 from pdb2reaction.io.path_mode_cache import read_reference_mode_candidates
+from pdb2reaction.workflows._hessian_device import HessianDeviceCalculator, explicit_hessian_device
 from pdb2reaction.workflows.freq import (
     _torch_device,
     _safe_masses_amu,
@@ -1274,6 +1275,7 @@ class HessianDimer:
                  geom_kwargs: Optional[Dict[str, Any]] = None,
                  prepared_input: Optional["PreparedInputStructure"] = None,
                  skip_final_freq: bool = False,
+                 hess_device: Optional[torch.device] = None,
                  ) -> None:
 
         self.fn = fn
@@ -1354,7 +1356,8 @@ class HessianDimer:
         self.freeze_atoms: List[int] = [int(i) for i in self.geom.freeze_atoms]
 
         # Device
-        self.device = _torch_device(device)
+        self.device = hess_device or _torch_device(device)
+        self.hess_device = hess_device
         self.masses_au_t = self.masses_au_t.to(self.device)
 
         # temp file for Dimer orientation (N_raw)
@@ -1464,7 +1467,8 @@ class HessianDimer:
                 )
                 self._sync_geom_hessian_cache(cached)
                 return cached
-        H = _calc_full_hessian_torch(self.geom, self.uma_kwargs, self.device)
+        cache_options = {"cache_on_device": True} if self.hess_device is not None else {}
+        H = _calc_full_hessian_torch(self.geom, self.uma_kwargs, self.device, **cache_options)
         self._cache_raw_hessian_cpu(H)
         self._sync_geom_hessian_cache(H)
         return H
@@ -2438,6 +2442,14 @@ def _validate_reference_mode_optimizer(
     default=None, show_default="FiniteDifference",
     help="How the backend computes the Hessian.",
 )
+@click.option(
+    "--hess-device",
+    type=click.Choice(["auto", "cuda", "cpu"], case_sensitive=False),
+    default="auto",
+    show_default=True,
+    help="Device for Hessian storage and matrix operations, including final "
+         "frequency analysis. Does not change the calculator device.",
+)
 @click.option("-b", "--backend", type=click.Choice(["uma", "orb", "mace", "aimnet2", "dft"]), default="uma",
               show_default=True, help="Energy/force calculator backend.")
 @click.option("--solvent", default="none", show_default=True,
@@ -2513,6 +2525,7 @@ def cli(
     dump_hess: Optional[str],
     out_json: bool,
     hessian_calc_mode: Optional[str],
+    hess_device: str,
     backend: str,
     solvent: str,
     solvent_model: str,
@@ -2787,6 +2800,7 @@ def cli(
                 )
             simple_cfg["update_interval_hessian"] = validated_interval
         _validate_reference_mode_optimizer(kind, reference_mode_path)
+        hessian_device = explicit_hessian_device(hess_device)
         out_dir_path = Path(opt_cfg["out_dir"]).resolve()
 
         # Default-verbosity entry summary (skipped in child mode; under -v
@@ -2937,6 +2951,7 @@ def cli(
                     mem=int(simple_cfg.get("mem", 100000)),
                     uma_kwargs=calc_kwargs_for_dimer,
                     device=str(simple_cfg.get("device", calc_cfg.get("device", "auto"))),
+                    hess_device=hessian_device,
                     dump=bool(opt_cfg["dump"]),
                     root=int(simple_cfg.get("root", 0)),
                     dimer_kwargs=dict(simple_cfg.get("dimer", {})),
@@ -3110,6 +3125,8 @@ def cli(
                 coord_kwargs.pop("coord_type", None)
                 geometry = geom_loader(geom_input_path, coord_type=coord_type, **coord_kwargs)
                 calc = create_calculator(**calc_cfg)  # includes freeze_atoms / hessian_calc_mode / partial Hessian
+                if hessian_device is not None:
+                    calc = HessianDeviceCalculator(calc, hessian_device)
                 geometry.set_calculator(calc)
                 echo_resolved_device()
 
@@ -3156,7 +3173,7 @@ def cli(
                     geometry.cart_hessian = torch.as_tensor(
                         _initial["hessian"],
                         dtype=torch.float64,
-                        device=_torch_device(calc_cfg.get("device", "auto")),
+                        device=hessian_device or _torch_device(calc_cfg.get("device", "auto")),
                     )
                     rsirfo_kwargs["initial_hessian_is_guess"] = True
                     del _initial
@@ -3189,7 +3206,8 @@ def cli(
                 geometry.set_calculator(None)
                 calc_kwargs_for_rsirfo = dict(calc_cfg)
                 calc_kwargs_for_rsirfo["out_hess_torch"] = True
-                device = _torch_device(calc_cfg.get("device", "auto"))
+                device = hessian_device or _torch_device(calc_cfg.get("device", "auto"))
+                cache_options = {"cache_on_device": True} if hessian_device is not None else {}
 
                 def _attach_rsirfo_calc() -> None:
                     geometry.set_calculator(calc)
@@ -3233,7 +3251,9 @@ def cli(
                     )
 
                 def _calc_freqs_and_modes() -> Tuple[np.ndarray, torch.Tensor]:
-                    H = _calc_full_hessian_torch(geometry, calc_kwargs_for_rsirfo, device)
+                    H = _calc_full_hessian_torch(
+                        geometry, calc_kwargs_for_rsirfo, device, **cache_options
+                    )
                     _store_ts_hessian(H, source="tsopt_exact")
                     freqs_local, modes_local = _frequencies_cm_and_modes(
                         H,

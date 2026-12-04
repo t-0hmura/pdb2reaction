@@ -149,6 +149,7 @@ result_tsopt/
 | `--opt-mode` | `hess` / `dimer` / `rsirfo` / `trim` | `hess` | Optimizer: RS-P-RFO / Dimer / RS-I-RFO / TRIM (`rsprfo` = `hess`, `grad` = `dimer`). On `opt`, `grad` means L-BFGS (see {ref}`--opt-mode by command <opt-mode-semantics>`) |
 | `--ref-mode` | path | `None` | Reference direction for the reaction mode (`.npz`, `.npy`, or text). `all` passes it from the MEP; you normally leave it unset. Not used by Dimer |
 | `--hessian-calc-mode` | `FiniteDifference` / `Analytical` | `FiniteDifference` | How the Hessian is computed |
+| `--hess-device` | `auto` / `cuda` / `cpu` | `auto` | Device for storing and using the Hessian in all TS optimizers and frequency analysis. `cpu` moves the evaluated matrix to CPU |
 | `--flatten/--no-flatten` | flag | `False` | Remove extra imaginary modes |
 | `--freeze-links/--no-freeze-links` | flag | `True` | Freeze the parent atoms of cap hydrogens (PDB/mmCIF input or `--ref-pdb`) |
 | `--freeze-atoms` | text | `None` | Atoms to freeze (1-based, comma-separated, for example `'1,3,5'`) |

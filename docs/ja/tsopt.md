@@ -150,6 +150,7 @@ result_tsopt/
 | `--opt-mode` | `hess` / `dimer` / `rsirfo` / `trim` | `hess` | 最適化法: RS-P-RFO / Dimer / RS-I-RFO / TRIM（`rsprfo` = `hess`、`grad` = `dimer`）。`opt` では `grad` は L-BFGS を指す（{ref}`コマンドごとの --opt-mode <ja-opt-mode-semantics>` を参照） |
 | `--ref-mode` | パス | `None` | 反応モードの参照方向（`.npz`, `.npy`, テキスト）。`all` が MEP から渡すもので、通常は指定しない。Dimer 法では使わない |
 | `--hessian-calc-mode` | `FiniteDifference` / `Analytical` | `FiniteDifference` | Hessian の計算法（有限差分 / 解析的） |
+| `--hess-device` | `auto` / `cuda` / `cpu` | `auto` | 各 TS 最適化法と振動解析で Hessian を保持し、行列演算を行うデバイス。`cpu` は評価後の行列を CPU に移す |
 | `--flatten/--no-flatten` | フラグ | `False` | 余分な虚振動を除く |
 | `--freeze-links/--no-freeze-links` | フラグ | `True` | キャップ水素の親原子を固定（PDB/mmCIF 入力または `--ref-pdb`） |
 | `--freeze-atoms` | 文字列 | `None` | 固定する原子（1 始まり、カンマ区切り: 例 `'1,3,5'`） |

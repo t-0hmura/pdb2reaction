@@ -79,6 +79,7 @@ A misspelled section name prints `[config] WARNING: YAML section(s) … are not 
 | `--dump` | `dump` | `opt` (opt, tsopt, scan), `stopt` (path-opt, path-search), `thermo` (freq) |
 | `--step-size` (irc) | `step_length` | `irc` |
 | `--opt-mode` | _(CLI only)_ | — |
+| `--hess-device` (tsopt, opt, irc, freq, all) | _(CLI only)_ | — |
 | `--freeze-atoms` | `freeze_atoms` | `geom` |
 | `--coord-type` | `coord_type` | `geom` |
 | `--temperature` (freq, `all --freq-temperature`) | `temperature` | `thermo` |

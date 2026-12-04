@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- Add `--hess-device` to `tsopt`, `opt`, and `all` to select where the Hessian is stored and used without changing the calculator device.
+
 ## [0.9.0] — 2026-12-04
 
 ### Breaking changes

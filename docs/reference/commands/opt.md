@@ -53,6 +53,9 @@ Options:
                                   Optimization mode: grad (lbfgs) or hess (rfo).
                                   Aliases lbfgs/rfo are accepted.  [default:
                                   grad]
+  --hess-device [auto|cuda|cpu]   Device for Hessian storage and matrix
+                                  operations in RFO and --flatten. Does not
+                                  change the calculator device.  [default: auto]
   --reject-uphill / --no-reject-uphill
                                   Reject uphill RFO steps in hess mode
                                   (tolerance: 1e-4 Hartree) and shrink the trust

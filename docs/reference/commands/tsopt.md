@@ -97,6 +97,10 @@ Options:
   --hessian-calc-mode [finitedifference|analytical]
                                   How the backend computes the Hessian.
                                   [default: (FiniteDifference)]
+  --hess-device [auto|cuda|cpu]   Device for Hessian storage and matrix
+                                  operations, including final frequency
+                                  analysis. Does not change the calculator
+                                  device.  [default: auto]
   -b, --backend [uma|orb|mace|aimnet2|dft]
                                   Energy/force calculator backend.  [default:
                                   uma]

@@ -79,6 +79,7 @@ max_cycles: 100000
 | `--dump` | `dump` | `opt`（opt、tsopt、scan）、`stopt`（path-opt、path-search）、`thermo`（freq） |
 | `--step-size`（irc） | `step_length` | `irc` |
 | `--opt-mode` | _(CLI のみ)_ | — |
+| `--hess-device`（tsopt、opt、irc、freq、all） | _(CLI のみ)_ | — |
 | `--freeze-atoms` | `freeze_atoms` | `geom` |
 | `--coord-type` | `coord_type` | `geom` |
 | `--temperature`（freq、`all --freq-temperature`） | `temperature` | `thermo` |

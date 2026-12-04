@@ -44,6 +44,11 @@ from pdb2reaction.workflows import path_search as _path_search
 from pdb2reaction.workflows import path_opt as _path_opt
 from pdb2reaction.workflows import tsopt as _tsopt
 from pdb2reaction.workflows import freq as _freq_cli
+from pdb2reaction.workflows._hessian_device import (
+    HessianDeviceCalculator,
+    explicit_hessian_device,
+    place_hessian,
+)
 from pdb2reaction.workflows.align_freeze import (
     align_and_refine_sequence_inplace,
     alignment_failed_pair_indices,
@@ -2666,6 +2671,7 @@ def _optimize_endpoint_geom(
     print_every: Optional[int] = None,
     outcome: Optional[Dict[str, Any]] = None,
     optimizer_config: Optional[Dict[str, Any]] = None,
+    hess_device: Optional[str] = None,
 ) -> Tuple[Any, Path, Optional[bool]]:
     """
     Optimize an endpoint geometry using LBFGS/RFO with settings mirroring path_search defaults.
@@ -2691,6 +2697,11 @@ def _optimize_endpoint_geom(
     from pdb2reaction.workflows._outcomes import optimizer_converged_bit
     geom.set_calculator(getattr(geom, "calculator", None))
     run_sequence = (_endpoint_optimizer_kind(opt_mode_default or "hess"),)
+    hessian_device = (
+        explicit_hessian_device(hess_device)
+        if hess_device is not None and run_sequence[0] == "rfo"
+        else None
+    )
 
     if outcome is not None:
         outcome.clear()
@@ -2761,6 +2772,8 @@ def _optimize_endpoint_geom(
                 else:
                     import torch as _torch
                     _h = _torch.as_tensor(_h_raw, dtype=_torch.float64)
+                if hessian_device is not None:
+                    _h = place_hessian(_h, hessian_device)
                 if _active_dofs is not None:
                     geom.within_partial_hessian = {
                         "active_n_dof": len(_active_dofs),
@@ -2772,30 +2785,38 @@ def _optimize_endpoint_geom(
                 del _h
 
         _echo_detail(f"[endpoint-opt] Optimizing '{tag}' with {label} → {opt_dir}")
-        opt = OptClass(geom, **cfg)
-        endpoint_manifest = InvocationManifest()
-        if opt.final_fn is None:
-            raise click.ClickException(f"[endpoint-opt] No final geometry path for '{tag}'.")
-        endpoint_manifest.declare("final", [Path(opt.final_fn)])
+        calculator = geom.calculator
+        if hessian_device is not None:
+            # Keep the seeded Hessian and restore the leased calculator on exit.
+            geom.calculator = HessianDeviceCalculator(calculator, hessian_device)
         try:
-            opt.run()
-            _endpoint_conv = optimizer_converged_bit(opt)
-        except (OptimizationError, ZeroStepLength) as e:
-            _echo(
-                f"[endpoint-opt] WARNING: optimization for '{tag}' terminated early ({e}); using last geometry.",
-                err=True,
-            )
-            _endpoint_conv = False
-            current_final = (
-                Path(opt.final_fn)
-                if isinstance(opt.final_fn, (str, Path))
-                else opt.final_fn
-            )
-            if current_final is None:
-                raise click.ClickException(
-                    f"[endpoint-opt] No final geometry path is available for '{tag}'."
+            opt = OptClass(geom, **cfg)
+            endpoint_manifest = InvocationManifest()
+            if opt.final_fn is None:
+                raise click.ClickException(f"[endpoint-opt] No final geometry path for '{tag}'.")
+            endpoint_manifest.declare("final", [Path(opt.final_fn)])
+            try:
+                opt.run()
+                _endpoint_conv = optimizer_converged_bit(opt)
+            except (OptimizationError, ZeroStepLength) as e:
+                _echo(
+                    f"[endpoint-opt] WARNING: optimization for '{tag}' terminated early ({e}); using last geometry.",
+                    err=True,
                 )
-            commit_exact(current_final, geom.as_xyz().encode("utf-8"))
+                _endpoint_conv = False
+                current_final = (
+                    Path(opt.final_fn)
+                    if isinstance(opt.final_fn, (str, Path))
+                    else opt.final_fn
+                )
+                if current_final is None:
+                    raise click.ClickException(
+                        f"[endpoint-opt] No final geometry path is available for '{tag}'."
+                    )
+                commit_exact(current_final, geom.as_xyz().encode("utf-8"))
+        finally:
+            if hessian_device is not None:
+                geom.calculator = calculator
 
         if outcome is not None:
             outcome.update(
@@ -2896,6 +2917,7 @@ def _run_freq_for_state(
     hess_mode = overrides.get("hessian_calc_mode")
     if hess_mode:
         args.extend(["--hessian-calc-mode", str(hess_mode)])
+    _append_cli_arg(args, "--hess-device", overrides.get("hess_device"))
 
     # Pass backend so freq uses the same MLIP (or the custom calc-file).
     _freq_custom = _forward_calc_file_argv(args, overrides)
@@ -3534,6 +3556,7 @@ def _run_tsopt_on_hei(
         hess_mode = overrides.get("hessian_calc_mode")
         if hess_mode:
             ts_args.extend(["--hessian-calc-mode", str(hess_mode)])
+        _append_cli_arg(ts_args, "--hess-device", overrides.get("hess_device"))
 
         # Pass backend from calc_cfg so tsopt uses the same MLIP (or custom calc-file).
         _ts_custom = _forward_calc_file_argv(ts_args, calc_cfg)
@@ -3950,6 +3973,7 @@ def _irc_and_match(
     public_root: Optional[Path] = None,
     runtime_overrides: Optional[Dict[str, Any]] = None,
     hessian_calc_mode: Optional[str] = None,
+    hess_device: Optional[str] = None,
     bond_cfg: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
@@ -4069,6 +4093,7 @@ def _irc_and_match(
         irc_args.extend(["--root", str(int(irc_root))])
     if hessian_calc_mode:
         irc_args.extend(["--hessian-calc-mode", str(hessian_calc_mode)])
+    _append_cli_arg(irc_args, "--hess-device", hess_device)
     # Request the child's convergence result instead of inferring it from files.
     _append_toggle_arg(irc_args, "--out-json", True)
     _echo()
@@ -4691,6 +4716,14 @@ _ALL_PRIMARY_HELP_OPTIONS = frozenset(
     default=None, show_default="FiniteDifference",
     help="How the backend computes the Hessian in tsopt, irc and freq.",
 )
+@click.option(
+    "--hess-device",
+    type=click.Choice(["auto", "cuda", "cpu"], case_sensitive=False),
+    default="auto",
+    show_default=True,
+    help="Device for Hessian storage and matrix operations in tsopt, irc, "
+         "freq and RFO endpoint optimization. Does not change the calculator device.",
+)
 # ===== Post-processing toggles =====
 @click.option(
     "--tsopt/--no-tsopt",
@@ -5073,6 +5106,7 @@ def cli(
     dry_run: bool,
     preopt: bool,
     hessian_calc_mode: Optional[str],
+    hess_device: str,
     do_tsopt: bool,
     tsopt_from_mep_tan: bool,
     do_thermo: bool,
@@ -5290,6 +5324,8 @@ def cli(
 
     args_yaml = config_yaml
     merged_yaml_cfg = load_yaml_dict(config_yaml) if config_yaml is not None else {}
+    hess_device_override = hess_device if cli_param_overridden(ctx, "hess_device") else None
+    explicit_hessian_device(hess_device)
     _set_yaml_freeze_atoms(merged_yaml_cfg, freeze_atoms_text)
     # Every bond judgment of the run reads the YAML bond section, as scan and
     # path-search do.
@@ -5602,6 +5638,8 @@ def cli(
         tsopt_overrides["out_dir"] = tsopt_out_dir
     if hessian_calc_mode is not None:
         tsopt_overrides["hessian_calc_mode"] = hessian_calc_mode
+    if hess_device_override is not None:
+        tsopt_overrides["hess_device"] = hess_device_override
     if cli_param_overridden(ctx, "thresh_post"):
         tsopt_overrides["thresh"] = str(thresh_post)
     if flatten_override_requested:
@@ -5678,6 +5716,8 @@ def cli(
     freq_overrides["dump"] = True
     if hessian_calc_mode is not None:
         freq_overrides["hessian_calc_mode"] = hessian_calc_mode
+    if hess_device_override is not None:
+        freq_overrides["hess_device"] = hess_device_override
 
     if do_thermo:
         freq_preflight = dict(FREQ_KW)
@@ -6881,6 +6921,7 @@ def cli(
             public_root=out_dir,
             runtime_overrides=child_runtime_overrides,
             hessian_calc_mode=hessian_calc_mode,
+            hess_device=hess_device_override,
             bond_cfg=_bond_cfg_shared,
         )
         _persist_run_manifest(manifest, out_dir)
@@ -6959,6 +7000,9 @@ def cli(
         endpoint_prefix = "" if ts_only else f"seg_{seg_idx:02d}_"
         optimized: Dict[str, Tuple[Any, Optional[bool], Dict[str, Any]]] = {}
         endpoint_opt_start = time.perf_counter()
+        endpoint_hessian_override = {}
+        if hess_device_override is not None and _endpoint_optimizer_kind(tsopt_opt_mode_default) == "rfo":
+            endpoint_hessian_override["hess_device"] = hess_device_override
         for state, g_irc, hess_key in (
             ("reactant", g_react_irc, react_hk),
             ("product", g_prod_irc, prod_hk),
@@ -6980,6 +7024,7 @@ def cli(
                     calc_identity_cfg=calc_cfg_post,
                     outcome=opt_outcome,
                     optimizer_config=endpoint_cfg,
+                    **endpoint_hessian_override,
                 )
             except Exception as e:
                 _echo(

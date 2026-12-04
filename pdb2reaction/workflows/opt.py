@@ -89,6 +89,11 @@ from pdb2reaction.cli.common_options import (
     add_dft_calculator_options,
 )
 from pdb2reaction.cli.decorators import run_cli, load_merged_yaml_cfg
+from pdb2reaction.workflows._hessian_device import (
+    HessianDeviceCalculator,
+    explicit_hessian_device,
+    place_hessian,
+)
 from pdb2reaction.workflows.freq import (
     _torch_device,
     _safe_masses_amu,
@@ -344,6 +349,7 @@ def _seed_rfo_initial_hessian(
     calculator,
     *,
     restraints_active: bool,
+    hess_device: Optional[torch.device] = None,
 ) -> Optional[str]:
     """Seed RFO without mixing a cached and active potential.
 
@@ -359,7 +365,7 @@ def _seed_rfo_initial_hessian(
         hessian = _calc_full_hessian_torch(
             geometry,
             dict(calc_cfg),
-            _torch_device(calc_cfg.get("device", "auto")),
+            hess_device or _torch_device(calc_cfg.get("device", "auto")),
             calculator=calculator,
         )
         geometry.cart_hessian = hessian
@@ -390,6 +396,8 @@ def _seed_rfo_initial_hessian(
         initial_hessian = raw_hessian.clone()
     else:
         initial_hessian = torch.as_tensor(raw_hessian, dtype=torch.float64)
+    if hess_device is not None:
+        initial_hessian = place_hessian(initial_hessian, hess_device)
     if active_dofs is not None:
         geometry.within_partial_hessian = {
             "active_n_dof": len(active_dofs),
@@ -503,6 +511,14 @@ def _seed_rfo_initial_hessian(
     default="grad",
     show_default=True,
     help="Optimization mode: grad (lbfgs) or hess (rfo). Aliases lbfgs/rfo are accepted.",
+)
+@click.option(
+    "--hess-device",
+    type=click.Choice(["auto", "cuda", "cpu"], case_sensitive=False),
+    default="auto",
+    show_default=True,
+    help="Device for Hessian storage and matrix operations in RFO and "
+         "--flatten. Does not change the calculator device.",
 )
 @click.option(
     "--reject-uphill/--no-reject-uphill",
@@ -638,6 +654,7 @@ def cli(
     stop_plateau_thresh: Optional[float],
     stop_plateau_window: Optional[int],
     flatten: bool,
+    hess_device: str,
     dump: bool,
     out_dir: str,
     thresh: Optional[str],
@@ -832,6 +849,7 @@ def cli(
 
             main_kind = kind
             flatten_kind = kind
+            hessian_device = explicit_hessian_device(hess_device)
 
             # Pretty-print the resolved configuration
             out_dir_path = Path(opt_cfg["out_dir"]).resolve()
@@ -956,6 +974,9 @@ def cli(
                 geometry.set_calculator(bias_calc)
 
             opt_calc = geometry.calculator
+            if hessian_device is not None and (main_kind == "rfo" or flatten):
+                opt_calc = HessianDeviceCalculator(opt_calc, hessian_device)
+                geometry.set_calculator(opt_calc)
             common_kwargs = dict(opt_cfg)
             # Ensure paths (strings) are OK; Optimizer expects str, not Path
             common_kwargs["out_dir"] = str(out_dir_path)
@@ -980,6 +1001,7 @@ def cli(
                     calc_cfg,
                     opt_calc,
                     restraints_active=bool(resolved_dist_freeze),
+                    hess_device=hessian_device,
                 )
 
             main_label = "LBFGS" if main_kind == "lbfgs" else "RFO"
@@ -1016,7 +1038,7 @@ def cli(
                 geometry.set_calculator(None)
                 calc_kwargs_for_flatten = dict(calc_cfg)
                 calc_kwargs_for_flatten["out_hess_torch"] = True
-                device = _torch_device(calc_cfg.get("device", "auto"))
+                device = hessian_device or _torch_device(calc_cfg.get("device", "auto"))
                 freeze_idx = list(geom_cfg.get("freeze_atoms", [])) if len(geom_cfg.get("freeze_atoms", [])) > 0 else None
                 masses_amu = _safe_masses_amu(geometry.atomic_numbers)
 

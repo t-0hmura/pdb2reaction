@@ -199,6 +199,7 @@ The number in a TS label of the diagrams (TS1, TS2, ...) is the number of its se
 | `--opt-mode-post` | `grad` / `hess` | `hess` (the `--opt-mode` value when `--opt-mode` is given on the command line) | Optimizer for the TS and the endpoints after IRC: `grad` = Dimer for the TS and L-BFGS for the endpoints, `hess` = RS-P-RFO for the TS and RFO for the endpoints |
 | `--preopt/--no-preopt` | flag | `True` | Optimize the input structures before the scan and the MEP search |
 | `--flatten/--no-flatten` | flag | `False` | Remove extra imaginary modes left after the TS optimization |
+| `--hess-device` | `auto` / `cuda` / `cpu` | `auto` | Device for Hessian storage and matrix operations in `tsopt`, `irc`, `freq`, and RFO endpoint optimization |
 | `--stop-plateau/--no-stop-plateau` | flag | `False` | Stop an optimization when the energy stops changing before convergence; the run is reported as stalled, not converged |
 | `--tsopt-max-cycles` | integer | `100000` | Cycle limit of the TS optimization |
 | `--resume/--no-resume` | flag | `False` | Resume from the first unfinished segment using the saved MEP |
