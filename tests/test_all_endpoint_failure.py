@@ -17,6 +17,117 @@ from pdb2reaction.workflows import all as workflow
 from test_all_root_summary_golden import Scenario, coords, invoke, read_first_coords
 
 
+@pytest.mark.parametrize(
+    ("verdict", "reactant_diff", "product_diff"),
+    [
+        (False, "Bond formed (1):\n  - C1-O2 : 2.800 Å --> 1.400 Å", ""),
+        (False, "Bond formed (1):\n  - C1-O2 : 2.800 Å --> 1.400 Å",
+         "Bond broken (1):\n  - C1-O2 : 1.400 Å --> 2.800 Å"),
+        (True, "", ""),
+        (None, "", ""),
+        ("missing-mep", "", ""),
+    ],
+    ids=["reactant-mismatch", "both-mismatch", "match", "unchecked", "missing-mep"],
+)
+def test_optimized_endpoint_connectivity_warning(
+    tmp_path, monkeypatch, verdict, reactant_diff, product_diff,
+):
+    validate = workflow._validate_optimized_endpoint_pair
+    missing_mep = verdict == "missing-mep"
+    if missing_mep:
+        verdict = False
+
+    def validate_with_bond_differences(reactant, product, *args, **kwargs):
+        if missing_mep:
+            kwargs["endpoint_trajectory"] = None
+            return validate(reactant, product, *args, **kwargs)
+        checks = 0
+
+        def compare(first, second, _cfg):
+            nonlocal checks
+            checks += 1
+            if not np.isclose(first.cart_coords[0], second.cart_coords[0]):
+                return True, "Cross-pair bond difference"
+            difference = reactant_diff if first is reactant else product_diff
+            return bool(difference), difference or "Bond formed: None\nBond broken: None"
+
+        with monkeypatch.context() as probe:
+            probe.setattr(workflow._path_search, "has_bond_change", compare)
+            result = validate(reactant, product, *args, **kwargs)
+        assert checks == 4
+        if verdict is None:
+            result["connectivity_validated"] = None
+        return result
+
+    monkeypatch.setattr(workflow, "_validate_optimized_endpoint_pair", validate_with_bond_differences)
+    run = invoke(tmp_path, monkeypatch, Scenario("endpoint_connectivity", (0, 2), ["--tsopt"]))
+    assert run.exit_code == 0, run.output
+    console = run.output
+    summary = json.loads((run.out / "summary.json").read_text(encoding="utf-8"))
+    assert summary["scientific_status"] == "success"
+    assert summary["execution_status"] == "completed"
+    assert summary.get("scientific_status_reasons", []) == []
+    (segment,) = summary["post_segments"]
+    endpoint_opt = segment["endpoint_opt"]
+    assert endpoint_opt["reactant_converged"] is True
+    assert endpoint_opt["product_converged"] is True
+    assert endpoint_opt["connectivity_validated"] is verdict
+    expected = {
+        "source": "optimized_endpoints",
+        "method": "rmsd_topology_unmatched" if verdict is False else "bond_topology",
+        "connectivity_validated": verdict,
+        "match_matrix": {
+            "left_to_mep_left": not reactant_diff,
+            "left_to_mep_right": False,
+            "right_to_mep_left": False,
+            "right_to_mep_right": not product_diff,
+        },
+    }
+    if missing_mep:
+        expected = {
+            "source": "optimized_endpoints",
+            "method": "raw",
+            "connectivity_validated": False,
+            "match_matrix": None,
+            "reason": "optimized reactant/product did not match their assigned MEP endpoint bond topologies",
+        }
+    elif verdict is False:
+        expected.update(
+            reason="optimized reactant/product did not match their assigned MEP endpoint bond topologies",
+            reactant_vs_mep=reactant_diff,
+            product_vs_mep=product_diff,
+        )
+    assert endpoint_opt["connectivity"] == expected
+
+    run_log = (run.out / "run.log").read_text(encoding="utf-8")
+    summary_log = (run.out / "summary.log").read_text(encoding="utf-8")
+    warning = "Could not validate optimized IRC endpoint connectivity against the assigned MEP endpoints."
+    if verdict is False and not missing_mep:
+        details = []
+        for role, difference in (("Reactant", reactant_diff), ("Product", product_diff)):
+            if difference:
+                details.append(f"  {role} to MEP:")
+                details.extend(f"    {line}" for line in difference.splitlines())
+        run_block = "\n".join([f"[all] WARNING: Segment 01: {warning}", *details])
+        assert run_log.count(warning) == 1
+        assert run_block in run_log
+        assert run_block in console
+        summary_block = "\n".join([
+            "      NOTE         : OK (single imaginary mode)",
+            f"      WARNING      : {warning}",
+            *(f"      {line}" for line in details),
+        ])
+        assert summary_log.count(warning) == 1
+        assert summary_block in summary_log
+    else:
+        assert warning not in run_log
+        assert warning not in console
+        assert warning not in summary_log
+    for log in (run_log, summary_log):
+        assert "Cross-pair bond difference" not in log
+        assert ("Product to MEP:" in log) is bool(product_diff)
+
+
 def test_failed_ts_only_summary_does_not_invent_a_barrier(tmp_path):
     stop = {"stage": "endpoint_opt", "reason": "endpoint_execution_failed"}
     summary = {

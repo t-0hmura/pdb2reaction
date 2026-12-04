@@ -67,6 +67,7 @@ from pdb2reaction.io.plotly_image import write_plotly_image
 from pdb2reaction.io.path_mode_cache import load_path_mode_cache, write_path_mode_cache
 from pdb2reaction.io.summary import (
     emit_method_citations,
+    format_endpoint_connectivity_warning,
     format_result_warning,
     method_references,
     write_summary_log,
@@ -3675,6 +3676,7 @@ def _orient_irc_endpoints(
     freeze_atoms: Sequence[int],
     seg_tag: Optional[str],
     bond_cfg: Optional[Mapping[str, Any]] = None,
+    bond_differences: Optional[Dict[str, str]] = None,
 ) -> Tuple[Any, Any, str, str, bool, Dict[str, Any]]:
     """Orient IRC endpoints against one already-claimed MEP trajectory."""
 
@@ -3719,21 +3721,23 @@ def _orient_irc_endpoints(
         bond_cfg = dict(_path_search.BOND_KW if bond_cfg is None else bond_cfg)
         check_errors: List[str] = []
 
-        def _matches(x, y) -> bool:
+        def _compare(x, y) -> Tuple[bool, str]:
             try:
-                changed, _ = _path_search.has_bond_change(x, y, bond_cfg)
-                return not changed
+                changed, summary = _path_search.has_bond_change(x, y, bond_cfg)
+                return not changed, summary if changed else ""
             except Exception as exc:
                 logger.debug(
                     "Bond-change check failed during IRC endpoint matching: %s", exc
                 )
                 check_errors.append(str(exc))
-                return False
+                return False, ""
 
-        L_L = _matches(g_left, gL_end)
-        L_R = _matches(g_left, gR_end)
-        R_L = _matches(g_right, gL_end)
-        R_R = _matches(g_right, gR_end)
+        L_L, left_diff = _compare(g_left, gL_end)
+        L_R, _ = _compare(g_left, gR_end)
+        R_L, _ = _compare(g_right, gL_end)
+        R_R, right_diff = _compare(g_right, gR_end)
+        if bond_differences is not None:
+            bond_differences.update(reactant_vs_mep=left_diff, product_vs_mep=right_diff)
         direct_match = bool(L_L and R_R)
         swapped_match = bool(L_R and R_L)
         assignment["match_matrix"] = {
@@ -3816,6 +3820,7 @@ def _validate_optimized_endpoint_pair(
 ) -> Dict[str, Any]:
     """Validate optimized R/P topology against the assigned MEP endpoints."""
 
+    bond_differences: Dict[str, str] = {}
     try:
         *_, probe = _orient_irc_endpoints(
             g_reactant,
@@ -3824,6 +3829,7 @@ def _validate_optimized_endpoint_pair(
             freeze_atoms=freeze_atoms,
             seg_tag=seg_tag,
             bond_cfg=bond_cfg,
+            bond_differences=bond_differences,
         )
     except Exception as exc:
         return {
@@ -3858,6 +3864,7 @@ def _validate_optimized_endpoint_pair(
         "match_matrix": matrix,
     }
     if not direct:
+        result.update(bond_differences)
         probe_reason = str(probe.get("reason") or "") if isinstance(probe, dict) else ""
         # A failed bond-change check is not a topology mismatch.
         result["reason"] = (
@@ -7062,6 +7069,10 @@ def cli(
                 seg_tag=seg_tag,
                 bond_cfg=_bond_cfg_shared,
             )
+            warning = format_endpoint_connectivity_warning(connectivity)
+            if warning:
+                message = f"[all] WARNING: Segment {seg_idx:02d}: {warning[0]}"
+                _echo("\n".join([message, *warning[1:]]), err=True)
             record["endpoint_opt"] = {
                 "reactant_converged": react_conv,
                 "product_converged": prod_conv,
