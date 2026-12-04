@@ -6,10 +6,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-### Added
-
-- Add `--hess-device` to `tsopt`, `opt`, and `all` to select where the Hessian is stored and used without changing the calculator device.
-
 ## [0.9.0] — 2026-12-04
 
 ### Breaking changes
@@ -25,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- `tsopt`, `opt` and `all` accept `--hess-device` for Hessian storage and matrix operations without changing the calculator device, as `irc` and `freq` already did. `all` forwards it to TS optimization, IRC, the frequency calculations and RFO endpoint optimization.
 - `examples/calc_file/g16_calc.py` and `orca_calc.py` run Gaussian 16 and ORCA through `--calc-file`; settings come from environment variables, so the files work without editing.
 
 ### Changed
