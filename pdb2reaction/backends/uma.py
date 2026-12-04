@@ -689,7 +689,7 @@ class UMACalculator(MLIPCalculator):
         completed = 0
         pre_probe_peaks = (0, 0)
         if can_batch:
-            if self.print_vram:
+            if self.print_vram and dev.type == "cuda":
                 pre_probe_peaks = (
                     torch.cuda.max_memory_allocated(dev),
                     torch.cuda.max_memory_reserved(dev),
