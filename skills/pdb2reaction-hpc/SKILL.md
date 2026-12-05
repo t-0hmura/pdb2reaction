@@ -143,6 +143,10 @@ recovery/retry headroom. Do not assume UMA walltime falls inversely with
 For many segments, fan out independent work (parallel `seg_NN/` jobs or the
 `dynamic-dispatch.md` recipe) within site policy.
 
+On GeForce GPUs, fp64 (`--precision fp64`, `--precision-post fp64`, the
+ORB/MACE default) makes tsopt, irc and freq tens of times slower; budget
+walltime for it, or use the UMA default (fp32) or a data-center GPU.
+
 ## CPU vs GPU choice
 
 | Workload | CPU | GPU |

@@ -429,6 +429,11 @@ To add a built-in backend with its own `--backend` name, follow recipe 3.2
   parallel predictor has no autograd model. Use `--uma-workers 1` for an
   analytical Hessian, or `FiniteDifference` with several workers.
 - For CI jobs or the Python API `create_calculator`, the environment variable `PDB2REACTION_STRICT_DETERMINISTIC=1` turns on the same mode as `--deterministic`.
+- On GeForce GPUs (RTX 3090, 4080, 5080 and similar), double precision runs far
+  slower than single precision, so `--precision fp64`, `--precision-post fp64`,
+  and the fp64 default of ORB and MACE can make finite-difference Hessians tens
+  of times slower. On these GPUs, keep the UMA default (fp32), or run fp64 on a
+  data-center GPU such as A100, H100, GH200 or GB200.
 
 ## See Also
 

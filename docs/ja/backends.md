@@ -322,6 +322,7 @@ pysisyphus を使う構造と経路の段は `create_calculator(...)` を、DMF�
 (ja-workers-analytical-error)=
 - UMA で `--uma-workers` を 2 以上にすると、`--hessian-calc-mode Analytical` とは併用できず、エラーで止まります。並列の予測器は autograd のモデルを持たないためです。解析 Hessian には `--uma-workers 1` を、複数のワーカーには `FiniteDifference` を使ってください。
 - CI のジョブや Python API の `create_calculator` では、環境変数 `PDB2REACTION_STRICT_DETERMINISTIC=1` で `--deterministic` と同じモードになります。
+- GeForce の GPU（RTX 3090・4080・5080 など）は倍精度の計算が単精度よりはるかに遅いため、`--precision fp64`・`--precision-post fp64` と、ORB・MACE の既定の fp64 では、差分 Hessian が数十倍遅くなります。これらの GPU では UMA の既定（fp32）を使うか、fp64 の計算は A100・H100・GH200・GB200 などのデータセンター向けの GPU で流してください。
 
 ## 関連ドキュメント
 
