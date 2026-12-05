@@ -237,7 +237,8 @@ def test_hess_device_cli_help_and_validation(tmp_path, monkeypatch, command):
         help_result.output, flags=re.MULTILINE | re.DOTALL,
     )
     assert option is not None and "[default: auto]" in option.group()
-    base = [command, "-i", str(_input(tmp_path)), "-q", "0", "-m", "1", "--dry-run"]
+    base = [command, "-i", str(_input(tmp_path)), "-q", "0", "-m", "1", "--dry-run",
+            "--out-dir", str(tmp_path / "out")]
     if command == "all":
         base += ["--tsopt"]
     invalid = runner.invoke(cli, [*base, "--hess-device", "gpu"])
