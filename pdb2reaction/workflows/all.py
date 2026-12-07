@@ -4783,7 +4783,11 @@ _ALL_PRIMARY_HELP_OPTIONS = frozenset(
     "flatten",
     default=False,
     show_default=True,
-    help="Enable the extra-imaginary-mode flattening loop in tsopt; --no-flatten forces flatten_max_iter=0.",
+    help=(
+        "Enable the extra-imaginary-mode flattening loop in tsopt; --no-flatten forces flatten_max_iter=0. "
+        "Not used for the IRC endpoint optimizations, because it can move R or P to another minimum "
+        "that the IRC does not connect to the TS."
+    ),
 )
 @click.option(
     "--skip-final-freq/--no-skip-final-freq",

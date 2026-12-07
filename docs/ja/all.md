@@ -198,7 +198,7 @@ result_all/
 | `--opt-mode` | `grad` / `hess` | `grad` | 単一構造の最適化とスキャンのオプティマイザ: `grad` = L-BFGS、`hess` = RFO |
 | `--opt-mode-post` | `grad` / `hess` | `hess`（コマンドラインに `--opt-mode` を書いたときはその値） | TS と IRC 後の端点のオプティマイザ: `grad` = TS は Dimer・端点は L-BFGS、`hess` = TS は RS-P-RFO・端点は RFO |
 | `--preopt/--no-preopt` | フラグ | `True` | スキャンと MEP 探索の前に入力構造を最適化 |
-| `--flatten/--no-flatten` | フラグ | `False` | TS 最適化の後に残った余分な虚振動を消す |
+| `--flatten/--no-flatten` | フラグ | `False` | TS 最適化の後に残った余分な虚振動を消す。R や P が、IRC で TS とつながらない別の極小へ移ることがあるので、IRC の端点の最適化には使わない |
 | `--hess-device` | `auto` / `cuda` / `cpu` | `auto` | `tsopt`・`irc`・`freq` と端点の RFO 最適化で Hessian を保持し、行列演算を行うデバイス |
 | `--stop-plateau/--no-stop-plateau` | フラグ | `False` | 収束の前にエネルギーが変わらなくなったら最適化を止める。収束ではなく stalled として報告する |
 | `--tsopt-max-cycles` | 整数 | `100000` | TS 最適化のサイクル上限 |
