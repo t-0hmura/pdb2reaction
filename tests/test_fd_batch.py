@@ -187,8 +187,9 @@ def test_orb_batch_uses_ase_graph_settings_and_conservative_forces():
     assert orb_force_batch(SimpleNamespace(), model) is None
 
 
+@pytest.mark.parametrize("compiled", [False, True])
 @pytest.mark.parametrize("partial", [False, True])
-def test_uma_fd_writes_batched_then_serial_columns(monkeypatch, partial):
+def test_uma_fd_writes_batched_then_serial_columns(monkeypatch, partial, compiled):
     from pdb2reaction.backends import uma
 
     xyz = np.arange(9, dtype=np.float64).reshape(3, 3) / 10
@@ -202,7 +203,7 @@ def test_uma_fd_writes_batched_then_serial_columns(monkeypatch, partial):
 
     core = SimpleNamespace(
         elem=["H"] * len(xyz), device=torch.device("cpu"), precision="fp64",
-        has_torch_model=True, parallel_predict=False, forces_tensor=forces,
+        has_torch_model=True, parallel_predict=False, forces_tensor=forces, compiled=compiled,
         _forces_batch=lambda geometries: None,
         compute=lambda *args, **kwargs: {"energy": 2.0, "forces": np.zeros_like(xyz)},
     )
@@ -214,8 +215,9 @@ def test_uma_fd_writes_batched_then_serial_columns(monkeypatch, partial):
     assert calls == [1] * 12
     calls.clear()
 
-    def batch(positions, dofs, step, device, dtype, predictor, *, deterministic_budget):
+    def batch(positions, dofs, step, device, dtype, predictor, *, deterministic_budget, fixed_batch):
         assert deterministic_budget is None
+        assert fixed_batch is compiled
         assert dofs == active
         assert predictor is core._forces_batch
         # Simulate two completed columns before the allocator forces serial fallback.
@@ -226,3 +228,74 @@ def test_uma_fd_writes_batched_then_serial_columns(monkeypatch, partial):
     mixed = calculator._build_fd_hessian_gpu(core.elem, xyz)["hessian"]
     assert calls == [1] * 8
     torch.testing.assert_close(mixed, serial, atol=1e-12, rtol=0)
+
+
+@pytest.mark.parametrize(
+    ("n_active", "free", "capacity", "expected_calls"),
+    [
+        # Three pairs fit; the batch holds two, and the seventh pair is padded.
+        (7, 900, 20, [1, 4, 4, 4, 4]),
+        # One batch takes every pair: no rounding and no padding.
+        (6, 2000, 20, [1, 12]),
+        # An OOM halves four pairs to two, and the padded tail keeps that size.
+        (7, 1100, 6, [1, 8, 4, 4, 4, 4]),
+    ],
+)
+def test_fixed_batch_keeps_one_batch_size(monkeypatch, n_active, free, capacity, expected_calls):
+    from pdb2reaction.backends import _fd_batch
+
+    monkeypatch.setattr(_fd_batch, "is_deterministic_active", lambda: False)
+    xyz = np.arange(9, dtype=np.float64).reshape(3, 3) / 10
+    jacobian = np.arange(81, dtype=np.float64).reshape(9, 9) / 90
+    active = list(range(n_active))
+    step = 1e-3
+    calls = []
+    batches = []
+
+    def predict(geometries):
+        calls.append(len(geometries))
+        if len(geometries) > capacity:
+            raise torch.cuda.OutOfMemoryError("CUDA out of memory")
+        batches.append([pos.copy() for pos in geometries])
+        return torch.stack([
+            torch.from_numpy(-(jacobian @ (pos - xyz).reshape(-1)))
+            for pos in geometries
+        ])
+
+    monkeypatch.setattr(torch.cuda, "device", lambda _: nullcontext())
+    monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", lambda _: None)
+    monkeypatch.setattr(torch.cuda, "memory_allocated", lambda _: 300)
+    monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda _: 400)
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda _: (free, free + 300))
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+
+    hessian = torch.zeros((9, 9), dtype=torch.float64)
+    end = 0
+    for start, end, columns in _fd_batch.batched_fd_columns(
+        xyz, active, step, torch.device("cuda"), torch.float64, predict, fixed_batch=True,
+    ):
+        assert columns.shape == (end - start, 9)
+        hessian[:, active[start:end]] = columns.T
+
+    assert calls == expected_calls
+    assert end == n_active
+    np.testing.assert_allclose(hessian[:, active], jacobian[:, active], atol=1e-12, rtol=0)
+    # The padding repeats the last real (+, -) pair of the final batch.
+    tail = batches[-1]
+    real = n_active - sum(len(b) // 2 for b in batches[1:-1])
+    for pair in range(real, len(tail) // 2):
+        np.testing.assert_array_equal(tail[2 * pair], tail[2 * real - 2])
+        np.testing.assert_array_equal(tail[2 * pair + 1], tail[2 * real - 1])
+    np.testing.assert_array_equal(xyz, np.arange(9).reshape(3, 3) / 10)
+
+
+@pytest.mark.parametrize(
+    ("compile_on", "nitro", "expected"),
+    [(False, False, False), (True, False, True), (True, True, False)],
+)
+def test_uma_core_reports_the_compiled_route(compile_on, nitro, expected):
+    from pdb2reaction.backends import uma
+
+    core = object.__new__(uma.UMAcore)
+    core.predict = SimpleNamespace(inference_settings=SimpleNamespace(compile=compile_on, nitro=nitro))
+    assert core.compiled is expected

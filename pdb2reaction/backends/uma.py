@@ -330,6 +330,12 @@ class UMAcore:
         self._radius = radius
         self._r_edges = r_edges
 
+    @property
+    def compiled(self) -> bool:
+        """Whether predictions run through torch.compile (FAIR-Chem may fall back)."""
+        settings = getattr(self.predict, "inference_settings", None)
+        return bool(getattr(settings, "compile", False)) and not bool(getattr(settings, "nitro", False))
+
     def _model_backbone(self):
         if not self.has_torch_model:
             return None
@@ -696,7 +702,7 @@ class UMACalculator(MLIPCalculator):
                 )
             for start, completed, columns in batched_fd_columns(
                 coord_ang, active_dof_idx, eps_ang, dev, hessian_dtype, core._forces_batch,
-                deterministic_budget=budget,
+                deterministic_budget=budget, fixed_batch=core.compiled,
             ):
                 if _partial_alloc:
                     H[start:completed, :] = columns

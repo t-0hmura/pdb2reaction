@@ -289,6 +289,10 @@ class MLIPCalculator(Calculator):
         """Optional device predictor for batched displacement forces."""
         return None
 
+    def _fd_batch_fixed_size(self) -> bool:
+        """Whether every displacement batch must hold the same number of structures."""
+        return False
+
     def _build_fd_hessian_cpu(
         self,
         elem: Sequence[str],
@@ -336,7 +340,7 @@ class MLIPCalculator(Calculator):
         if predict_batch is not None:
             for start, completed, columns in batched_fd_columns(
                 coord_ang, active_dof_idx, eps_ang, device, torch.float64, predict_batch,
-                deterministic_budget=budget,
+                deterministic_budget=budget, fixed_batch=self._fd_batch_fixed_size(),
             ):
                 columns_np = columns.cpu().numpy()
                 if _partial_alloc:
