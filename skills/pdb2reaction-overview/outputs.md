@@ -1,6 +1,6 @@
 # Reading pdb2reaction outputs
 
-`pdb2reaction all` writes `summary.log` (for people) and `summary.json` (for scripts) at the top of `--out-dir`; the structures to report are `segments/seg_NN/{reactant,ts,product}.*`. The run succeeded when `summary.json["scientific_status"]` is `"success"`: the console prints `Scientific status: success` under the last `====== Pipeline summary ======`, and each TS prints `[Imaginary modes] n=1 (...)`. You must still check that the endpoints are the intended R and P.
+`pdb2reaction all` writes `summary.log` (for people) and `summary.json` (for scripts) at the top of `--out-dir`. The console prints `Scientific status: success` under the last `====== Pipeline summary ======` when `summary.json["scientific_status"]` is `"success"`. With `--tsopt`, check `[Imaginary modes] n=1 (...)` for each TS and confirm the intended R and P in `segments/seg_NN/{reactant,ts,product}.*`.
 
 Standalone commands write a smaller `result.json` (with `--out-json`); its keys are on each command page in [pdb2reaction-cli](../pdb2reaction-cli/SKILL.md), not here.
 
@@ -50,7 +50,7 @@ result_all/
 | `key_output_files`, `current_output_paths` | Index of the files of this run; stale files in a reused directory are excluded |
 | `config`, `environment`, `command`, `pdb2reaction_version` | Effective settings, hardware, the command line, and the version |
 
-- `success` means every requested stage converged; with `--tsopt`, every TS also has n_imag = 1. n_imag ≥ 2 gives `partial`; n_imag = 0 stops that segment before IRC; the other segments are still post-processed. How the IRC stopped does not affect the status.
+- `success` requires usable outputs for the requested stages. With `--tsopt`, final TS and endpoint optimizations supersede convergence of the preliminary MEP and endpoint preoptimizations. Without `--tsopt`, the MEP is the final optimization. Unprocessed path intervals and missing requested outputs still count against completion. IRC stop conditions are diagnostic. n_imag ≥ 2 gives `partial`; n_imag = 0 stops that segment before IRC, and the other segments are still post-processed.
 - The `references` set also appears at the end of `summary.log` and of the final console output, immediately before elapsed time.
 - `rate_limiting_step.barrier_kcal` uses the highest-level method available for every reactive segment: `DFT//MLIP_Gibbs` > `DFT` > `MLIP_Gibbs` > `MLIP` > `MEP`. Always report it with its `method`. It is the highest local barrier, not a kinetic rate-limiting-step assignment, and it is absent when no segment is reactive.
 

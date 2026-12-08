@@ -15,6 +15,8 @@ Fill `<N_NODES>`, `<NCPU>`, `<NGPU>`, `<MEM>`, `<HH:MM:SS>`, and
 `TASK_LIST_FILE`, `CONDA_SH`, and `P2R_CONDA_ENV` below to the verified local
 values. Set `CUDA_MODULE` to the site's CUDA module; the worker loads it with
 gcc. Leave it empty when the env has `cuda-nvcc`.
+Use only the date and a sequence letter for the job name in either scheduler
+(e.g. `j1122a`), following the site's job-naming rules.
 
 ## State model
 
@@ -33,7 +35,7 @@ from `next_task`; that counter records claims, not completions.
 
 ```bash
 #!/usr/bin/env bash
-#PBS -N pdb2reaction_dispatch
+#PBS -N <DATE_SEQUENCE>
 #PBS -q <YOUR_QUEUE>
 # PBSPro form (replace with the site's verified syntax)
 #PBS -l select=<N_NODES>:ncpus=<NCPU>:ngpus=<NGPU>:mem=<MEM>gb
@@ -248,7 +250,7 @@ directory.
 Prefer an array because the scheduler owns task identity and retry state:
 
 ```bash
-#SBATCH --job-name=pdb2reaction_array
+#SBATCH --job-name=<DATE_SEQUENCE>
 #SBATCH --array=1-<N_TASKS>%<MAX_CONCURRENT>
 #SBATCH ...
 

@@ -46,7 +46,7 @@ Mode rules: [all.md](all.md#pick-the-mode).
 ## Judge success
 
 - **TS**: a successful TS optimization gives one imaginary mode along the reaction coordinate. `post_segments[0].tsopt.n_imaginary_modes` should be 1 and `.imaginary_frequencies_cm` gives its wavenumber; play `segments/seg_01/ts/vib/imag_*_trj.xyz` to see that the mode moves the bonds that form or break. If the TS optimization stops unconverged, the run stops before IRC and keeps the TS files in `segments/seg_01/ts/`; n_imag is computed after a `--stop-plateau` stop but not at the cycle limit.
-- **Status**: `scientific_status` is `success` only when every requested stage converged and n_imag = 1; otherwise read `scientific_status_reasons`.
+- **Status**: `success` requires a converged TS and endpoint optimizations, one imaginary mode, and the requested outputs. IRC convergence is diagnostic. For `partial` or `failed`, read `scientific_status_reasons`.
 - **Mode**: `summary.log` shows `Pipeline mode` as `TS-only`.
 - **Endpoints**: open `segments/seg_01/irc/finished_irc_trj.xyz` and `segments/seg_01/reactant.*` and `product.*`, and read `segments[0].bond_changes`. Even if the IRC does not converge, the result is usable when the endpoint optimizations reach the intended R and P.
 - **R and P names**: with no MEP, the higher-energy IRC end is named the reactant (on an exact tie, the left end). The names and the barrier follow this energy order, not a known chemical direction; `post_segments[0].endpoint_assignment` records the rule with `chemical_direction_known: false`. The barrier from P is `barrier_kcal − delta_kcal`. Compare both ends with the intended states before reporting a forward barrier.
