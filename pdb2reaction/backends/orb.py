@@ -279,6 +279,9 @@ class OrbCalculator(MLIPCalculator):
 
         raise BackendError("Failed to build ORBCalculator.")
 
+    def _fd_batch_fixed_size(self) -> bool:
+        return bool(self.compile_model)
+
     def _fd_force_batch(self, elem) -> Optional[ForceBatch]:
         from ase import Atoms
 

@@ -48,7 +48,7 @@ Options:
   --compile / --no-compile        Compile the UMA or ORB model with
                                   torch.compile. The first call is slower.
                                   Analytical Hessians use an uncompiled model.
-                                  [default: (on for UMA and ORB)]
+                                  [default: (off)]
   --solvent TEXT                  Optional xTB or AnySolv solvent correction.
                                   'none' disables it. AnySolv MoE is recommended
                                   for accuracy-sensitive reaction calculations;

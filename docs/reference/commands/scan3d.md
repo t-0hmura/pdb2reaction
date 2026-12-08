@@ -133,7 +133,7 @@ Options:
   --compile / --no-compile        Compile the UMA or ORB model with
                                   torch.compile. The first call is slower.
                                   Analytical Hessians use an uncompiled model.
-                                  [default: (on for UMA and ORB)]
+                                  [default: (off)]
   --backend-model TEXT            Model variant for the selected --backend (e.g.
                                   uma-s-1p2p1 / uma-s-1p2p1-ft-d4rev / uma-m-1p1
                                   for uma, orbmol-v2 / orb_v3_conservative_omol
