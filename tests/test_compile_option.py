@@ -180,7 +180,7 @@ def test_auto_device_follows_cuda_availability(monkeypatch):
 @pytest.mark.parametrize(
     ("cli", "config", "expected"),
     [
-        (None, None, "auto"),
+        (None, None, False),
         (True, None, True),
         (False, None, False),
         (None, True, True),
@@ -189,12 +189,18 @@ def test_auto_device_follows_cuda_availability(monkeypatch):
         (False, False, False),
     ],
 )
-def test_one_explicit_value_wins_and_unset_is_auto(cli, config, expected):
+def test_one_explicit_value_wins_and_unset_is_off(cli, config, expected):
     calc_cfg = {"backend": "uma"}
     if config is not None:
         calc_cfg["compile_model"] = config
     apply_compile_option(calc_cfg, cli)
-    assert calc_cfg["compile_model"] == expected
+    assert calc_cfg["compile_model"] is expected
+
+
+def test_unset_is_auto_only_when_asked():
+    calc_cfg = {"backend": "uma"}
+    apply_compile_option(calc_cfg, None, auto=True)
+    assert calc_cfg["compile_model"] == "auto"
 
 
 @pytest.mark.parametrize(("cli", "config"), [(True, False), (False, True)])
@@ -247,7 +253,7 @@ def test_every_command_with_precision_has_compile():
         assert option is not None, name
         assert option.opts == ["--compile"] and option.secondary_opts == ["--no-compile"], name
         assert option.default is None, name
-        assert option.show_default == ("off" if name == "sp" else "on for UMA and ORB"), name
+        assert option.show_default == "off", name
         assert option.help == HELP, name
 
 
@@ -301,11 +307,105 @@ def test_opt_dry_run_prints_the_compiled_backend_line(tmp_path, monkeypatch):
 
     default = CliRunner().invoke(root_cli, base)
     assert default.exit_code == 0, default.output
-    assert "[backend] UMA (UMA-S-1.2.1 (OMol), fp64, compiled)" in default.output
+    assert "[backend] UMA (UMA-S-1.2.1 (OMol), fp64)" in default.output
+    assert "compiled" not in default.output
 
     disabled = CliRunner().invoke(root_cli, [*base, "--no-compile"])
     assert disabled.exit_code == 0, disabled.output
     assert "[backend] UMA (UMA-S-1.2.1 (OMol), fp64)" in disabled.output
+
+
+_COMMAND_ARGS = {
+    "opt": ["-i", "{x}"],
+    "tsopt": ["-i", "{x}"],
+    "freq": ["-i", "{x}"],
+    "irc": ["-i", "{x}"],
+    "sp": ["-i", "{x}"],
+    "scan": ["-i", "{x}", "-s", "[(1,2,1.0)]"],
+    "scan2d": ["-i", "{x}", "-s", "[(1,2,0.7,1.0),(3,4,0.7,1.0)]"],
+    "scan3d": ["-i", "{x}", "-s", "[(1,2,0.7,1.0),(3,4,0.7,1.0),(1,3,2.5,3.0)]"],
+    "path-opt": ["-i", "{x}", "{x}"],
+    "path-search": ["-i", "{x}", "{x}"],
+    "all": ["-i", "{x}", "-i", "{x}"],
+}
+
+
+class _Resolved(BaseException):
+    pass
+
+
+def _invoke_until_compile_resolved(tmp_path, monkeypatch, command, extra, config=None):
+    """Run a command until it resolves the compile request; return the resolved value."""
+    xyz = tmp_path / "h4.xyz"
+    xyz.write_text("4\nH4\nH 0 0 0\nH 0 0 0.74\nH 3 0 0\nH 3 0 0.74\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(compile_policy, "find_compiler", lambda device: "/usr/bin/g++")
+    resolved = []
+    original = compile_policy.apply_compile_option
+
+    def record(calc_cfg, cli_value, **kwargs):
+        original(calc_cfg, cli_value, **kwargs)
+        resolved.append(calc_cfg["compile_model"])
+        raise _Resolved
+
+    monkeypatch.setattr(compile_policy, "apply_compile_option", record)
+    cmd = [command, *(arg.format(x=xyz) for arg in _COMMAND_ARGS[command]),
+           "-q", "0", "-m", "1", "--out-dir", str(tmp_path / "out"), *extra]
+    if config is not None:
+        path = tmp_path / "config.yaml"
+        path.write_text(config, encoding="utf-8")
+        cmd += ["--config", str(path)]
+    try:
+        result = CliRunner().invoke(root_cli, cmd, catch_exceptions=False)
+    except _Resolved:
+        return resolved[0], None
+    return None, result
+
+
+@pytest.mark.parametrize("command", sorted(_COMMAND_ARGS))
+@pytest.mark.parametrize(
+    ("extra", "config", "expected"),
+    [
+        ([], None, False),
+        (["--compile"], None, True),
+        (["--no-compile"], None, False),
+        ([], "calc:\n  compile_model: true\n", True),
+        ([], "calc:\n  compile_model: false\n", False),
+    ],
+)
+def test_every_command_compiles_only_when_asked(tmp_path, monkeypatch, command, extra, config, expected):
+    value, result = _invoke_until_compile_resolved(tmp_path, monkeypatch, command, extra, config)
+    assert result is None, result.output
+    assert value is expected
+
+
+@pytest.mark.parametrize("command", sorted(_COMMAND_ARGS))
+@pytest.mark.parametrize(
+    ("flag", "config", "message"),
+    [
+        ("--compile", "calc:\n  compile_model: false\n", "--compile and calc.compile_model: false conflict."),
+        ("--no-compile", "calc:\n  compile_model: true\n", "--no-compile and calc.compile_model: true conflict."),
+    ],
+)
+def test_every_command_rejects_conflicting_compile(tmp_path, monkeypatch, command, flag, config, message):
+    value, result = _invoke_until_compile_resolved(tmp_path, monkeypatch, command, [flag], config)
+    assert value is None
+    assert result.exit_code == 2, result.output
+    assert message in result.output
+
+
+@pytest.mark.parametrize(
+    ("compile_model", "expected"), [(None, False), (False, False), (True, True)]
+)
+def test_trj2fig_records_mlip_compiled(monkeypatch, compile_model, expected):
+    monkeypatch.setattr(compile_policy, "find_compiler", lambda device: "/usr/bin/g++")
+    from pdb2reaction.io.trj2fig import _resolved_backend_config
+
+    calc_cfg, provenance = _resolved_backend_config(
+        "uma", precision="fp64", compile_model=compile_model
+    )
+    assert calc_cfg["compile_model"] is expected
+    assert provenance["mlip_compiled"] is expected
 
 
 @pytest.mark.parametrize(
@@ -562,7 +662,7 @@ def test_all_summary_copies_mlip_compiled(tmp_path):
 def test_auto_cpu_compile_falls_back_only_without_compiler(monkeypatch, capsys, backend, compiler):
     monkeypatch.setattr(compile_policy, "find_compiler", lambda device: compiler)
     calc_cfg = {"backend": backend, "device": "cpu"}
-    apply_compile_option(calc_cfg, None)
+    apply_compile_option(calc_cfg, None, auto=True)
     assert runs_compiled(calc_cfg) is (compiler is not None)
     assert resolve_compile(
         calc_cfg["compile_model"], backend=backend, device="cpu", analytical_hessian=False,
@@ -577,7 +677,7 @@ def test_auto_analytical_and_nitro_skip_compiler_check(monkeypatch, capsys, back
 
     monkeypatch.setattr(compile_policy, "find_compiler", unexpected)
     calc_cfg = {"backend": backend}
-    apply_compile_option(calc_cfg, None)
+    apply_compile_option(calc_cfg, None, auto=True)
     request = calc_cfg["compile_model"]
     assert not resolve_compile(request, backend=backend, device="cpu", analytical_hessian=True)
     if backend == "uma":
