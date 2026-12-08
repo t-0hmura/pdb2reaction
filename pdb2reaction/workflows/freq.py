@@ -51,6 +51,7 @@ from pdb2reaction.core.defaults import GEOM_KW_DEFAULT, FREQ_CALC_KW, FREQ_KW, T
 from pdb2reaction.core.utils import (
     apply_yaml_overrides,
     convert_xyz_like_outputs,
+    xyz_frames_as_read,
     pretty_block,
     format_geom_for_echo,
     emit_dry_run_complete,
@@ -254,7 +255,9 @@ def _write_mode_trj_and_pdb(geom,
         comments = [f"{comment}  frame={i+1}/{n_frames}" for i in range(n_frames)]
         trj_str = make_trj_str(geom.atoms, traj_ang, comments=comments)
         out_trj.write_text(trj_str, encoding="utf-8")
+        written_ang = traj_ang
     except Exception:
+        written_ang = None
         with out_trj.open("w", encoding="utf-8") as f:
             for i in range(n_frames):
                 phase = np.sin(2.0 * np.pi * i / n_frames)
@@ -270,11 +273,18 @@ def _write_mode_trj_and_pdb(geom,
 
     ref_for_conv = ref_pdb if (ref_pdb and ref_pdb.suffix.lower() == ".pdb") else None
     try:
+        # Pass the frames as the converter would read them back from out_trj.
+        as_read = (
+            xyz_frames_as_read(geom.atoms, written_ang)
+            if written_ang is not None and ref_for_conv is not None
+            else None
+        )
         convert_xyz_like_outputs(
             out_trj,
             prepared_input,  # type: ignore[arg-type]
             ref_pdb_path=ref_for_conv,
             out_pdb_path=out_pdb if needs_pdb else None,
+            xyz_frames=as_read,
         )
     except Exception as e:
         click.echo(

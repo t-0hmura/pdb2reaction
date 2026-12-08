@@ -1772,7 +1772,43 @@ def _iter_plain_xyz_atoms(path: Path):
             yield ase_read(StringIO(header + comment + "".join(rows)), index=0, format="xyz")
 
 
-def convert_xyz_to_pdb(xyz_path: Path, ref_pdb_path: Path, out_pdb_path: Path) -> None:
+def xyz_frames_as_read(atoms, frames_ang):
+    """Return what reading back an XYZ trajectory written by this package gives.
+
+    Trajectory writers here format each coordinate with ``% .8f``; a reader
+    parses that text, so it sees each coordinate rounded through its eight-
+    decimal text.  This repeats that rounding in memory and returns
+    ``(symbols_by_frame, positions_by_frame)`` exactly as
+    :func:`convert_xyz_to_pdb` would read them from the file.  Returns
+    ``None`` when the symbols are not plain tokens; callers then convert the
+    written file instead.
+    """
+    from ase import Atoms
+
+    names = list(atoms)
+    if not all(isinstance(name, str) and name.split() == [name] for name in names):
+        return None
+    try:
+        symbols = Atoms(
+            symbols=[name.lower().capitalize() for name in names]
+        ).get_chemical_symbols()
+        positions_by_frame = []
+        for frame in frames_ang:
+            flat = np.asarray(frame, dtype=float).reshape(-1).tolist()
+            if len(flat) != 3 * len(names):
+                return None
+            text = ("% .8f " * len(flat)) % tuple(flat)
+            positions_by_frame.append(
+                np.array(list(map(float, text.split())), dtype=float).reshape(-1, 3)
+            )
+    except Exception:
+        return None
+    return [symbols] * len(positions_by_frame), positions_by_frame
+
+
+def convert_xyz_to_pdb(
+    xyz_path: Path, ref_pdb_path: Path, out_pdb_path: Path, *, frames=None
+) -> None:
     """Overlay coordinates from *xyz_path* onto the topology of *ref_pdb_path* and write to *out_pdb_path*.
 
     The reference PDB is used as a text template: only the coordinate columns
@@ -1787,12 +1823,20 @@ def convert_xyz_to_pdb(xyz_path: Path, ref_pdb_path: Path, out_pdb_path: Path) -
         - *xyz_path* may contain one or many frames. For multi-frame trajectories,
           MODEL/ENDMDL blocks are written for each frame.
         - The complete trajectory is validated before the destination is atomically replaced.
+        - *frames* may give ``(symbols_by_frame, positions_by_frame)`` exactly as
+          reading *xyz_path* would return them (see :func:`xyz_frames_as_read`);
+          the file is then not read back.
     """
-    traj = list(_iter_plain_xyz_atoms(xyz_path))
-    if not traj:
-        raise ValueError(f"No frames found in {xyz_path}.")
-    symbols = [frame.get_chemical_symbols() for frame in traj]
-    frames = [np.asarray(frame.get_positions(), dtype=float) for frame in traj]
+    if frames is None:
+        traj = list(_iter_plain_xyz_atoms(xyz_path))
+        if not traj:
+            raise ValueError(f"No frames found in {xyz_path}.")
+        symbols = [frame.get_chemical_symbols() for frame in traj]
+        frames = [np.asarray(frame.get_positions(), dtype=float) for frame in traj]
+    else:
+        symbols, frames = frames
+        if not frames:
+            raise ValueError(f"No frames found in {xyz_path}.")
     pdb_payload = render_pdb_coordinate_frames(ref_pdb_path, symbols, frames).encode(
         "utf-8"
     )
@@ -2656,6 +2700,7 @@ def convert_xyz_like_outputs(
     out_gjf_path: Optional[Path] = None,
     context: str = "outputs",
     on_error: str = "raise",
+    xyz_frames=None,
 ) -> bool:
     """Convert XYZ/TRJ to requested PDB/CIF/GJF companion outputs.
 
@@ -2671,6 +2716,10 @@ def convert_xyz_like_outputs(
         Targets for the converted files. Conversions are skipped when the
         corresponding output path is ``None`` or when the input type does not
         request that format.
+    xyz_frames:
+        Optional frames exactly as reading *xyz_path* gives them
+        (:func:`xyz_frames_as_read`); the PDB/CIF conversion then does not
+        read the file back.
     Returns True when at least one conversion was attempted and succeeded; False otherwise.
     """
 
@@ -2690,7 +2739,7 @@ def convert_xyz_like_outputs(
 
     try:
         if needs_pdb:
-            convert_xyz_to_pdb(xyz_path, ref_pdb_path, out_pdb_path)
+            convert_xyz_to_pdb(xyz_path, ref_pdb_path, out_pdb_path, frames=xyz_frames)
         if needs_gjf:
             convert_xyz_to_gjf(xyz_path, prepared_input.gjf_template, out_gjf_path)
     except Exception as e:
