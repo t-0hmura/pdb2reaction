@@ -413,6 +413,35 @@ def _mode_direction_by_root(H: torch.Tensor,
         return mode, freq_cm
 
 
+# Backends whose energy depends only on the coordinates passed in.
+_STATELESS_ENERGY_BACKENDS = frozenset({"uma", "orb", "mace", "aimnet2"})
+
+
+def _shared_energy_calculator(calc_kwargs: dict):
+    """Build one calculator for repeated energy probes, if reuse is exact.
+
+    A pure MLIP backend without a solvent correction returns the same energy
+    from a reused calculator as from a fresh one. DFT, custom and xTB-corrected
+    evaluators can carry state between calls, so ``None`` keeps one fresh
+    calculator per energy.
+    """
+    from pdb2reaction.backends.solvent import solvent_correction_enabled
+
+    kw = dict(calc_kwargs or {})
+    backend = str(kw.get("backend") or "").strip().lower()
+    if backend not in _STATELESS_ENERGY_BACKENDS:
+        return None
+    if solvent_correction_enabled(str(kw.get("solvent", "none"))):
+        return None
+    return create_calculator(**kw)
+
+
+def _close_shared_calculator(calc) -> None:
+    close = getattr(calc, "close", None)
+    if callable(close):
+        close()
+
+
 def _calc_gradient(geom, calc_kwargs: dict) -> np.ndarray:
     """
     Return true Cartesian gradient (shape 3N,) in Hartree/Bohr.
@@ -578,7 +607,16 @@ def _flatten_once_with_modes_for_geom(
         return False
 
     amp_bohr = float(flatten_amp_ang) / BOHR2ANG
-    E_ref = _calc_energy(geom, calc_kwargs)
+    # One calculator serves every probe when no energy can depend on an
+    # earlier call; otherwise each probe builds its own as before.
+    probe_calc = _shared_energy_calculator(calc_kwargs)
+
+    def _probe_energy() -> float:
+        if probe_calc is None:
+            return _calc_energy(geom, calc_kwargs)
+        return _calc_energy(geom, calc_kwargs, calc=probe_calc)
+
+    E_ref = _probe_energy()
 
     for idx in targets:
         mode_mw = _expand_mw_mode(modes[idx], len(masses_amu), active_atoms)
@@ -598,10 +636,10 @@ def _flatten_once_with_modes_for_geom(
         minus = ref - disp
 
         _set_cartesian_flatten_coords(geom, plus)
-        E_plus = _calc_energy(geom, calc_kwargs)
+        E_plus = _probe_energy()
 
         _set_cartesian_flatten_coords(geom, minus)
-        E_minus = _calc_energy(geom, calc_kwargs)
+        E_minus = _probe_energy()
 
         use_plus = E_plus <= E_minus
         _set_cartesian_flatten_coords(geom, plus if use_plus else minus)
@@ -612,6 +650,7 @@ def _flatten_once_with_modes_for_geom(
             f"E_disp={E_keep:.8f} Ha \u0394E={delta_e:+.8f} Ha"
         )
 
+    _close_shared_calculator(probe_calc)
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
     return True
@@ -1748,9 +1787,17 @@ class HessianDimer:
             return False
 
         amp_bohr = self.flatten_amp_ang / BOHR2ANG
+        # One calculator serves every probe when no energy can depend on an
+        # earlier call; otherwise each probe builds its own as before.
+        probe_calc = _shared_energy_calculator(self.uma_kwargs)
+
+        def _probe_energy() -> float:
+            if probe_calc is None:
+                return _calc_energy(self.geom, self.uma_kwargs)
+            return _calc_energy(self.geom, self.uma_kwargs, calc=probe_calc)
 
         # ensure energy reference is set up
-        E_ref = _calc_energy(self.geom, self.uma_kwargs)
+        E_ref = _probe_energy()
 
         # work in Bohr coordinates
         active_atoms = getattr(self, "rigid_projection_info", {}).get("active_atoms")
@@ -1770,10 +1817,10 @@ class HessianDimer:
             minus = ref - disp
 
             _set_cartesian_flatten_coords(self.geom, plus)
-            E_plus = _calc_energy(self.geom, self.uma_kwargs)
+            E_plus = _probe_energy()
 
             _set_cartesian_flatten_coords(self.geom, minus)
-            E_minus = _calc_energy(self.geom, self.uma_kwargs)
+            E_minus = _probe_energy()
 
             # keep lower-energy side and continue from there
             use_plus = E_plus <= E_minus
@@ -1787,6 +1834,7 @@ class HessianDimer:
                 f"E_disp={E_keep:.8f} Ha \u0394E={delta_e:+.8f} Ha"
             )
 
+        _close_shared_calculator(probe_calc)
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
         return True
