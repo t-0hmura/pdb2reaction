@@ -6,6 +6,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-10
+
+### Breaking changes
+
+- UMA and ORB models are compiled only with `--compile` or `calc.compile_model: true`; 0.9.0 compiled them by default. On a 205-atom cluster model the compiled runs were slower (57.9 s instead of 32.2 s for 60 optimization cycles, 55.0 s instead of 30.6 s for 40 IRC steps), mostly in the finite-difference Hessian.
+- IRC approximates the Hessian products of the EulerPC predictor and corrector in a Krylov basis (tolerance 1e-8) and falls back to the exact loops when the approximation does not converge; `PYSIS_IRC_KRYLOV=0` restores the exact loops. Large Hessians gain most; for a 984-coordinate Hessian the time was unchanged, and in 14 test reactions the endpoint energies changed by less than 0.003 kcal/mol.
+- RS-P-RFO solves both RFO subproblems with the secular equation in every step, including roots next to a pole, instead of falling back to a dense eigendecomposition. Steps agree with the dense solver to about 1e-11; in two test TS searches the TS energies changed by at most 0.022 kcal/mol.
+- GSM picks the climbing images from the energies of the last force evaluation instead of evaluating every image again after each reparametrization. Path optimization took 19–41 % less time in 15 test reactions; the chosen images, and with them the MEP, can change.
+
+### Changed
+
+- Faster steps with unchanged results: active-atom indices are found in O(N), the TS-BFGS update reuses the eigendecomposition of the previous step, frequency analysis detects the point group while the Hessian runs, and trajectories and vibrational-mode files are written without being read back (same bytes).
+- With `--compile`, compiled UMA and ORB models get finite-difference batches of one size, so they do not compile again inside a Hessian.
+- The Colab notebook no longer pins the runtime and installs ORB into its own Python 3.12 environment on newer runtimes. The GUI follows Colab's light or dark theme, grows with the page, draws trajectory bonds per frame, and has a Cartoon toggle in Results.
+- The agent skills use date-and-sequence job names, describe success as the final TS and endpoint optimizations plus the requested outputs (IRC convergence is diagnostic), point to `reaction_mode_source` when n_imag ≥ 2, and adjust the cluster boundary with `extract` instead of trimming by hand.
+
+### Fixed
+
+- Load results in the Colab GUI shows the viewer again; after an example was loaded it reported a changed input order instead. The energy plots follow the light or dark theme.
+
 ## [0.9.0] — 2026-12-06
 
 ### Breaking changes
