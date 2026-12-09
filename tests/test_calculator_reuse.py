@@ -1,4 +1,10 @@
-"""Flatten probes share one calculator wherever reusing it cannot change an energy."""
+"""Flatten probes keep one fresh calculator per energy.
+
+A UMA predictor reseeds the torch generator its random edge rotations draw
+from when it is built, and every prediction advances it. A shared probe
+calculator therefore returns different last bits from fresh ones at the same
+geometry, so each probe builds its own calculator for every backend.
+"""
 
 from __future__ import annotations
 
@@ -11,7 +17,7 @@ from pdb2reaction.workflows import freq, tsopt
 
 
 def _run_flatten(monkeypatch, calc_kwargs):
-    built, closed = [], []
+    built = []
 
     class Calculator:
         def __init__(self, **kwargs):
@@ -19,9 +25,6 @@ def _run_flatten(monkeypatch, calc_kwargs):
 
         def get_energy(self, atoms, coords):
             return {"energy": -float(np.asarray(coords).reshape(-1)[4]) ** 2}
-
-        def close(self):
-            closed.append(True)
 
     for module in (freq, tsopt):
         monkeypatch.setattr(module, "create_calculator", Calculator)
@@ -35,24 +38,14 @@ def _run_flatten(monkeypatch, calc_kwargs):
         reference_mode=modes[0].numpy(),
     )
     assert did is True
-    return built, closed, geom.cart_coords.copy()
-
-
-def test_flatten_shares_one_mlip_calculator(monkeypatch):
-    shared, shared_closed, shared_coords = _run_flatten(monkeypatch, {"backend": "uma"})
-    fresh, fresh_closed, fresh_coords = _run_flatten(monkeypatch, {"backend": "dft"})
-
-    assert len(shared) == 1 and len(shared_closed) == 1
-    # Stateful backends keep one calculator per probe, as before.
-    assert len(fresh) == 3 and len(fresh_closed) == 3
-    np.testing.assert_array_equal(shared_coords, fresh_coords)
+    return built
 
 
 @pytest.mark.parametrize(
     "calc_kwargs",
-    [{}, {"backend": "custom"}, {"backend": "uma", "solvent": "water"}],
-    ids=["unspecified", "custom", "xtb-solvent"],
+    [{"backend": "uma"}, {"backend": "dft"}, {}],
+    ids=["uma", "dft", "unspecified"],
 )
-def test_flatten_keeps_fresh_calculators_otherwise(monkeypatch, calc_kwargs):
-    built, _, _ = _run_flatten(monkeypatch, calc_kwargs)
-    assert len(built) == 3
+def test_flatten_builds_one_calculator_per_probe(monkeypatch, calc_kwargs):
+    # Reference, plus and minus energies.
+    assert len(_run_flatten(monkeypatch, calc_kwargs)) == 3
