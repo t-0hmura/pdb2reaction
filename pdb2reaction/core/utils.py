@@ -2,7 +2,7 @@
 Utilities for configuration, plotting, coordinates, Gaussian templates, and link-freezing.
 
 Categories:
-    - Generic helpers: pretty_block, format_elapsed, deep_update, load_yaml_dict, etc.
+    - Generic helpers: pretty_block, deep_update, load_yaml_dict, etc.
     - Gaussian (.gjf): parse_gjf_template, prepare_input_structure, convert_xyz_to_gjf
     - Plotting: build_energy_diagram (Plotly-based energy diagrams)
     - Coordinate conversion: convert_xyz_to_pdb (XYZ to PDB with reference topology)
@@ -19,6 +19,7 @@ import logging
 import math
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -43,6 +44,7 @@ from pdb2reaction.core.defaults import BOND_KW, RFO_KW
 from pdb2reaction.core.output import (
     _TAG_AWARE_MARKER,
     emit,
+    format_elapsed,
     is_verbose,
     mlip_model_label,
     set_verbose_level,
@@ -68,6 +70,7 @@ from pdb2reaction.io.structure_formats import (
 )
 from pdb2reaction.core.result_commit import commit_payloads
 from pdb2reaction.io.charge import compute_charge_summary, _format_echo_message
+from pdb2reaction.io.pdb_fix import fix_altloc_file, has_altloc
 from pysisyphus.constants import ANG2BOHR, BOHR2ANG
 from pysisyphus.elem_data import COVALENT_RADII
 from pysisyphus.helpers import geom_loader
@@ -852,14 +855,6 @@ DRY_RUN_COMPLETE_MESSAGE = (
 def emit_dry_run_complete() -> None:
     """Emit the canonical successful dry-run footer."""
     emit(DRY_RUN_COMPLETE_MESSAGE, narrative=True)
-
-
-def format_elapsed(prefix: str, start_time: float, end_time: Optional[float] = None) -> str:
-    """Return a formatted elapsed-time string with the provided ``prefix`` label."""
-    elapsed = max(0.0, (end_time if end_time is not None else time.perf_counter()) - start_time)
-    hours, rem = divmod(elapsed, 3600)
-    minutes, seconds = divmod(rem, 60)
-    return f"{prefix}: {int(hours):02d}:{int(minutes):02d}:{seconds:06.3f}"
 
 
 def xyz_string_with_energy(geom: Any, energy: Optional[float] = None) -> str:
@@ -2253,6 +2248,51 @@ def parse_gjf_template(path: Path) -> GjfTemplate:
     )
 
 
+def _count_atom_records(path: Path) -> int:
+    with open(path, "r", encoding="utf-8", errors="ignore") as handle:
+        return sum(1 for line in handle if line.startswith(("ATOM  ", "HETATM")))
+
+
+def _prepare_altloc_pdb(path: Path) -> PreparedInputStructure:
+    """Resolve the alternate locations of a PDB as ``fix-altloc`` does.
+
+    The resolved copy keeps the input's chain IDs, residue numbers and atom
+    lines, so it is read like any PDB; it is reindexed only when it also needs
+    normalization for another reason (several MODELs, numbers beyond the PDB
+    columns, duplicate atom names).
+    """
+    tmp_dir = Path(tempfile.mkdtemp(prefix="pdb2reaction_altloc_"))
+    resolved = tmp_dir / path.name
+    try:
+        fix_altloc_file(path, resolved, overwrite=True, skip_if_no_altloc=False)
+    except Exception:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise
+    removed = _count_atom_records(path) - _count_atom_records(resolved)
+    if removed:
+        logger.warning(
+            "PDB input %s contained alternate locations; retained one coherent "
+            "conformer per residue and removed %d atom record(s).",
+            path,
+            removed,
+        )
+    if pdb_requires_normalization(resolved):
+        internal, structure_template, norm_dir = normalize_structure_to_pdb(resolved)
+        return PreparedInputStructure(
+            source_path=internal,
+            geom_path=internal,
+            original_path=path.resolve(),
+            structure_template=structure_template,
+            _normalized_structures=[(internal, norm_dir), (resolved, tmp_dir)],
+        )
+    return PreparedInputStructure(
+        source_path=resolved,
+        geom_path=resolved,
+        original_path=path.resolve(),
+        _normalized_structures=[(resolved, tmp_dir)],
+    )
+
+
 def prepare_input_structure(path: Path) -> PreparedInputStructure:
     path = Path(path)
     suffix = path.suffix.lower()
@@ -2264,6 +2304,8 @@ def prepare_input_structure(path: Path) -> PreparedInputStructure:
             original_path=registered_template.source_path,
             structure_template=registered_template,
         )
+    if suffix == ".pdb" and has_altloc(path):
+        return _prepare_altloc_pdb(path)
     if is_cif_path(path) or (suffix == ".pdb" and pdb_requires_normalization(path)):
         internal, structure_template, tmp_dir = normalize_structure_to_pdb(path)
         return PreparedInputStructure(

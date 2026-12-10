@@ -59,7 +59,7 @@ result_all/
 │     ├─ reactant.{pdb,cif,xyz,gjf} · ts.* · product.* # Optimized R, TS, and P (--tsopt)
 │     └─ ts/ · irc/ · freq/{R,TS,P}/ · dft/         # per-stage working files (--tsopt / --thermo / --dft)
 └─ _work/                                      # Intermediate files, including the TS candidates (HEI)
-   ├─ models/ · scan/ · add_elem_info/ · fix_altloc/
+   ├─ models/ · scan/ · add_elem_info/
    └─ path_opt/                                # MEP search and hei_seg_NN.* (path_search/ with --refine-path)
 ```
 

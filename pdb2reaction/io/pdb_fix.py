@@ -540,8 +540,7 @@ def cli(
         overwrite=overwrite,
         force=force,
     )
-    from pdb2reaction.core.output import emit
-    from pdb2reaction.core.utils import format_elapsed
+    from pdb2reaction.core.output import emit, format_elapsed
 
     emit(
         format_elapsed("[time] Elapsed Time for Fix AltLoc", time_start),

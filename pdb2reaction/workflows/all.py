@@ -434,7 +434,6 @@ def _emit_final_summary(
 
 from pdb2reaction.workflows import scan as _scan_cli
 from pdb2reaction.domain.add_elem_info import assign_elements as _assign_elem_info
-from pdb2reaction.io.pdb_fix import has_altloc as _has_altloc, fix_altloc_file as _fix_altloc
 from pdb2reaction.workflows import irc as _irc_cli
 
 
@@ -5511,7 +5510,7 @@ def cli(
         if prepared.source_path != user_path:
             _echo(
                 f"[all] Structure bridge: {user_path} → internal PDB "
-                f"({prepared.structure_template.reason if prepared.structure_template else 'normalized'})",
+                f"({prepared.structure_template.reason if prepared.structure_template else 'alternate locations resolved'})",
                 narrative=True,
             )
 
@@ -6307,33 +6306,8 @@ def cli(
         else:
             inputs_for_extract.append(p.resolve())
 
-    # --- fix_altloc: drop alternate locations (only when altLoc is detected) ---
-    altloc_tmp_dir = out_dir / WORK_DIRNAME / "fix_altloc"
-    final_inputs: List[Path] = []
-    altloc_fix_echo = False
-    for p in inputs_for_extract:
-        if _has_altloc(p):
-            if not altloc_fix_echo:
-                _echo_section(
-                    "====== [all] Preflight — fix_altloc (only when altLoc is detected) ======"
-                )
-                altloc_fix_echo = True
-            ensure_dir(altloc_tmp_dir)
-            out_p = (altloc_tmp_dir / p.name).resolve()
-            try:
-                _fix_altloc(str(p), str(out_p), overwrite=True, skip_if_no_altloc=False)
-                _echo(f"[all] fix_altloc: fixed altLoc → {out_p}")
-                final_inputs.append(out_p)
-            except Exception as e:
-                _echo(
-                    f"[all] WARNING: fix_altloc failed for {p}: {e} — using original file.",
-                    err=True,
-                )
-                final_inputs.append(p)
-        else:
-            final_inputs.append(p)
-
-    extract_inputs = tuple(final_inputs)
+    # Alternate locations were resolved when the inputs were prepared.
+    extract_inputs = tuple(inputs_for_extract)
 
     model_outputs: List[Path] = []
     if not skip_extract:
@@ -8397,10 +8371,6 @@ def cli(
                 )
     else:
         if skip_extract:
-            # Use post-altloc-fix paths (extract_inputs = final_inputs) so the
-            # fix_altloc output is preserved through the skip_extract path.
-            # `inputs_for_extract` is the pre-altloc-fix snapshot and would
-            # silently discard the altLoc patch.
             models_for_path = [p.resolve() for p in extract_inputs]
         else:
             models_for_path = list(model_outputs)

@@ -59,7 +59,7 @@ result_all/
 │     ├─ reactant.{pdb,cif,xyz,gjf} · ts.* · product.* # 最適化した R・TS・P（--tsopt）
 │     └─ ts/ · irc/ · freq/{R,TS,P}/ · dft/         # ステージ別の作業ファイル（--tsopt / --thermo / --dft）
 └─ _work/                                      # 途中のファイル（TS 候補の HEI を含む）
-   ├─ models/ · scan/ · add_elem_info/ · fix_altloc/
+   ├─ models/ · scan/ · add_elem_info/
    └─ path_opt/                                # MEP 探索と hei_seg_NN.*（--refine-path のときは path_search/）
 ```
 
