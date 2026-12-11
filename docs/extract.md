@@ -16,7 +16,7 @@ To choose how large the model should be, see [Building the cluster model](model-
 
 ## Examples
 
-The input needs [every hydrogen](getting-started.md#1-prepare-the-complex-structure) and the element symbols in columns 77–78.
+The input needs [every hydrogen](getting-started.md#1-prepare-the-complex-structure).
 
 ### 1. Select by residue ID with a total ligand charge
 
@@ -157,7 +157,7 @@ See the [generated CLI reference](reference/commands/extract.md) for every optio
 * **One form per list**: a list that mixes names and numbers, such as `'SAM,44'`, stops with an error.
 * **Caps only at CA and CB**: other cut bonds get no cap. When such a cut bond is between nonmetal atoms, `extract` warns and still writes the model, and `all` stops before the calculations; check the bonds it lists, the caps, and the charge, or build the model by hand.
 * **Same atoms in every input**: inputs with different atom counts or order stop with `[multi] Atom count mismatch` or `[multi] Atom order mismatch`.
-* **Element columns**: with a blank element column, `extract` stops with `Element symbols are missing in '…'`, so run [`add-elem-info`](add-elem-info.md) first.
+* **Element columns**: if PDB columns 77–78 are blank, `extract` infers the element from the atom and residue names.
 * **Alternate locations (altLoc)**: `extract` keeps one conformer per residue; the rule is in {ref}`mmCIF and large structures <mmcif-input>`.
 * **Built-in residue names** follow Amber/CHARMM. If a PDB residue shares a name with a different chemical component, give the intended charge with `--modified-residue NAME:charge`.
 
@@ -169,7 +169,7 @@ See the [generated CLI reference](reference/commands/extract.md) for every optio
 * [all](all.md) — the full workflow; runs `extract` with `-c`
 * [path-search](path-search.md) — minimum-energy path (MEP) search on the extracted model
 * [scan](scan.md) — staged scan on the extracted model
-* [add-elem-info](add-elem-info.md) — fill missing element columns before extraction
+* [add-elem-info](add-elem-info.md) — write element symbols to a PDB file
 * [Common options and selectors](cli-conventions.md) — residue selectors and charge
 * [Troubleshooting](troubleshooting.md) — extraction errors
 * [Glossary](glossary.md) — active-site model, cluster model, cap hydrogen

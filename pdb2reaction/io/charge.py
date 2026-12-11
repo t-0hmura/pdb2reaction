@@ -26,7 +26,7 @@ from pdb2reaction.domain.residue_data import (
     TERMINAL_RESNAME_BASE,
     WATER_RES,
 )
-from pdb2reaction.io.structure_formats import residue_auth_identity
+from pdb2reaction.io.structure_formats import residue_auth_identity, residue_auth_number
 
 
 def _format_echo_message(msg: str, *args: Any) -> str:
@@ -66,7 +66,7 @@ def _residue_key_from_res(res) -> ResidueKey:
     """
     chain_id, resseq, icode, resname = residue_auth_identity(res)
     hetflag = str(res.id[0])
-    return (chain_id, hetflag, str(resseq), icode, resname)
+    return (chain_id, hetflag, resseq, icode, resname, res.xtra.get("auth_residue_occurrence", 0))
 
 
 def _residue_key_from_fid(structure, fid: Tuple) -> ResidueKey:
@@ -260,13 +260,13 @@ def compute_charge_summary(structure,
                         and rn not in C_TERMINAL_RESNAMES:
                     q -= 1.0
                     terminal_corrections.append(
-                        (residue_auth_identity(res)[3], res.id[1], -1)
+                        (residue_auth_identity(res)[3], residue_auth_number(res), -1)
                     )
                 if fid in keep_ncap_ids and _has_n_terminal_hydrogens(rn, atom_names) \
                         and rn not in N_TERMINAL_RESNAMES:
                     q += 1.0
                     terminal_corrections.append(
-                        (residue_auth_identity(res)[3], res.id[1], 1)
+                        (residue_auth_identity(res)[3], residue_auth_number(res), 1)
                     )
             aa_charge += q
         elif rn in ION:

@@ -16,7 +16,7 @@
 
 ## 基本的な実行例
 
-入力には、[すべての水素原子](getting-started.md#1-複合体の構造を用意する)と 77–78 列の元素記号が要ります。
+入力には、[すべての水素原子](getting-started.md#1-複合体の構造を用意する)が必要です。
 
 ### 1. 残基 ID と総電荷で選ぶ
 
@@ -157,7 +157,7 @@ pdb2reaction extract -i complex.pdb -c 'A:SUB:301' -o model.pdb \
 * **1 つのリストに 1 つの形**: `'SAM,44'` のように名前と番号を混ぜたリストはエラーで止まります。
 * **キャップ水素は CA と CB だけ**: ほかの切断にはキャップ水素が付きません。そのような切断が非金属の原子どうしの結合にあると、`extract` は警告を出してモデルをそのまま書き、`all` は計算の前に止まります。警告に並ぶ結合・キャップ・電荷を確かめるか、モデルを手で組んでください。
 * **どの入力も同じ原子**: 原子の数や並びが違う入力は `[multi] Atom count mismatch` か `[multi] Atom order mismatch` で止まります。
-* **元素の欄**: 元素の欄が空だと `extract` は `Element symbols are missing in '…'` で止まるので、先に [`add-elem-info`](add-elem-info.md) を実行してください。
+* **元素欄**: PDB の 77–78 列が空の場合は、原子名と残基名から元素を推定します。
 * **altLoc（別位置の配座）**: `extract` は残基ごとに 1 つの配座を残します。規則は {ref}`mmCIF と大きな構造 <ja-mmcif-input>` にあります。
 * **組み込みの残基名**は Amber/CHARMM の命名です。PDB の残基が別の化合物と同じ名前を持つときは、`--modified-residue NAME:charge` で意図する電荷を渡してください。
 

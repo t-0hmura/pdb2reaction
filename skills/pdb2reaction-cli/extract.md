@@ -73,8 +73,8 @@ model to another command.
 
 - When `-c` is a structure file, its atom names (case-sensitive) and
   coordinates (within 0.001 Å) must match the complex.
-- A blank element column stops the run with `Element symbols are missing in
-  '…'`; run [`add-elem-info`](utilities.md#add-elem-info) first.
+- `extract` infers elements when PDB columns 77–78 are blank. Run
+  [`add-elem-info`](utilities.md#add-elem-info) to write the symbols to a file.
 - `extract` keeps one coherent altLoc per residue on its own; run
   [`fix-altloc`](utilities.md#fix-altloc) only when a cleaned PDB file is
   itself needed.

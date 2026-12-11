@@ -168,7 +168,7 @@ A four-element tuple is therefore a distance range in `scan` and an angle target
 
 ## Input file requirements
 
-- **PDB** — must contain hydrogens (add via `reduce` / `pdb2pqr` / Open Babel) and element symbols in cols 77–78 (`pdb2reaction add-elem-info` if missing). Multiple PDBs must share identical atoms in the same order.
+- **PDB** — must contain hydrogens (add via `reduce` / `pdb2pqr` / Open Babel) and should contain element symbols in columns 77–78. `extract` can infer missing elements. Use `pdb2reaction add-elem-info` to write them to a file. Multiple PDBs must share identical atoms in the same order.
 - **mmCIF** — see {ref}`mmCIF and large structures <mmcif-input>` below.
 - **XYZ / GJF** — accepted when active-site extraction is skipped (omit `-c/--center`). `.gjf` files can provide charge / spin defaults from embedded metadata.
 

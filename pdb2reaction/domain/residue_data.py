@@ -147,4 +147,4 @@ ION: Dict[str, int] = {
 WATER_RES = {"HOH", "WAT", "H2O", "DOD", "TIP", "TIP3", "SOL"}
 
 # Type for cross-structure residue identity (chain, hetflag, resseq, icode, resname)
-ResidueKey = Tuple[str, str, str, str, str]
+ResidueKey = Tuple[str, str, str, str, str, int]

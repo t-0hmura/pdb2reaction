@@ -29,9 +29,12 @@ from pysisyphus.elem_data import COVALENT_RADII
 from pdb2reaction.io.structure_formats import (
     CIF_SUFFIXES,
     attach_template_metadata,
+    atom_site_from_biopython_atom,
     coordinate_template_for,
+    pdb_real_field,
     register_output_template_and_write_cif,
     residue_auth_identity,
+    residue_auth_number,
     restore_pdb_terminal_resnames,
     standard_resname,
     template_from_selected_structure,
@@ -287,6 +290,21 @@ def cli(
     )
 
 
+class _ExtractStructureBuilder(PDB.StructureBuilder.StructureBuilder):
+    """Use the PDB reader's element rules for blank element columns."""
+
+    def init_atom(self, name, coord, b_factor, occupancy, altloc, fullname,
+                  serial_number=None, element=None):
+        if not element and self.residue is not None:
+            from pdb2reaction.domain.add_elem_info import guess_element
+
+            residue = self.residue
+            guessed = guess_element(fullname, residue.get_resname(), residue.id[0] != " ")
+            if guessed:
+                element = guessed.upper()
+        super().init_atom(name, coord, b_factor, occupancy, altloc, fullname, serial_number, element)
+
+
 def load_structure(path: str, name: str) -> PDB.Structure.Structure:
     """
     Load PDB/mmCIF through the common internal-PDB bridge.
@@ -296,7 +314,7 @@ def load_structure(path: str, name: str) -> PDB.Structure.Structure:
 
     prepared = prepare_input_structure(Path(path))
     try:
-        parser = PDB.PDBParser(QUIET=True)
+        parser = PDB.PDBParser(QUIET=True, structure_builder=_ExtractStructureBuilder())
         structure = parser.get_structure(name, str(prepared.geom_path))
         template = prepared.structure_template or coordinate_template_for(prepared.geom_path)
         if template is not None:
@@ -710,13 +728,14 @@ def _normalized_element(atom: PDB.Atom.Atom) -> str:
 
 
 def _residue_label(residue: PDB.Residue.Residue) -> str:
-    chain = residue.get_parent().id or "-"
-    icode = str(residue.id[2]).strip()
-    return f"{chain}:{residue.get_resname()}:{residue.id[1]}{icode}"
+    chain, resseq, icode, resname = residue_auth_identity(residue)
+    return f"{chain or ' '}:{resname}:{resseq}{icode}"
 
 
 def _atom_boundary_label(atom: PDB.Atom.Atom) -> str:
-    return f"{_residue_label(atom.get_parent())}:{atom.get_name()}"
+    record = atom_site_from_biopython_atom(atom)
+    name = record.atom_name if record is not None else atom.get_name()
+    return f"{_residue_label(atom.get_parent())}:{name}"
 
 
 def _find_uncapped_boundary_cuts(
@@ -1724,7 +1743,7 @@ def extract_multi(args: argparse.Namespace, api=False, *, amino_acids: Mapping[s
         raise ValueError("[extract:multi] Provide either a single output path for a multi‑MODEL PDB "
                          "or exactly N output paths where N == number of inputs for per‑structure outputs.")
 
-    io = PDB.PDBIO()
+    io = _ExtractPDBIO()
     model_texts: List[str] = []
     model_counts: List[Dict[str, int]] = []
     output_templates = []
@@ -1840,6 +1859,17 @@ def extract_multi(args: argparse.Namespace, api=False, *, amino_acids: Mapping[s
         return
 
 
+class _ExtractPDBIO(PDB.PDBIO):
+    def _get_atom_line(self, atom, *args, **kwargs):
+        line = super()._get_atom_line(atom, *args, **kwargs)
+        if len(line.rstrip("\n")) <= 80:
+            return line
+        # Older Bio.PDB writers can overflow the occupancy or B-factor.
+        # The last 14 columns (including segID, element and charge) keep their widths.
+        occupancy = " " * 6 if atom.occupancy is None else pdb_real_field(atom.occupancy)
+        return line[:54] + occupancy + pdb_real_field(atom.bfactor) + line[-15:]
+
+
 class AS_Select(PDB.Select):
     """
     Biopython Select subclass that filters residues/atoms according to skip map.
@@ -1935,7 +1965,7 @@ def extract(args: argparse.Namespace, api=False) -> Dict[str, Any]:
         substrate_residues = resolve_substrate_residues(complex_struct, args.substrate_pdb)
         substrate_ids = {r.get_full_id() for r in substrate_residues}
         _echo_info("[extract] Center residues matched: resseq %s",
-                     [r.id[1] for r in substrate_residues])
+                     [residue_auth_number(res) for res in substrate_residues])
 
         selected_ids, backbone_contact_ids = select_residues(
             complex_struct, substrate_residues,
@@ -2010,13 +2040,13 @@ def extract(args: argparse.Namespace, api=False) -> Dict[str, Any]:
                 continue
             res_atoms = {a.get_name() for a in res}
             if _bb_full.issubset(res_atoms):
-                _resseq = res.get_id()[1]
+                auth_resseq = residue_auth_identity(res)[1]
                 _echo_info(
-                    "[extract] WARNING: Residue %s %d may be an amino acid "
+                    "[extract] WARNING: Residue %s %s may be an amino acid "
                     "(has N, CA, C, O) but is not recognized as a standard residue name. "
                     "Backbone truncation was not applied. "
                     "Consider preparing the active site model manually.",
-                    resname, _resseq,
+                    resname, auth_resseq,
                 )
 
         # Charge summary (single model)
@@ -2028,7 +2058,7 @@ def extract(args: argparse.Namespace, api=False) -> Dict[str, Any]:
         )
 
         # Save structure (and optionally append link‑H block)
-        io = PDB.PDBIO()
+        io = _ExtractPDBIO()
         io.set_structure(complex_struct)
 
         buf = _io.StringIO()

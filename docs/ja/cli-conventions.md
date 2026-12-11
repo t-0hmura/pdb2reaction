@@ -166,7 +166,7 @@ pairs:                     # scan2d（ちょうど 2 要素） / scan3d（ちょ
 
 ## 入力ファイル要件
 
-- **PDB** — 水素原子を含み（`reduce`、`pdb2pqr`、Open Babel で追加）、列 77–78 に元素記号が必要です（欠けている場合は `pdb2reaction add-elem-info`）。複数の PDB は同じ原子を同じ順序で持つ必要があります。
+- **PDB** — 水素原子を含み（`reduce`、`pdb2pqr`、Open Babel で追加）、77–78 列に元素記号を記入します。`extract` は空欄から元素を推定します。元素欄を書き出すには `pdb2reaction add-elem-info` を使います。複数の PDB は同じ原子を同じ順序で持つ必要があります。
 - **mmCIF** — 下の {ref}`mmCIF と大きな構造 <ja-mmcif-input>` を参照してください。
 - **XYZ / GJF** — 活性部位モデルの抽出を行わない場合（`-c/--center` を省略）に使えます。`.gjf` ファイルは埋め込みメタデータから電荷／スピンのデフォルトを与えます。
 
