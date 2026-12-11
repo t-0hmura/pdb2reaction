@@ -244,19 +244,19 @@ def _coherent_altloc_records(
             record for record in residue_records if record.altloc.strip() == chosen
         ]
         chosen_site = chosen_records[0]
+        blank_counts = Counter(
+            record.atom_name.strip() for record in residue_records if not record.altloc.strip()
+        )
         if preserve_repeated_names:
-            replacements = Counter(record.atom_name.strip() for record in chosen_records)
+            chosen_names = {record.atom_name.strip() for record in chosen_records}
             before = len(selected)
             for record in residue_records:
                 label = record.altloc.strip()
                 name = record.atom_name.strip()
                 if label == chosen:
                     selected.append(replace(record, altloc=""))
-                elif not label:
-                    if replacements[name]:
-                        replacements[name] -= 1
-                    else:
-                        selected.append(_shared_atom_in_conformer(record, chosen_site))
+                elif not label and (blank_counts[name] != 1 or name not in chosen_names):
+                    selected.append(_shared_atom_in_conformer(record, chosen_site))
             removed += len(residue_records) - (len(selected) - before)
             continue
 
@@ -270,10 +270,7 @@ def _coherent_altloc_records(
             label = record.altloc.strip()
             name = record.atom_name.strip()
             if not label:
-                # A labelled version of the same atom supersedes the shared
-                # record. Otherwise preserve every blank record, including
-                # repeated generic atom names in small-molecule PDB files.
-                if name not in chosen_by_name:
+                if blank_counts[name] != 1 or name not in chosen_by_name:
                     selected.append(_shared_atom_in_conformer(record, chosen_site))
                     kept += 1
                 continue
