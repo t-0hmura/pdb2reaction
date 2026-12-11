@@ -18,7 +18,7 @@
 | `finished_irc_trj.xyz` / `forward_irc_trj.xyz` / `backward_irc_trj.xyz` | `irc` | IRC（固有反応座標）の軌跡（経路全体と各方向）。参照トポロジーがあれば `.pdb` の写し、mmCIF・大きな PDB の入力では `.cif` の写しも書き出します。 |
 | `finished_first.xyz` / `finished_last.xyz` | `irc` | 2 つの分岐の端で、[`opt`](opt.md) で最適化する端点の候補です。 |
 | `frequencies_cm-1.txt` | `freq` | 振動モードの一覧。 |
-| `*.pdb` / `*.cif` / `*.gjf` | `--convert-files`（デフォルト。`--no-convert-files` で無効）を持つコマンドと `extract` | 入力の形式に応じた出力の写しで、元の出力と同じ場所に書き出します。PDB/mmCIF 入力では PDB、mmCIF・大きな PDB の入力ではさらに元の chain ID・残基番号・挿入コードを保つ `.cif`、Gaussian 入力では GJF です。`extract` には変換の切り替えがなく、mmCIF・大きな PDB の入力では常に `.cif` を書き出します。 |
+| `*.pdb` / `*.cif` / `*.gjf` | `--convert-files`（デフォルト。`--no-convert-files` で無効）を持つコマンドと `extract` | 入力の形式に応じた出力の写しで、元の出力と同じ場所に書き出します。PDB/mmCIF 入力では PDB、mmCIF・大きな PDB の入力ではさらに元の chain ID・残基番号・挿入コードを保つ `.cif`、Gaussian 入力では GJF です。`extract` の CIF 出力の条件は[出力ファイル](extract.md#主な出力ファイル)を参照してください。 |
 
 ## デフォルトの `--out-dir`
 

@@ -356,7 +356,7 @@ IRC は `execution_status` と `scientific_status` に加え、方向ごとの�
 | `center` | string | 中心残基 |
 | `radius` | float | 抽出半径 (angstrom) |
 | `input_files` | string[] | 入力 PDB / mmCIF パス |
-| `files` | object | 出力 PDB / クラスターファイル |
+| `files` | object | 出力ファイル名とパスの対応。同名のファイルがある場合は、JSON ファイルのディレクトリからの相対パスをキーにします。 |
 
 ### `trj2fig`
 

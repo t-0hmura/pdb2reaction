@@ -20,10 +20,13 @@ residue names (`'GPP,SAM'`), chain:number IDs (`'A:44,B:321'`), chain-qualified
 names (`'B:SAM'`), chain:name:number (`'B:SAM:321'`), or a PDB/mmCIF file of
 the substrate. In a PDB with chains, prefer the chain:name:number form.
 
-Without `-o`, the model is `model.pdb` (one input) or `model_<input name>.pdb`
-(several inputs). For mmCIF input, or a PDB too large for the PDB columns,
-`extract` also writes a file with the same stem as `.cif` that keeps the
-original chain IDs and residue numbers.
+Without `-o`, the model is `model.pdb` for one input or `model_<input name>.pdb`
+for several inputs, with numbers added when names repeat. Use a `.cif` or
+`.mmcif` output path for mmCIF. When writing PDB from mmCIF, from a PDB beyond
+the format's size or field limits, or from a PDB with repeated atom names within
+a residue, `extract` also writes a companion with the original IDs. With a
+`.pdb` output, it saves the companion with the same stem as `.cif` (for example,
+`model.cif` beside `model.pdb`).
 
 Other inputs:
 

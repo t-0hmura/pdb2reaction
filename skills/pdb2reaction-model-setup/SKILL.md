@@ -34,8 +34,9 @@ mmCIF input, and a PDB too large for its fixed columns, are converted to a
 `.pdb` with temporary chain IDs and residue numbers for the calculation. With
 `--convert-files` enabled (the default), each coordinate output also gets a
 `.cif` with the original chain IDs, residue numbers, insertion codes, residue
-names, and atom names; `extract` writes that `.cif` automatically. Report
-residues from the `.cif`, not from the `.pdb`.
+names, and atom names. `extract` writes that companion automatically, including
+for PDB input with repeated atom names within a residue. Report residues using
+the IDs in the `.cif`.
 
 An XYZ passed to a command that needs residue context, such as
 `-l 'SAM:1'`, needs `--ref-pdb` pointing to a PDB or mmCIF with the same atoms.

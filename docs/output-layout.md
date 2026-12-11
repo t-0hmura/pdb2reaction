@@ -18,7 +18,7 @@ This page lists the main files that the commands write, the default output direc
 | `finished_irc_trj.xyz` / `forward_irc_trj.xyz` / `backward_irc_trj.xyz` | `irc` | IRC (intrinsic reaction coordinate) trajectories (full path plus each branch), with a `.pdb` copy when a reference topology is available and a `.cif` copy for mmCIF or large-PDB input. |
 | `finished_first.xyz` / `finished_last.xyz` | `irc` | Ends of the two branches: the endpoint candidates to optimize with [`opt`](opt.md). |
 | `frequencies_cm-1.txt` | `freq` | Vibrational mode listing. |
-| `*.pdb` / `*.cif` / `*.gjf` | commands with `--convert-files` (the default; `--no-convert-files` turns it off), and `extract` | Copies of the outputs in the input format, written next to them: PDB for PDB/mmCIF input, plus a `.cif` that keeps the original chain IDs, residue numbers, and insertion codes for mmCIF or large-PDB input; GJF for Gaussian input. `extract` has no toggle and always writes the `.cif` for mmCIF or large-PDB input. |
+| `*.pdb` / `*.cif` / `*.gjf` | commands with `--convert-files` (the default; `--no-convert-files` turns it off), and `extract` | Copies of the outputs in the input format, written next to them: PDB for PDB/mmCIF input, plus a `.cif` that keeps the original chain IDs, residue numbers, and insertion codes for mmCIF or large-PDB input; GJF for Gaussian input. See [extract output files](extract.md#output-files) for the CIF output rules. |
 
 ## Default `--out-dir`
 

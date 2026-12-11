@@ -38,7 +38,7 @@ Without `-c`, the input structures are used as they are; set the total charge wi
 - Build the path from one structure by driving a reaction coordinate you choose ([Scan-list mode](docs/quickstart-scan.md)).
 - Start the TS search directly from a TS candidate ([TS-only mode](docs/quickstart-tsopt.md)).
 - Split a multi-step reaction into steps, each with its own TS ([path-search](docs/path-search.md)).
-- Cut an active-site cluster model from a PDB/mmCIF file, with cap hydrogens and the total charge set automatically ([Building the cluster model](docs/model-setup.md)).
+- Cut an active-site cluster model from a PDB/mmCIF file, with cap hydrogens and the total charge set automatically ([Building the cluster model](docs/model-setup.md)). For mmCIF output and companion files, see [Extract output files](docs/extract.md#output-files).
 - Choose the MLIP: UMA, ORB, MACE, or AIMNet2 ([MLIP backends](docs/backends.md)).
 - Refine the TS with GPU-accelerated DFT in the same tool ([DFT backend](docs/dft-backend.md)).
 - Run each stage on its own as a subcommand ([CLI subcommands](#cli-subcommands)).

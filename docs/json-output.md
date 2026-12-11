@@ -382,7 +382,7 @@ are listed in [`summary.json` (`path-search` / `all`)](#summary-json-path-search
 | `center` | string | Center residue |
 | `radius` | float | Extraction radius (angstrom) |
 | `input_files` | string[] | Original input PDB/mmCIF paths |
-| `files` | object | Output PDB / cluster filenames |
+| `files` | object | Output paths keyed by filename. For repeated filenames, keys are paths relative to the JSON file's directory. |
 
 ### `trj2fig`
 
