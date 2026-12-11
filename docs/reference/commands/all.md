@@ -27,15 +27,14 @@ Options:
                                   after one -i/--input, or repeat -i/--input for
                                   each file.  [required]
   -c, --center TEXT               Extraction centers (normally substrate +
-                                  catalytic residues): a PDB/mmCIF path, a
-                                  residue-ID list like '123,124' or
-                                  'A:123,B:456' (insertion codes OK: '123A' /
-                                  'A:123A'), a residue-name list like 'GPP,SAM',
-                                  or chain-qualified 'A:SAM' / 'A:SAM:123'. Each
-                                  match starts radius expansion. When omitted,
-                                  extraction is skipped and the full input
-                                  structure(s) are used directly as active site
-                                  models.
+                                  catalytic residues): a PDB/mmCIF path or a
+                                  list mixing residue numbers and names, such as
+                                  'SAM,A:123'. A number without an insertion
+                                  code matches only residues with a blank
+                                  insertion code. Each match starts radius
+                                  expansion. When omitted, extraction is skipped
+                                  and the full input structure(s) are used
+                                  directly as active site models.
   -o, --out-dir DIRECTORY         Top-level output directory.  [default:
                                   result_all]
   -r, --radius FLOAT RANGE        Inclusion cutoff (Å) around center atoms. 0

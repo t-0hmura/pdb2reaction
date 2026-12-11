@@ -25,10 +25,12 @@ from pdb2reaction.io.altloc import (
     occupancy_rank,
     parsed_occupancy,
 )
-from pdb2reaction.domain.residue_data import TERMINAL_RESNAME_BASE
+from pdb2reaction.domain.residue_data import C_TERMINAL_RESNAMES, N_TERMINAL_RESNAMES, TERMINAL_RESNAME_BASE
 
 
 logger = logging.getLogger(__name__)
+
+_FOUR_CHAR_RESNAMES = N_TERMINAL_RESNAMES | C_TERMINAL_RESNAMES
 
 CIF_SUFFIXES = frozenset({".cif", ".mmcif"})
 _CHAIN_IDS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
@@ -60,10 +62,11 @@ class AtomSiteRecord:
     x: float = 0.0
     y: float = 0.0
     z: float = 0.0
+    residue_copy: int = 0
 
     @property
-    def residue_key(self) -> tuple[str, str, str, str]:
-        return (self.chain_id, self.resseq, self.icode, self.segid)
+    def residue_key(self) -> tuple[str, str, str, str, int]:
+        return (self.chain_id, self.resseq, self.icode, self.segid, self.residue_copy)
 
     def with_coordinates(self, xyz: Sequence[float]) -> "AtomSiteRecord":
         return replace(self, x=float(xyz[0]), y=float(xyz[1]), z=float(xyz[2]))
@@ -152,6 +155,24 @@ def _float_or(value: str, default: float) -> float:
         return default
 
 
+def _separate_repeated_residues(records: list[AtomSiteRecord]) -> list[AtomSiteRecord]:
+    """Read a number that wraps and repeats as a new residue."""
+    from itertools import groupby
+
+    seen: dict[tuple, tuple[int, set]] = {}
+    result = []
+    for key, consecutive in groupby(records, key=lambda record: record.residue_key):
+        block = list(consecutive)
+        names = {(record.atom_name, record.altloc) for record in block}
+        copy, previous_names = seen.get(key, (0, set()))
+        if previous_names & names:
+            copy += 1
+            previous_names = set()
+        seen[key] = (copy, previous_names | names)
+        result.extend(replace(record, residue_copy=copy) if copy else record for record in block)
+    return result
+
+
 def _coherent_altloc_records(
     records: Sequence[AtomSiteRecord],
 ) -> tuple[list[AtomSiteRecord], int]:
@@ -160,8 +181,8 @@ def _coherent_altloc_records(
     if not any(record.altloc.strip() for record in records):
         return list(records), 0
 
-    grouped: dict[tuple[str, str, str, str], list[AtomSiteRecord]] = {}
-    order: list[tuple[str, str, str, str]] = []
+    grouped: dict[tuple[str, str, str, str, int], list[AtomSiteRecord]] = {}
+    order: list[tuple[str, str, str, str, int]] = []
     for record in records:
         key = record.residue_key
         if key not in grouped:
@@ -310,6 +331,7 @@ def read_mmcif_atom_sites(path: Path | str) -> list[AtomSiteRecord]:
             raise ValueError(f"Missing type_symbol in mmCIF atom_site row {idx + 1}: {path}")
         records.append(record)
 
+    records = _separate_repeated_residues(records)
     records, removed = _coherent_altloc_records(records)
     if removed:
         logger.warning(
@@ -435,7 +457,7 @@ def read_pdb_atom_sites(
             altloc = line[16 + offset : 17 + offset].strip()
             # Amber terminal names (NPRO) may fill columns 18-21.
             resname = line[17 + offset : 21 + offset].strip()
-            if resname not in TERMINAL_RESNAME_BASE:
+            if resname.upper() not in _FOUR_CHAR_RESNAMES:
                 resname = line[17 + offset : 20 + offset].strip()
             chain = line[21 + offset : 22 + offset].strip()
 
@@ -516,6 +538,7 @@ def read_pdb_atom_sites(
             )
     if not records:
         raise ValueError(f"No ATOM/HETATM records found in PDB file: {path}")
+    records = _separate_repeated_residues(records)
     records, removed = _coherent_altloc_records(records)
     if removed:
         nonstandard = True
@@ -538,6 +561,15 @@ def pdb_model_count(path: Path | str) -> int:
     return count
 
 
+def _biopython_pdb_residue_id(record: AtomSiteRecord) -> tuple[str, str, str, str]:
+    """Return the identity used by Bio.PDB before internal normalization."""
+    hetflag = " "
+    if record.group_pdb == "HETATM":
+        resname = record.resname[:3]
+        hetflag = "W" if resname in {"HOH", "WAT"} else f"H_{resname}"
+    return record.chain_id, hetflag, record.resseq, record.icode
+
+
 def pdb_requires_normalization(path: Path | str) -> bool:
     """Return whether a PDB needs safe internal reindexing."""
 
@@ -550,12 +582,15 @@ def pdb_requires_normalization(path: Path | str) -> bool:
         if "No ATOM/HETATM records" in str(exc):
             return False
         raise
-    nres = len(dict.fromkeys(record.residue_key for record in records))
+    first_records = {record.residue_key: record for record in reversed(records)}
+    nres = len(first_records)
+    merged_by_biopython = len({_biopython_pdb_residue_id(r) for r in first_records.values()}) < nres
     atom_keys = [(record.residue_key, record.atom_name.strip()) for record in records]
     has_duplicate_names = len(atom_keys) != len(set(atom_keys))
     return (
         nonstandard
         or has_duplicate_names
+        or merged_by_biopython
         or nres >= 10_000
         or len(records) >= 99_999
     )
@@ -630,12 +665,12 @@ def _internal_atom_names(records: Sequence[AtomSiteRecord]) -> list[str]:
         (record.atom_name.strip() or record.element.strip() or "X")[:4]
         for record in records
     ]
-    reserved: dict[tuple[str, str, str, str], set[str]] = {}
+    reserved: dict[tuple[str, str, str, str, int], set[str]] = {}
     for record, candidate in zip(records, candidates):
         reserved.setdefault(record.residue_key, set()).add(candidate)
 
-    used: dict[tuple[str, str, str, str], set[str]] = {}
-    counters: dict[tuple[tuple[str, str, str, str], str], int] = {}
+    used: dict[tuple[str, str, str, str, int], set[str]] = {}
+    counters: dict[tuple[tuple[str, str, str, str, int], str], int] = {}
     names: list[str] = []
     for record, candidate in zip(records, candidates):
         key = record.residue_key
@@ -675,7 +710,7 @@ def write_internal_pdb(records: Sequence[AtomSiteRecord], path: Path | str) -> N
             f"Structure has {len(residue_order)} residues; internal PDB bridge supports "
             f"at most {_MAX_RESIDUES:,}."
         )
-    residue_map: dict[tuple[str, str, str, str], tuple[str, int]] = {}
+    residue_map: dict[tuple[str, str, str, str, int], tuple[str, int]] = {}
     for index, key in enumerate(residue_order):
         residue_map[key] = (_CHAIN_IDS[index // 9999], index % 9999 + 1)
 
@@ -778,6 +813,15 @@ def attach_template_metadata(structure: Any, template: CoordinateTemplate) -> No
         residue.xtra.setdefault("p2r_auth_icode", record.icode)
         residue.xtra.setdefault("p2r_auth_resname", record.resname)
 
+    # Repeated author IDs are paired across inputs by order, independent of segid.
+    occurrences: dict[tuple, int] = {}
+    for residue in structure.get_residues():
+        ident = (*residue_auth_identity(residue), residue.id[0])
+        copy = occurrences.get(ident, 0)
+        occurrences[ident] = copy + 1
+        if copy:
+            residue.xtra["p2r_auth_copy"] = copy
+
 
 def residue_auth_identity(residue: Any) -> tuple[str, str, str, str]:
     """Return original chain, residue number, insertion code, and residue name."""
@@ -792,8 +836,8 @@ def residue_auth_identity(residue: Any) -> tuple[str, str, str, str]:
 def standard_resname(residue: Any) -> str:
     """Return the residue name used for chemistry; Amber terminal names read as the standard residue."""
 
-    auth = str(residue.xtra.get("p2r_auth_resname", "")).upper()
-    return TERMINAL_RESNAME_BASE.get(auth, residue.get_resname())
+    auth = str(residue.xtra.get("p2r_auth_resname", residue.get_resname())).strip().upper()
+    return TERMINAL_RESNAME_BASE.get(auth, auth)
 
 
 def restore_pdb_terminal_resnames(structure: Any, pdb_path: Path | str) -> None:
@@ -808,7 +852,7 @@ def restore_pdb_terminal_resnames(structure: Any, pdb_path: Path | str) -> None:
             if not line.startswith(("ATOM  ", "HETATM")):
                 continue
             name = line[17:21].strip()
-            if name not in TERMINAL_RESNAME_BASE:
+            if name.upper() not in _FOUR_CHAR_RESNAMES:
                 continue
             try:
                 names[(line[21:22] or " ", int(line[22:26]), line[26:27] or " ")] = name
