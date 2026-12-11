@@ -39,7 +39,7 @@ from pysisyphus.optimizers.exceptions import OptimizationError, ZeroStepLength
 AtomKey = Tuple[str, str, str, str, str, str]
 
 # Local imports from the package
-from pdb2reaction.workflows.extract import extract_api
+from pdb2reaction.workflows.extract import _default_extract_outputs, extract_api
 from pdb2reaction.workflows import path_search as _path_search
 from pdb2reaction.workflows import path_opt as _path_opt
 from pdb2reaction.workflows import tsopt as _tsopt
@@ -6310,8 +6310,10 @@ def cli(
 
     model_outputs: List[Path] = []
     if not skip_extract:
-        for p in extract_inputs:
-            model_outputs.append((models_dir / f"model_{p.stem}.pdb").resolve())
+        model_outputs = [
+            (models_dir / name).resolve()
+            for name in _default_extract_outputs(extract_inputs, single_input_name=None)
+        ]
 
     # Prepare the shared topology reference before resolving residue-based
     # charges. Coordinate-only inputs keep their own geometry, while the

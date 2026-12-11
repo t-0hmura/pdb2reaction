@@ -29,6 +29,7 @@ from pysisyphus.elem_data import COVALENT_RADII
 
 from pdb2reaction.io.structure_formats import (
     CIF_SUFFIXES,
+    CoordinateTemplate,
     attach_template_metadata,
     atom_site_from_biopython_atom,
     companion_cif_path,
@@ -1584,9 +1585,11 @@ def _cap_boundaries(structures, selections, skip_maps):
     return coordinates, [cuts[key] for key in sorted(cuts)]
 
 
-def _default_extract_outputs(inputs: Sequence[str]) -> List[str]:
-    if len(inputs) == 1:
-        return ["model.pdb"]
+def _default_extract_outputs(
+    inputs: Sequence[str | Path], *, single_input_name: str | None = "model.pdb",
+) -> List[str]:
+    if len(inputs) == 1 and single_input_name is not None:
+        return [single_input_name]
     names = [f"model_{Path(path).stem}.pdb" for path in inputs]
     counts = Counter(names)
     reserved = set(names)
@@ -1604,7 +1607,9 @@ def _default_extract_outputs(inputs: Sequence[str]) -> List[str]:
     return names
 
 
-def _guard_extract_output_paths(args) -> None:
+def _guard_extract_output_paths(
+    args: argparse.Namespace, paths: Sequence[str | Path],
+) -> None:
     sources = [Path(path) for path in args.complex_pdb]
     center = Path(args.substrate_pdb)
     if center.suffix.lower() in ({".pdb"} | set(CIF_SUFFIXES)):
@@ -1614,19 +1619,31 @@ def _guard_extract_output_paths(args) -> None:
         if selected.suffix.lower() in ({".pdb"} | set(CIF_SUFFIXES)):
             sources.append(selected)
 
-    outputs = args.output_pdb
-    for output in map(Path, outputs):
-        for candidate in (output, companion_cif_path(output)):
-            destination = candidate.expanduser().resolve()
-            for source in sources:
-                input_path = source.expanduser().resolve()
-                if input_path == destination or (
-                    input_path.exists() and destination.exists()
-                    and os.path.samefile(input_path, destination)
-                ):
-                    raise click.UsageError(
-                        f"Input {source} physically aliases extract output {destination}."
-                    )
+    destinations = [Path(path).expanduser().resolve() for path in paths]
+    for source in sources:
+        input_path = source.expanduser().resolve()
+        for destination in destinations:
+            if input_path == destination or (
+                input_path.exists() and destination.exists()
+                and input_path.samefile(destination)
+            ):
+                raise click.UsageError(
+                    f"Input {source} physically aliases extract output {destination}."
+                )
+
+
+def _guard_extract_companions(
+    args: argparse.Namespace, templates: Sequence[CoordinateTemplate | None],
+) -> List[Path]:
+    # The combined multi-model writer uses the first template for its only output.
+    companions = [
+        companion_cif_path(path).resolve()
+        for path, template in zip(map(Path, args.output_pdb), templates)
+        if template is not None and template.natoms and path.suffix.lower() not in CIF_SUFFIXES
+    ]
+    if companions:
+        _guard_extract_output_paths(args, companions)
+    return companions
 
 
 def extract_multi(args: argparse.Namespace, api=False, *, amino_acids: Mapping[str, int] = AMINO_ACIDS) -> Dict[str, Any]:
@@ -1649,7 +1666,7 @@ def extract_multi(args: argparse.Namespace, api=False, *, amino_acids: Mapping[s
           'uncapped_boundaries': List[{'kept': str, 'removed': str, 'distance': float}],
         }
     """
-    _guard_extract_output_paths(args)
+    _guard_extract_output_paths(args, args.output_pdb)
     paths: List[str] = args.complex_pdb
     if len(args.output_pdb) == len(paths):
         resolved_outputs = [
@@ -1852,13 +1869,9 @@ def extract_multi(args: argparse.Namespace, api=False, *, amino_acids: Mapping[s
         amino_acids=amino_acids,
     )
 
+    companions = _guard_extract_companions(args, output_templates)
     if per_file_outputs:
         destinations = {Path(path).resolve() for path in args.output_pdb}
-        companions = []
-        for path, template in zip(args.output_pdb, output_templates):
-            companion = companion_cif_path(path)
-            if template is not None and template.natoms and companion != Path(path):
-                companions.append(companion.resolve())
         if set(companions) & destinations or len(set(companions)) != len(companions):
             raise ValueError("[extract:multi] Output paths and their .cif companions must be distinct.")
 
@@ -2013,7 +2026,7 @@ def extract(args: argparse.Namespace, api=False) -> Dict[str, Any]:
     if len(args.complex_pdb) == 1:
         if len(args.output_pdb) != 1:
             raise click.UsageError("A single input requires exactly one output path.")
-        _guard_extract_output_paths(args)
+        _guard_extract_output_paths(args, args.output_pdb)
         complex_struct = load_structure(args.complex_pdb[0], "complex")
 
         # Resolve substrate residues from PDB path or residue-ID/name list
@@ -2119,12 +2132,15 @@ def extract(args: argparse.Namespace, api=False) -> Dict[str, Any]:
         main_pdb_text = _restore_four_char_resnames(complex_struct, selected_ids, buf.getvalue())
 
         output_path = args.output_pdb[0]
+        link_coords = cap_coords[0] if args.add_linkh else []
+        output_template = template_from_selected_structure(
+            complex_struct, selected_ids, skip_map, link_coordinates=link_coords,
+        )
+        _guard_extract_companions(args, [output_template])
         Path(output_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         outputs: List[str] = []
-        link_coords: List[Tuple[float, float, float]] = []
 
         if args.add_linkh:
-            link_coords = cap_coords[0]
             _echo_info("[extract] Link-H to add: %d", len(link_coords))
 
             lines = [ln for ln in main_pdb_text.splitlines() if ln.strip() != "END"]
@@ -2151,12 +2167,6 @@ def extract(args: argparse.Namespace, api=False) -> Dict[str, Any]:
             _echo_info("[extract] Binding-Pocket (Active Site) saved to %s", output_path, level=1)
             outputs.append(output_path)
 
-        output_template = template_from_selected_structure(
-            complex_struct,
-            selected_ids,
-            skip_map,
-            link_coordinates=link_coords if args.add_linkh else (),
-        )
         cif_path = register_output_template_and_write_cif(
             output_path, output_template, preserve_existing_companion=True,
         )
