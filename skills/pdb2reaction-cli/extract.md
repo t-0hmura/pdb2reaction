@@ -5,7 +5,7 @@
 Cut an active-site cluster model out of a protein–ligand PDB/mmCIF around the
 substrate, cofactors, and metals (`-c`), with catalytic residues added by
 `--selected-resn` ([Build the cluster](../pdb2reaction-model-setup/SKILL.md#build-the-cluster)), before running `opt`, `path-opt`,
-`path-search`, `scan`, or `tsopt` on the cluster. Cut bonds at CA and CB are
+`path-search`, `scan`, or `tsopt` on the cluster. Cut bonds from retained carbons to removed heavy atoms are
 capped with hydrogens (cap H), and the residue charges are summed (`-l` gives
 the ligand charges). `all` with `-c` runs this step for you.
 

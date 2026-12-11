@@ -72,9 +72,7 @@ summed charge, and select such a residue by the name written in the file
 
 ### Cap hydrogens
 
-When `extract` cuts an amino-acid CB–CA, CA–N, or CA–C bond (only CA–C for
-proline and hydroxyproline), it adds a hydrogen 1.09 Å from the kept carbon toward the removed
-partner. It does not cap other cuts. Each cap is a `HETATM` with atom name
+`extract` adds a hydrogen 1.09 Å from each retained carbon toward each heavy atom that it was bonded to before the cut. Each cap is a `HETATM` with atom name
 `HL`, residue name `LKH`, and chain `L`, and carries no formal charge. Geometry commands freeze the
 carbon parent of each cap by default (`--freeze-links`), finding it again from
 the geometry at run time; the PDB holds no freeze list. Frozen-atom control is in
