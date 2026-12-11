@@ -36,7 +36,7 @@ This page lists the main files that the commands write, the default output direc
 | `path-opt` | `./result_path_opt/` |
 | `path-search` | `./result_path_search/` |
 | `sp` | `./result_sp/` |
-| `extract` | `./` (writes `model.pdb`, or `model_<input>.pdb` for multiple inputs) |
+| `extract` | `./` (`model.pdb` for one input, `model_<input>.pdb` for multiple inputs, with suffixes such as `_01` for repeated names) |
 
 Set another directory with `-o/--out-dir <path>`. `extract` takes one or more `-o/--output <file>` paths instead.
 

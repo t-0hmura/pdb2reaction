@@ -1591,10 +1591,10 @@ def _default_extract_outputs(inputs: Sequence[str]) -> List[str]:
             continue
         stem = Path(name).stem
         number = index
-        candidate = f"{stem}_{number}.pdb"
+        candidate = f"{stem}_{number:02d}.pdb"
         while candidate in reserved:
             number += 1
-            candidate = f"{stem}_{number}.pdb"
+            candidate = f"{stem}_{number:02d}.pdb"
         names[index - 1] = candidate
         reserved.add(candidate)
     return names
