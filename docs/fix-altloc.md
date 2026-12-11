@@ -56,6 +56,7 @@ The chain ID, residue number, insertion code, and segID locate the residue. Alte
 The label whose atoms have the highest mean occupancy (columns 55–60) is chosen; a tie goes to the label that appears first.
 4. **Writing**:
 Atoms of the chosen label replace matching blank atoms in the same residue. The program trims spaces from atom names before matching and pairs repeated names in file order. It keeps any remaining blank atoms and clears column 17.
+Shared atoms that remain take the residue name of the chosen conformer.
 
 ANISOU records are kept only for the atoms that remain (same serial number); every other record is written unchanged.
 
