@@ -18,7 +18,8 @@ pdb2reaction extract -i 1abc.pdb -c 'SAM,GPP' -l 'SAM:1,GPP:-3' -r 4.0 --out-jso
 `-c` lists the centers; every match starts the radius expansion. It takes
 residue names (`'GPP,SAM'`), chain:number IDs (`'A:44,B:321'`), chain-qualified
 names (`'B:SAM'`), chain:name:number (`'B:SAM:321'`), or a PDB/mmCIF file of
-the substrate. In a PDB with chains, prefer the chain:name:number form.
+the substrate. You can mix selector forms, as in `SAM,A:44`.
+A number without an insertion code matches only residues with a blank insertion code.
 
 Without `-o`, the model is `model.pdb` (one input) or `model_<input name>.pdb`
 (several inputs). For mmCIF input, or a PDB too large for the PDB columns,

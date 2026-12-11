@@ -91,7 +91,7 @@ AMINO_ACIDS: Dict[str, int] = {
     "NCYX": +1, "NGLN": +1, "NGLU":  0, "NGLY": +1, "NHID": +1,
     "NHIE": +1, "NHIP": +2, "NILE": +1, "NLEU": +1, "NLYS": +2,
     "NMET": +1, "NPHE": +1, "NPRO": +1, "NSER": +1, "NTHR": +1,
-    "NTRP": +1, "NTYR": +1, "NVAL": +1, "ACE": 0,
+    "NTRP": +1, "NTYR": +1, "NVAL": +1, "NHYP": +1, "ACE": 0,
     "NTER": +1,  # generic N-terminus
 }
 
@@ -107,7 +107,7 @@ C_TERMINAL_RESNAMES: frozenset = frozenset({
 N_TERMINAL_RESNAMES: frozenset = frozenset({
     "NALA", "NARG", "NASN", "NASP", "NCYS", "NCYX", "NGLN", "NGLU", "NGLY",
     "NHID", "NHIE", "NHIP", "NILE", "NLEU", "NLYS", "NMET", "NPHE", "NPRO",
-    "NSER", "NTHR", "NTRP", "NTYR", "NVAL", "NTER",
+    "NSER", "NTHR", "NTRP", "NTYR", "NVAL", "NHYP", "NTER",
 })
 
 # Amber terminal name -> standard residue (NPRO -> PRO, CGLU -> GLU). The
@@ -146,5 +146,5 @@ ION: Dict[str, int] = {
 
 WATER_RES = {"HOH", "WAT", "H2O", "DOD", "TIP", "TIP3", "SOL"}
 
-# Type for cross-structure residue identity (chain, hetflag, resseq, icode, resname)
-ResidueKey = Tuple[str, str, str, str, str]
+# Type for cross-structure residue identity (chain, hetflag, resseq, icode, resname, occurrence)
+ResidueKey = Tuple[str, str, str, str, str, int]
