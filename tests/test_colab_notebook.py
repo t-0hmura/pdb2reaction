@@ -840,7 +840,7 @@ def test_colab_setup_installs_missing_cyipopt(monkeypatch) -> None:
     monkeypatch.setattr(
         importlib.metadata,
         "version",
-        lambda name: "0.10.1" if name == "pdb2reaction" else "test",
+        lambda name: "0.10.2" if name == "pdb2reaction" else "test",
     )
     monkeypatch.setattr(
         os.path,
@@ -910,7 +910,7 @@ def test_colab_setup_dft_branch_installs_extra_and_checks_gpu(monkeypatch, capsy
     versions = {
         "pyscf": "2.11.0",
         "gpu4pyscf-cuda13x": "1.5.2",
-        "pdb2reaction": "0.10.1",
+        "pdb2reaction": "0.10.2",
     }
     monkeypatch.setattr(subprocess, "run", fake_run)
     monkeypatch.setattr(subprocess, "Popen", _FakePopen)
@@ -923,8 +923,8 @@ def test_colab_setup_dft_branch_installs_extra_and_checks_gpu(monkeypatch, capsy
     installs = [argv for argv in calls if "install" in argv]
     # One pinned install carries the extra, so the DFT branch differs from the
     # plain branch only by the `[dft]` marker on the same requested version.
-    assert any("pdb2reaction[dft]==0.10.1" in argv for argv in installs)
-    assert not any("pdb2reaction==0.10.1" in argv for argv in installs)
+    assert any("pdb2reaction[dft]==0.10.2" in argv for argv in installs)
+    assert not any("pdb2reaction==0.10.2" in argv for argv in installs)
     assert popen_calls == []          # no streamed pip log, only the announcement
     logged = capsys.readouterr().out
     assert "install_dft is ticked" in logged
@@ -988,7 +988,7 @@ def test_colab_setup_install_xtb_puts_xtb_from_conda_forge_on_path(
     monkeypatch.setattr(urllib.request, "urlretrieve", lambda *_args: None)
     monkeypatch.setattr(os.path, "isdir", lambda path: str(path) == "/content" or real_isdir(path))
     monkeypatch.setattr(importlib.util, "find_spec", lambda _name: object())
-    monkeypatch.setattr(importlib.metadata, "version", lambda name: "0.10.1" if name == "pdb2reaction" else "test")
+    monkeypatch.setattr(importlib.metadata, "version", lambda name: "0.10.2" if name == "pdb2reaction" else "test")
     namespace: dict = {}
     exec(compile(setup, str(NOTEBOOK), "exec"), namespace)
 
@@ -1028,7 +1028,7 @@ def test_colab_setup_operates_orb_and_uma_branches(
         calls.append([str(value) for value in argv])
         # On Python 3.13 the ORB branch checks its Python 3.12 environment,
         # whose import check prints the installed version.
-        stdout = "0.10.1\n" if argv[1:2] == ["-c"] else "GPU 0"
+        stdout = "0.10.2\n" if argv[1:2] == ["-c"] else "GPU 0"
         return types.SimpleNamespace(stdout=stdout, stderr="", returncode=0)
 
     fake_hf = types.ModuleType("huggingface_hub")
@@ -1043,7 +1043,7 @@ def test_colab_setup_operates_orb_and_uma_branches(
     monkeypatch.setattr(
         importlib.metadata,
         "version",
-        lambda name: "0.10.1" if name == "pdb2reaction" else "test",
+        lambda name: "0.10.2" if name == "pdb2reaction" else "test",
     )
     monkeypatch.delenv("HF_TOKEN", raising=False)
     if use_token:
@@ -1093,7 +1093,7 @@ def test_colab_setup_handles_cancelled_uma_sign_in(monkeypatch, capsys) -> None:
     monkeypatch.setattr(
         importlib.metadata,
         "version",
-        lambda name: "0.10.1" if name == "pdb2reaction" else "test",
+        lambda name: "0.10.2" if name == "pdb2reaction" else "test",
     )
     monkeypatch.delenv("HF_TOKEN", raising=False)
 
@@ -1116,25 +1116,25 @@ def test_colab_setup_explains_unavailable_release(monkeypatch) -> None:
 
     def fake_run(argv, **_kwargs):
         command = [str(value) for value in argv]
-        failed = any(value == "pdb2reaction==0.10.1" for value in command)
+        failed = any(value == "pdb2reaction==0.10.2" for value in command)
         return types.SimpleNamespace(stdout="GPU 0", stderr="", returncode=1 if failed else 0)
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     monkeypatch.setattr(importlib.util, "find_spec", lambda _name: object())
-    monkeypatch.setattr(importlib.metadata, "version", lambda _name: "0.10.1")
+    monkeypatch.setattr(importlib.metadata, "version", lambda _name: "0.10.2")
 
     with pytest.raises(RuntimeError) as error:
         exec(compile(setup, str(NOTEBOOK), "exec"), {})
 
     message = str(error.value)
-    assert "Could not install pdb2reaction==0.10.1 from PyPI" in message
-    assert "version v0.10.1 may not be published" in message
+    assert "Could not install pdb2reaction==0.10.2 from PyPI" in message
+    assert "version v0.10.2 may not be published" in message
     assert "pdb2reaction-src.zip pair, then enter debug" in message
 
 
 def test_colab_setup_explains_missing_debug_zip(monkeypatch, tmp_path) -> None:
     setup = _notebook()["cells"][1]["source"].replace(
-        'pdb2reaction_version = "v0.10.1"', 'pdb2reaction_version = "debug"', 1,
+        'pdb2reaction_version = "v0.10.2"', 'pdb2reaction_version = "debug"', 1,
     ).replace("install_dft = True", "install_dft = False", 1)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
@@ -1151,7 +1151,7 @@ def test_colab_setup_explains_missing_debug_zip(monkeypatch, tmp_path) -> None:
     message = str(error.value)
     assert "Debug mode needs the adjacent source ZIP" in message
     assert "pdb2reaction-src.zip" in message
-    assert "enter v0.10.1 for a published release install" in message
+    assert "enter v0.10.2 for a published release install" in message
 
 
 def test_colab_gui_tracks_current_structure_and_execution_contracts() -> None:
@@ -4906,7 +4906,7 @@ def test_colab_uma_login_accepts_a_colab_secret(monkeypatch, tmp_path, hub_token
     monkeypatch.setattr(importlib.util, "find_spec", lambda _name: object())
     monkeypatch.setattr(
         importlib.metadata, "version",
-        lambda name: "0.10.1" if name == "pdb2reaction" else "test",
+        lambda name: "0.10.2" if name == "pdb2reaction" else "test",
     )
     monkeypatch.delenv("HF_TOKEN", raising=False)
 
@@ -4949,7 +4949,7 @@ def test_colab_uma_login_reads_the_runtime_token_before_the_secret(monkeypatch, 
     monkeypatch.setattr(importlib.util, "find_spec", lambda _name: object())
     monkeypatch.setattr(
         importlib.metadata, "version",
-        lambda name: "0.10.1" if name == "pdb2reaction" else "test",
+        lambda name: "0.10.2" if name == "pdb2reaction" else "test",
     )
     monkeypatch.delenv("HF_TOKEN", raising=False)
 
@@ -6991,8 +6991,8 @@ def _run_orb_separate_environment(monkeypatch, *, check_stdout):
             util=types.SimpleNamespace(find_spec=lambda name: None)), "Path": Path,
         "pip": lambda *args, **kwargs: calls.append(("pip", args, kwargs)),
         "_run_installer": fake_installer, "CLI_ENV_DIR": "/opt/orb-py312", "CLI_ENV_BIN": None,
-        "_debug_install": False, "_requested_version": "0.10.1",
-        "_tool_install_args": ["pdb2reaction[dft]==0.10.1"],
+        "_debug_install": False, "_requested_version": "0.10.2",
+        "_tool_install_args": ["pdb2reaction[dft]==0.10.2"],
     }
     branch = _install_branch("backend == 'orb'")
     exec(compile(ast.Module(body=branch.body, type_ignores=[]), str(NOTEBOOK), "exec"), namespace)
@@ -7002,14 +7002,14 @@ def _run_orb_separate_environment(monkeypatch, *, check_stdout):
 def test_orb_on_a_newer_python_uses_a_separate_python_312_environment(monkeypatch, capsys) -> None:
     # orb-models pins dm-tree 0.1.8, whose wheels stop at Python 3.12. On a newer Colab
     # runtime only ORB gets a Python 3.12 environment; the GUI runs the CLI from there.
-    calls, namespace = _run_orb_separate_environment(monkeypatch, check_stdout="0.10.1\n")
+    calls, namespace = _run_orb_separate_environment(monkeypatch, check_stdout="0.10.2\n")
     assert calls[0] == ("pip", ("uv",), {})
     installs = [call for call in calls if call[0] == "install"]
     assert installs[0][1][-6:] == ["venv", "--quiet", "--allow-existing", "--python", "3.12", "/opt/orb-py312"]
     tool = installs[-1]
     assert tool[1][:6] == [sys.executable, "-m", "uv", "pip", "install", "--quiet"]
     assert tool[1][6:8] == ["--python", "/opt/orb-py312/bin/python"]
-    assert "pdb2reaction[dft]==0.10.1" in tool[1]
+    assert "pdb2reaction[dft]==0.10.2" in tool[1]
     for package in ['orb-models', 'cyipopt']:
         assert package in tool[1]
     assert "PYTHONPATH" not in tool[2]

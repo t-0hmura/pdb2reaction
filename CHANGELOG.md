@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.10.2] — 2026-12-12
+
+### Fixed
+
+- Previously, a PDB with several MODELs was renumbered from 1 in chain A in the output PDB, and an extra `.cif` was written. The first model now keeps the input's chain IDs and residue numbers.
+- Previously, PDBs whose atom serials or residue numbers overflow their columns were read as alternate locations, so atoms were dropped or renamed, and `--ref-pdb` failed with an altLoc PDB. These inputs are now read correctly, and `fix-altloc` stops with an error on such a file instead of writing a wrong one.
+- Previously, when the alternate locations of a residue were different residue types (such as CYS and CSO), the atoms of both were kept. Now only the chosen residue is kept.
+- Previously, a PDB with non-UTF-8 bytes in its header stopped `fix-altloc` and the calculation commands. Such PDBs are now read.
+- Previously, `extract` added a link hydrogen only at four fixed atom pairs, so carbons cut elsewhere (in ACE and NME caps, between HETATM residues, in residues such as AIB) were left uncapped. Every cut carbon now gets a link hydrogen.
+- Previously, `extract` could cut the S–S bond of a disulfide, an ACE kept before a proline lost atoms, `--exclude-backbone` dropped a proline touched only through its ring, deuterium counted as a heteroatom for `--radius-het2het`, and `-r 0` did not turn off the radius expansion. These are fixed, and a GLY added with `--selected-resn` that ends up with no atoms is now warned about.
+- Previously, with several inputs, `extract` could still cut the model at the ring N of a proline that followed another proline. This is now fixed for several inputs too.
+- Previously, the CHARMM terminal names (HT1–HT3, HN1/HN2, OT1/OT2) did not count the terminal charges, and the methyl hydrogens of ACE, NME and CT3 caps were counted as a charged N terminus. Both are now counted correctly.
+- Previously, a HIS, HID or HIE with H on both ring nitrogens was counted as 0 without notice. It is still counted by its name, and a warning now names the residue (use HIP or `-q` for a cationic His).
+- Previously, residues told apart only by segID collided in the charges, `A:SER:60` also selected 60A, `-c 'SAM,A:3'` stopped with an error, residue names that start with a digit were read as numbers, and NHYP, NTER/CTER, four-letter Amber terminal names and mixed-case or long mmCIF residue names were misread. These selections and charges are now correct.
+- Previously, residue numbers that wrap at 10000 in MD snapshots merged distant waters, B-factors of 1000 shifted the element column (Fe read as F), mmCIF chains longer than 9999 residues lost peptide bonds, waters numbered like an altLoc residue were dropped, mmCIF without `auth_seq_id` split ligands into one residue per atom, residue −1000 and six-digit serials were misread, and elements were misread without the element column. These inputs are now read correctly.
+- Previously, `-o model.cif` deleted its own output and unrelated `.cif` files, quoted `~` paths failed, a second `-o` for one input was ignored, inputs with the same file name stopped `extract` and `all`, and link-hydrogen serials above 99999 overflowed their column. Outputs are now kept and numbered apart (`model_x_01.pdb`), and two `-o` paths for one input are an error.
+
 ## [0.10.1] — 2026-12-11
 
 ### Fixed
