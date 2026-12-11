@@ -8,7 +8,7 @@ Find your symptom in the quick table, then read the fix in the section it points
 | Symptom | Start here | Then read |
 | --- | --- | --- |
 | **Input & extraction** | | |
-| Blank element columns stop `extract` (`Element symbols are missing in '...'`); `all` fills them itself and stops when some atoms cannot be assigned | Run `add-elem-info` on the original PDB | {ref}`Input / extraction <input-extraction-problems>` |
+| An element is missing or incorrect in a PDB | Run `add-elem-info` on the original PDB | {ref}`Input / extraction <input-extraction-problems>` |
 | `[multi] Atom count mismatch` / `[multi] Atom order mismatch` | Regenerate all PDBs with the same preparation tool and settings; never reorder atoms once the atom order is fixed | {ref}`Input / extraction <input-extraction-problems>` |
 | A utility command (`add-elem-info`, `fix-altloc`, `bond-summary`, `energy-diagram`, `trj2fig`) stops with an error or prints a warning | Find the message on that command's page: errors are in its Notes, and `add-elem-info`'s `[WARN] Could not confidently assign` is in its Output files | [add-elem-info](add-elem-info.md#output-files), [fix-altloc](fix-altloc.md#notes), [bond-summary](bond-summary.md#notes), [energy-diagram](energy-diagram.md#notes), [trj2fig](trj2fig.md#notes) |
 | `bond-summary` prints `ERROR: Atom types and ordering must be identical.` for a pair | Compare structures that have the same atoms in the same order | [bond-summary](bond-summary.md#notes), {ref}`Input / extraction <input-extraction-problems>` |
@@ -54,7 +54,7 @@ Before a long run, check that:
 
 ### `Element symbols are missing in '...'`
 
-- **Symptom**: `extract` stops with `Element symbols are missing in '...'. For PDB input, run pdb2reaction add-elem-info -i ... before extract`. `all` fills blank element columns itself before extraction, and stops with the same message when some atoms cannot be assigned.
+- **Symptom**: the PDB has a blank element column and an element cannot be inferred, or an atom has the wrong element.
 - **Cause**: many PDBs leave the element column (columns 77–78) blank, and `extract` needs the elements to type the atoms. mmCIF input must provide `_atom_site.type_symbol`.
 - **Fix**: fill the column with `add-elem-info` and rerun with the new file. For each atom listed under `[WARN] Could not confidently assign N atoms`, write its element symbol by hand, right-justified in columns 77–78.
 

@@ -69,7 +69,7 @@ Input structures must contain **every hydrogen atom**. When a structure lacks hy
 | **PyMOL** | `h_add` at the command line | Add hydrogens while checking the structure visually |
 | **tleap** (AmberTools) | `tleap -f leapin` | Careful placement based on the Amber force field |
 
-`all` fills blank element columns (77–78) by itself; before a standalone command such as `extract`, fill them with [`add-elem-info`](add-elem-info.md). When reading a PDB, every command keeps the {ref}`alternate location (altLoc) with the highest mean occupancy <mmcif-input>` of each residue; [`fix-altloc`](fix-altloc.md) saves that choice to a file.
+`all` and `extract` infer elements when PDB columns 77–78 are blank. Use [`add-elem-info`](add-elem-info.md) to write the element symbols to a PDB file. When reading a PDB, every command keeps the {ref}`alternate location (altLoc) with the highest mean occupancy <mmcif-input>` of each residue; [`fix-altloc`](fix-altloc.md) saves that choice to a file.
 
 ### Keep the same atom order (multiple structures)
 

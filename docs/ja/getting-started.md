@@ -69,7 +69,7 @@ AlphaFold 3、Boltz-2、OpenFold3 などの構造予測や、各種のドッキ�
 | **PyMOL** | コマンドラインで `h_add` | ビジュアルを確認しながら付加可能 |
 | **tleap** (AmberTools) | `tleap -f leapin` | Amber 力場に基づく精密な付加 |
 
-`all` は空の元素欄（77–78 列）を自動で埋めます。`extract` などのコマンドを単独で使う前には、[`add-elem-info`](add-elem-info.md) で埋めてください。代替位置（altLoc）は、どのコマンドも PDB を読むときに残基ごとに {ref}`平均占有率の最も高いもの <ja-mmcif-input>` を 1 つ選びます。選んだ結果をファイルに残すには [`fix-altloc`](fix-altloc.md) を使います。
+`all` と `extract` は、PDB の元素欄（77–78 列）が空の場合に元素を推定します。[`add-elem-info`](add-elem-info.md) で PDB の元素欄を書き出せます。代替位置（altLoc）は、どのコマンドも PDB を読むときに残基ごとに {ref}`平均占有率の最も高いもの <ja-mmcif-input>` を 1 つ選びます。選んだ結果をファイルに残すには [`fix-altloc`](fix-altloc.md) を使います。
 
 ### 原子の並び順をそろえる（複数構造のとき）
 

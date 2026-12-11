@@ -174,7 +174,7 @@ for the system you model.
 pdb2reaction extract -i complex.pdb -c 'A:SAM:321,A:GPP:322,A:MG:323' -l 'SAM:1,GPP:-3' -o model.pdb --out-json
 ```
 
-Give `-c` the substrate, cofactors, and metals as chain:name:number. A residue joins when any atom lies within `-r` of a `-c` atom; waters and main chains stay by default, and amino acids in `-c` stay whole when `-r` is above 0. `--radius-het2het` adds a second cutoff between atoms other than C and H; `--selected-resn` adds residues without a distance search. Putting the catalytic residues in `-c` is reasonable, but every `-c` residue also seeds the radius, so the model tends to grow; list them in `--selected-resn` instead. `--selected-resn` keeps only the side chain unless a peptide neighbor is also in, so also select the neighbor of a residue whose main chain takes part. Extract R, IM, and P in one run ([Same atoms across states and variants](#same-atoms-across-states-and-variants)). `all` without `-c` uses the input as the cluster.
+Give `-c` the substrate, cofactors, and metals as chain:name:number. A residue joins when any atom lies within `-r` of a `-c` atom; waters and main chains stay by default, and amino acids in `-c` stay whole when `-r` is above 0. `--radius-het2het` adds a second cutoff between atoms other than C, H, and D; `--selected-resn` adds residues without a distance search. Putting the catalytic residues in `-c` is reasonable, but every `-c` residue also seeds the radius, so the model tends to grow; list them in `--selected-resn` instead. `--selected-resn` keeps only the side chain unless a peptide neighbor is also in, so also select the neighbor of a residue whose main chain takes part. Extract R, IM, and P in one run ([Same atoms across states and variants](#same-atoms-across-states-and-variants)). `all` without `-c` uses the input as the cluster.
 
 A structure taken from MD carries neutralizing ions such as Na⁺ and Cl⁻. `extract` has no ion filter, so such an ion within the radius joins the model, adds its table charge, and can differ between snapshots. Remove these ions from the full structure before `extract` unless the mechanism needs one, then recheck the charge.
 
@@ -193,7 +193,7 @@ For a boundary set or audited by hand:
 - One cap H per cut bond, with the intended valence; cap parents are [frozen by default](../pdb2reaction-cli/extract.md#freeze-atoms-at-the-cluster-boundary).
 - Recount charge and multiplicity; a wrong electron count makes the model invalid.
 
-`extract` caps only CA and CB cuts; another cut bond between nonmetal atoms makes `extract` warn and `all` stop ([Judge success](../pdb2reaction-cli/extract.md#judge-success)). `--no-freeze-links` is for diagnostics only.
+`extract` warns and `all` stops when a cut bond between nonmetal atoms has no cap position ([Judge success](../pdb2reaction-cli/extract.md#judge-success)). `--no-freeze-links` is for diagnostics only.
 
 Before a long job, use `--dry-run` on a calculation command. It exits before
 the MLIP or DFT stages; `all -c ... --dry-run` runs the extraction in a
@@ -208,7 +208,7 @@ DFT optimization is practical up to roughly 300 atoms (N + M). Adjust the cluste
 
 Each removal changes the charge. Delete the cap H of removed residues, or the run stops with `isolated LKH/HL`; a model built without `extract` has no cap H, so freeze its boundary with `--freeze-atoms`, and regenerate those indices after re-extraction (`all -c` expects indices of the original input). If `freq` runs out of CUDA memory, keep the default `--hessian-calc-mode FiniteDifference` or shrink the movable region. DFT cost does not follow atom count; time one structure before a batch.
 
-`--exclude-backbone` also changes which residues join: an amino acid enters only through a side-chain atom within `-r` (or `--radius-het2het`), so a residue that touches a center only through its backbone N–H or C=O, such as an oxyanion hole, is left out. An amino-acid center not peptide-bonded to another center keeps only its side chain, capped at CB (Pro and Hyp keep the ring), and a lone Gly center keeps no atoms (`[extract] Center residue(s) … keep no atoms`). Put such a residue in `-c` with its peptide-bonded neighbor, or drop `--exclude-backbone`.
+`--exclude-backbone` also changes which residues join: an amino acid can enter through a side-chain contact or through a retained proline ring atom or its hydrogen. An amino-acid center not peptide-bonded to another center keeps only its side chain, capped at CB (Pro and Hyp keep the ring), and a lone Gly center keeps no atoms (`[extract] Center residue(s) … keep no atoms`). Put such a residue in `-c` with its peptide-bonded neighbor, or drop `--exclude-backbone`.
 
 Build the DFT-sized model with the trims above from the original complex before the MLIP search and run the whole path on it, so the MLIP TS can go straight to `-b dft`. Do not run `extract` again on an already extracted cluster or MLIP TS: `extract` has no handling for existing `LKH`/`HL` caps, so the re-cut model can warn about uncapped boundary bonds and differs in atoms from the MLIP path.
 

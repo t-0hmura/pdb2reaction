@@ -5,7 +5,7 @@
 Cut an active-site cluster model out of a protein–ligand PDB/mmCIF around the
 substrate, cofactors, and metals (`-c`), with catalytic residues added by
 `--selected-resn` ([Build the cluster](../pdb2reaction-model-setup/SKILL.md#build-the-cluster)), before running `opt`, `path-opt`,
-`path-search`, `scan`, or `tsopt` on the cluster. Cut bonds at CA and CB are
+`path-search`, `scan`, or `tsopt` on the cluster. Cut bonds from retained carbons to removed heavy atoms are
 capped with hydrogens (cap H), and the residue charges are summed (`-l` gives
 the ligand charges). `all` with `-c` runs this step for you.
 
@@ -18,7 +18,8 @@ pdb2reaction extract -i 1abc.pdb -c 'SAM,GPP' -l 'SAM:1,GPP:-3' -r 4.0 --out-jso
 `-c` lists the centers; every match starts the radius expansion. It takes
 residue names (`'GPP,SAM'`), chain:number IDs (`'A:44,B:321'`), chain-qualified
 names (`'B:SAM'`), chain:name:number (`'B:SAM:321'`), or a PDB/mmCIF file of
-the substrate. In a PDB with chains, prefer the chain:name:number form.
+the substrate. You can mix selector forms, as in `SAM,A:44`.
+A number without an insertion code matches only residues with a blank insertion code.
 
 Without `-o`, the model is `model.pdb` for one input or `model_<input name>.pdb`
 for several inputs, with numbers added when names repeat. Use a `.cif` or
@@ -76,8 +77,8 @@ model to another command.
 
 - When `-c` is a structure file, its atom names (case-sensitive) and
   coordinates (within 0.001 Å) must match the complex.
-- A blank element column stops the run with `Element symbols are missing in
-  '…'`; run [`add-elem-info`](utilities.md#add-elem-info) first.
+- `extract` infers elements when PDB columns 77–78 are blank. Run
+  [`add-elem-info`](utilities.md#add-elem-info) to write the symbols to a file.
 - `extract` keeps one coherent altLoc per residue on its own; run
   [`fix-altloc`](utilities.md#fix-altloc) only when a cleaned PDB file is
   itself needed.
