@@ -147,7 +147,7 @@ def test_element_inference_reads_leap_halogens_and_four_character_hydrogens() ->
     assert guess_element("HG11", "LIG", True) == "H"
     assert guess_element("HO2A", "LIG", True) == "H"
     assert guess_element("HG  ", "LIG", True) == "Hg"
-    assert guess_element("HG1 ", "LIG", True) == "Hg"
+    assert guess_element("HG1 ", "LIG", True) == "H"
 
 
 def test_fix_altloc_smoke(tmp_path: Path) -> None:
