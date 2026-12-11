@@ -327,7 +327,8 @@ def load_structure(path: str, name: str) -> PDB.Structure.Structure:
     prepared = prepare_input_structure(Path(path).expanduser())
     try:
         parser = PDB.PDBParser(QUIET=True, structure_builder=_ExtractStructureBuilder())
-        structure = parser.get_structure(name, str(prepared.geom_path))
+        with prepared.geom_path.open(encoding="utf-8", errors="surrogateescape") as handle:
+            structure = parser.get_structure(name, handle)
         template = prepared.structure_template or coordinate_template_for(prepared.geom_path)
         if template is not None:
             attach_template_metadata(structure, template)
@@ -1712,16 +1713,19 @@ def extract_multi(args: argparse.Namespace, api=False, *, amino_acids: Mapping[s
                          len(added_neighbor_union))
         union_sel_keys |= added_neighbor_union
 
-    pro_prev_add_union: Set[ResidueKey] = set()
-    for st in structs:
-        sel_ids = _keys_to_fids(st, union_sel_keys)
-        augment_proline_prev_neighbor(st, sel_ids, amino_acids=amino_acids)
-        added = _fids_to_keys(st, sel_ids) - union_sel_keys
-        pro_prev_add_union |= added
-    if pro_prev_add_union:
+    before_proline = len(union_sel_keys)
+    while True:
+        pro_prev_add_union: Set[ResidueKey] = set()
+        for st in structs:
+            sel_ids = _keys_to_fids(st, union_sel_keys)
+            augment_proline_prev_neighbor(st, sel_ids, amino_acids=amino_acids)
+            pro_prev_add_union |= _fids_to_keys(st, sel_ids) - union_sel_keys
+        if not pro_prev_add_union:
+            break
+        union_sel_keys.update(pro_prev_add_union)
+    if len(union_sel_keys) > before_proline:
         _echo_info("[extract:multi] PRO/HYP N-side neighbor addition (union): +%d residues.",
-                     len(pro_prev_add_union))
-    union_sel_keys |= pro_prev_add_union
+                   len(union_sel_keys) - before_proline)
 
     # Include partners of cysteines added by the backbone and proline rules.
     dis_keys_union: Set[ResidueKey] = set()
