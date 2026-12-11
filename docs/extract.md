@@ -60,7 +60,7 @@ Pass `-o model_R.pdb -o model_P.pdb` instead to get one file per input.
 (extract-modified-residue)=
 ### 5. Non-standard residues (`--modified-residue`)
 
-Tools such as Amber's MCPB.py give metal-coordinating residues non-standard names (`HD1`, `HE1`, `CM1`, `AP1`). `extract` does not know these names, so it neither cuts their main chain nor caps them, and it prints:
+Tools such as Amber's MCPB.py give metal-coordinating residues non-standard names (`HD1`, `HE1`, `CM1`, `AP1`). `extract` keeps the main chain of these unrecognized residues and prints the following warning:
 
 ```text
 [extract] WARNING: Residue HD1 83 may be an amino acid (has N, CA, C, O) but is not recognized as a standard residue name. Backbone truncation was not applied. Consider preparing the active site model manually.
@@ -79,10 +79,10 @@ pdb2reaction extract -i complex.pdb -c 'A:SUB:301' -o model.pdb \
 
 ## How it works
 
-1. **Centers**: `-c` lists the substrate, cofactors, and metals. Each entry is a residue selector, from the most specific `A:TYR:44` (chain:name:number) through `A:SAM`, a name such as `SAM`, or a number, to a PDB/mmCIF file of the substrate. `--selected-resn` adds residues in the same forms without starting a distance search.
-2. **Neighbors**: a residue joins the model when one of its atoms lies within `-r` (default 2.6 Å) of a center atom. Waters count unless `--no-include-h2o` is given, and with `--exclude-backbone` contacts through main-chain atoms of amino acids do not count. Three kinds of residues are then added: the disulfide partner of a selected cysteine (S–S ≤ 2.5 Å), the N-side neighbor of a selected proline, and, without `--exclude-backbone`, the two residues peptide-bonded to an amino acid whose main-chain atom touches a center.
-3. **Main-chain cuts**: a run of consecutive amino acids keeps its internal main chain and is cut at both ends so that each end stops at CA; a residue whose neighbors are not in the model is cut at CB and keeps only its side chain. Amino acids in `-c` follow the same rule; at the default `-r` the residues peptide-bonded to them join, so the centers keep all their atoms. Prolines keep their ring. With `--exclude-backbone`, amino acids lose all main-chain atoms, except between amino acids in `-c` that are peptide-bonded to each other. Waters and non-amino-acid residues are never cut.
-4. **Cap hydrogens**: where a cut leaves CA or CB without its bonded partner (CB–CA, CA–N, CA–C; only CA–C for proline), a hydrogen is placed 1.09 Å from that carbon along the old bond. The caps are written after a `TER` record as `HETATM` atoms `HL` in residue `LKH`, chain `L`.
+1. **Centers**: `-c` lists the substrate, cofactors, and metals. Each entry is a residue selector, from the most specific `A:TYR:44` (chain:name:number) through `A:SAM`, a name such as `SAM`, or a number, to a PDB/mmCIF file of the substrate. `--selected-resn` adds residues in the same forms without starting a distance search. A warning names any of these residues left without atoms after truncation.
+2. **Neighbors**: a residue joins the model when one of its atoms lies within `-r` (default 2.6 Å) of a center atom. Waters count unless `--no-include-h2o` is given, and with `--exclude-backbone` contacts through amino-acid main-chain atoms are skipped except at proline ring atoms and their hydrogens. The model also includes the N-side neighbors of selected prolines and, without `--exclude-backbone`, the two residues peptide-bonded to an amino acid whose main-chain atom touches a center. The disulfide partners (S–S ≤ 2.5 Å) of all selected cysteines are then added.
+3. **Main-chain cuts**: a run of consecutive amino acids keeps its internal main chain and is cut at both ends so that each end stops at CA; a residue whose neighbors are not in the model is cut at CB and keeps only its side chain. Amino acids in `-c` follow the same rule; at the default `-r` the residues peptide-bonded to them join, so the centers keep all their atoms. PRO, HYP, and DPR keep their rings, and ACE retains its carbonyl. With `--exclude-backbone`, the main chain is removed outside the peptide bonds between `-c` residues and the groups that keep proline rings and ACE caps intact. Waters and non-amino-acid residues are never cut.
+4. **Cap hydrogens**: each cut bond from a retained carbon to a removed heavy atom gets a hydrogen 1.09 Å from the carbon along the old bond. The caps are written after a `TER` record as `HETATM` atoms `HL` in residue `LKH`, chain `L`.
 5. **Charge**: amino acids and ions take their charges from built-in tables, waters are 0, and other residues are 0 unless `-l` gives them a charge.
 
 ### Charge summary
@@ -123,7 +123,7 @@ With several inputs, each structure selects its residues, and the union of the s
 | Several | one path | one multi-MODEL PDB |
 | Several | one path per input | one PDB per input |
 
-Any other number of `-o` paths stops with an error. The output PDB and its companion CIF must use different files from the inputs and any center or selected-residue structure. Missing parent directories are created. `result.json` holds the atom counts, the charges, and the settings used; see [JSON Output Reference](json-output.md).
+Any other number of `-o` paths stops with an error. The output PDB and its companion CIF must use different files from the inputs and any center or selected-residue structure. Missing parent directories are created. An empty PDB model has no companion mmCIF file. For an empty model written directly to `.cif`, the file contains an mmCIF data block without atom records. `result.json` holds the atom counts, the charges, and the settings used; see [JSON Output Reference](json-output.md).
 
 ---
 
@@ -135,11 +135,11 @@ Any other number of `-o` paths stops with an error. The output PDB and its compa
 | `-c, --center` | text | (required) | Center residues or a PDB/mmCIF file of the substrate (e.g. `'A:TYR:44,A:SAM:301'`) |
 | `-o, --output` | path(s) | see [Output files](#output-files) | Output PDB path(s) |
 | `-r, --radius` | float | `2.6` | Distance cutoff (Å) around center atoms. `0` adds no neighbors by distance (see [Notes](#notes)) |
-| `--radius-het2het` | float | `0` (off) | Second cutoff (Å) between atoms other than C and H |
+| `--radius-het2het` | float | `0` (off) | Second cutoff (Å), excluding C, H, and D on both sides |
 | `--selected-resn` | text | `""` | Residues to add without a distance search, in the same forms as `-c` |
 | `--include-h2o/--no-include-h2o` | flag | `True` | Include waters (HOH, WAT, H2O, DOD, TIP, TIP3, SOL) |
-| `--exclude-backbone/--no-exclude-backbone` | flag | `False` | Remove main-chain atoms from amino acids, except between peptide-bonded `-c` residues |
-| `--add-linkh/--no-add-linkh` | flag | `True` | Add cap hydrogens where a cut leaves CA or CB without its partner |
+| `--exclude-backbone/--no-exclude-backbone` | flag | `False` | Remove main-chain atoms, retaining proline rings, ACE caps, and the main chain between peptide-bonded `-c` residues |
+| `--add-linkh/--no-add-linkh` | flag | `True` | Add cap hydrogens on retained carbons at cut bonds |
 | `--modified-residue` | text | `""` | Residue names to treat as amino acids, as `NAME` or `NAME:charge` |
 | `-l, --ligand-charge` | text | `None` | Total charge of the unknown residues (ligands), or charge per residue name (e.g. `'GPP:-3,SAM:1'`) |
 | `--out-json/--no-out-json` | flag | `False` | Write `result.json` and `summary.json` |
@@ -150,12 +150,12 @@ See the [generated CLI reference](reference/commands/extract.md) for every optio
 
 ## Notes
 
-* **`-r 0`** disables radius-based expansion: the model is built from the `-c` and `--selected-resn` residues, plus the disulfide partners and the N-side neighbor of a proline that step 2 adds.
+* **`-r 0`** disables radius-based expansion: the model is built from the `-c` and `--selected-resn` residues, plus the disulfide partners and the N-side neighbors of prolines. `--radius-het2het` has its own cutoff.
 * **Model size**: check for your system that the result does not change when [the model grows](model-setup.md#make-the-model-larger). A larger `-r` costs more and does not always improve accuracy.
 * **Names match everywhere**: a name such as `TYR` selects every TYR in every chain, with a warning when there is more than one.
 * **`TYR:44` means chain TYR**: with two fields the first is always the chain, and the second is a number or a name, so write `A:TYR:44`. In a PDB with an empty chain column, use the name or the number alone.
 * **One form per list**: a list that mixes names and numbers, such as `'SAM,44'`, stops with an error.
-* **Caps only at CA and CB**: other cut bonds get no cap. When such a cut bond is between nonmetal atoms, `extract` warns and still writes the model, and `all` stops before the calculations; check the bonds it lists, the caps, and the charge, or build the model by hand.
+* **Boundary warnings**: when a cut bond between nonmetal atoms has no cap position, `extract` warns and writes the model. `all` stops before the calculations. Check the listed bonds, caps, and charge, or build the model by hand.
 * **Same atoms in every input**: inputs with different atom counts or order stop with `[multi] Atom count mismatch` or `[multi] Atom order mismatch`.
 * **Element columns**: if PDB columns 77–78 are blank, `extract` infers the element from the atom and residue names.
 * **Alternate locations (altLoc)**: `extract` keeps one conformer per residue; the rule is in {ref}`mmCIF and large structures <mmcif-input>`.
@@ -184,7 +184,7 @@ Use this appendix when `extract` classifies a residue or assigns a charge wrongl
 
 ### Amino acids
 
-Residue names treated as amino acids, with their nominal charges. Only these residues get main-chain cuts, caps, and amino-acid charges.
+Residue names treated as amino acids, with their nominal charges. These names determine which residues get main-chain cuts and amino-acid charges.
 
 **Standard 20** (charges reflect physiological pH):
 
@@ -208,14 +208,14 @@ Residue names treated as amino acids, with their nominal charges. Only these res
 
 **C-terminal variants** (`C` prefix): `CALA` (−1), `CARG` (0), `CASP` (−2), `CGLU` (−2), `CLYS` (0), … plus `NHE` (0), `NME` (0), `CTER` (−1, generic).
 
-The `N`- and `C`-prefixed Amber names are read as the standard residue (`NALA` → `ALA`); the terminal charge is counted only while the model keeps the N-terminal H1–H3 (H2 and H3 for proline) or OXT.
+Amber terminal names such as `NALA` are treated as the standard residue for extraction and kept in the output PDB. A retained N terminus with `H1`–`H3` (or `HT1`–`HT3` in CHARMM) adds +1. For proline and hydroxyproline (`HYP`, `NHYP`), two terminal hydrogens suffice, for example `H2` and `H3` or `HN1` and `HN2`. A retained C terminus with `OXT` or `OT2` adds −1.
 
 ### Main-chain atoms
 
-Atom names treated as the main chain of an amino acid; under `--exclude-backbone` they are removed, except between peptide-bonded amino acids in `-c`:
+Atom names treated as the main chain of an amino acid. Step 3 describes which of these atoms `--exclude-backbone` retains:
 
 ```
-N, C, O, CA, OXT, H, H1, H2, H3, HN, HA, HA2, HA3
+N, C, O, CA, OXT, OT1, OT2, H, H1, H2, H3, HT1, HT2, HT3, HN, HN1, HN2, HA, HA2, HA3
 ```
 
 ### Ions

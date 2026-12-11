@@ -26,10 +26,12 @@ from pdb2reaction.io.altloc import (
     occupancy_rank,
     parsed_occupancy,
 )
-from pdb2reaction.domain.residue_data import TERMINAL_RESNAME_BASE
+from pdb2reaction.domain.residue_data import C_TERMINAL_RESNAMES, N_TERMINAL_RESNAMES, TERMINAL_RESNAME_BASE
 
 
 logger = logging.getLogger(__name__)
+
+_FOUR_CHAR_RESNAMES = N_TERMINAL_RESNAMES | C_TERMINAL_RESNAMES
 
 CIF_SUFFIXES = frozenset({".cif", ".mmcif"})
 _CHAIN_IDS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
@@ -153,6 +155,26 @@ def _float_or(value: str, default: float) -> float:
         return float(value)
     except (TypeError, ValueError):
         return default
+
+
+def _separate_repeated_residues(records: list[AtomSiteRecord]) -> list[AtomSiteRecord]:
+    """Separate a repeated residue after numbering wraps while keeping appended atoms."""
+    seen: dict[_ResidueKey, tuple[int, set[tuple[str, str]]]] = {}
+    numbered = []
+    for key, records_in_block in groupby(records, key=lambda record: record.residue_key):
+        block = list(records_in_block)
+        names = {(record.atom_name, record.altloc) for record in block}
+        occurrence, previous_names = seen.get(key, (0, set()))
+        if names & previous_names:
+            occurrence += 1
+            previous_names = names
+        else:
+            previous_names.update(names)
+        seen[key] = occurrence, previous_names
+        if occurrence:
+            block = [replace(record, residue_occurrence=occurrence) for record in block]
+        numbered.extend(block)
+    return numbered
 
 
 def _coherent_altloc_records(
@@ -330,6 +352,7 @@ def read_mmcif_atom_sites(path: Path | str) -> list[AtomSiteRecord]:
             raise ValueError(f"Missing type_symbol in mmCIF atom_site row {idx + 1}: {path}")
         records.append(record)
 
+    records = _separate_repeated_residues(records)
     records, removed = _coherent_altloc_records(records)
     if removed:
         logger.warning(
@@ -416,26 +439,6 @@ def _formal_charge_to_pdb(value: str) -> str:
     return f"{abs(charge)}{'+' if charge > 0 else '-'}"
 
 
-def _number_repeated_pdb_residues(records: list[AtomSiteRecord]) -> list[AtomSiteRecord]:
-    """Separate a repeated residue after numbering wraps while keeping appended atoms."""
-    seen: dict[_ResidueKey, tuple[int, set[tuple[str, str]]]] = {}
-    numbered = []
-    for key, records_in_block in groupby(records, key=lambda record: record.residue_key):
-        block = list(records_in_block)
-        names = {(record.atom_name, record.altloc) for record in block}
-        occurrence, previous_names = seen.get(key, (0, set()))
-        if names & previous_names:
-            occurrence += 1
-            previous_names = names
-        else:
-            previous_names.update(names)
-        seen[key] = occurrence, previous_names
-        if occurrence:
-            block = [replace(record, residue_occurrence=occurrence) for record in block]
-        numbered.extend(block)
-    return numbered
-
-
 def read_pdb_atom_sites(
     path: Path | str,
     *,
@@ -475,7 +478,7 @@ def read_pdb_atom_sites(
             altloc = line[16 + offset : 17 + offset].strip()
             # Amber terminal names (NPRO) may fill columns 18-21.
             resname = line[17 + offset : 21 + offset].strip()
-            if resname not in TERMINAL_RESNAME_BASE:
+            if resname.upper() not in _FOUR_CHAR_RESNAMES:
                 resname = line[17 + offset : 20 + offset].strip()
             chain = line[21 + offset : 22 + offset].strip()
 
@@ -556,7 +559,8 @@ def read_pdb_atom_sites(
             )
     if not records:
         raise ValueError(f"No ATOM/HETATM records found in PDB file: {path}")
-    records, removed = _coherent_altloc_records(_number_repeated_pdb_residues(records))
+    records = _separate_repeated_residues(records)
+    records, removed = _coherent_altloc_records(records)
     if removed:
         nonstandard = True
         if warn_altloc:
@@ -578,6 +582,15 @@ def pdb_model_count(path: Path | str) -> int:
     return count
 
 
+def _biopython_pdb_residue_id(record: AtomSiteRecord) -> tuple[str, str, str, str]:
+    """Return the identity used by Bio.PDB before internal normalization."""
+    hetflag = " "
+    if record.group_pdb == "HETATM":
+        resname = record.resname[:3]
+        hetflag = "W" if resname in {"HOH", "WAT"} else f"H_{resname}"
+    return record.chain_id, hetflag, record.resseq, record.icode
+
+
 def pdb_requires_normalization(path: Path | str) -> bool:
     """Return whether a PDB needs safe internal reindexing."""
 
@@ -590,13 +603,16 @@ def pdb_requires_normalization(path: Path | str) -> bool:
         if "No ATOM/HETATM records" in str(exc):
             return False
         raise
-    nres = len(dict.fromkeys(record.residue_key for record in records))
+    first_records = {record.residue_key: record for record in reversed(records)}
+    nres = len(first_records)
+    merged_by_biopython = len({_biopython_pdb_residue_id(r) for r in first_records.values()}) < nres
     atom_keys = [(record.residue_key, record.atom_name.strip()) for record in records]
     has_duplicate_names = len(atom_keys) != len(set(atom_keys))
     return (
         nonstandard
         or has_duplicate_names
         or any(record.residue_occurrence for record in records)
+        or merged_by_biopython
         or nres >= 10_000
         or len(records) >= 99_999
     )
@@ -734,12 +750,8 @@ def _wrapped_pdb_residue_ids(
         number = int(record.resseq)
         if not -999 <= number <= 9999:
             return {}
-        resname = record.resname[:3]
-        if record.group_pdb == "ATOM":
-            hetero = " "
-        else:
-            hetero = "W" if resname in {"HOH", "WAT"} else resname
-        ids[key] = (record.chain_id, number, record.icode, hetero)
+        chain, hetero, _, code = _biopython_pdb_residue_id(record)
+        ids[key] = (chain, number, code, hetero)
 
     occupied = set(ids.values())
     assigned = set()
@@ -899,13 +911,14 @@ def attach_template_metadata(structure: Any, template: CoordinateTemplate) -> No
         residue.xtra.setdefault("p2r_auth_resseq", record.resseq)
         residue.xtra.setdefault("p2r_auth_icode", record.icode)
         residue.xtra.setdefault("p2r_auth_resname", record.resname)
+    # Pair repeated author IDs by file order, independent of PDB segment IDs.
     occurrences: dict[tuple[str, ...], int] = {}
     for residue in structure.get_residues():
         key = (residue.id[0], *residue_auth_identity(residue))
-        count = occurrences.get(key, 0)
-        if count:
-            residue.xtra["auth_residue_occurrence"] = count
-        occurrences[key] = count + 1
+        occurrence = occurrences.get(key, 0)
+        if occurrence:
+            residue.xtra["auth_residue_occurrence"] = occurrence
+        occurrences[key] = occurrence + 1
 
 
 def residue_auth_identity(residue: Any) -> tuple[str, str, str, str]:
@@ -930,8 +943,8 @@ def residue_auth_number(residue: Any) -> int | str:
 def standard_resname(residue: Any) -> str:
     """Return the residue name used for chemistry; Amber terminal names read as the standard residue."""
 
-    auth = str(residue.xtra.get("p2r_auth_resname", "")).upper()
-    return TERMINAL_RESNAME_BASE.get(auth, residue.get_resname())
+    auth = str(residue.xtra.get("p2r_auth_resname", residue.get_resname())).strip().upper()
+    return TERMINAL_RESNAME_BASE.get(auth, auth)
 
 
 def restore_pdb_terminal_resnames(structure: Any, pdb_path: Path | str) -> None:
@@ -946,7 +959,7 @@ def restore_pdb_terminal_resnames(structure: Any, pdb_path: Path | str) -> None:
             if not line.startswith(("ATOM  ", "HETATM")):
                 continue
             name = line[17:21].strip()
-            if name not in TERMINAL_RESNAME_BASE:
+            if name.upper() not in _FOUR_CHAR_RESNAMES:
                 continue
             try:
                 names[(line[21:22] or " ", int(line[22:26]), line[26:27] or " ")] = name
@@ -1386,8 +1399,14 @@ def register_output_template_and_write_cif(
 
     pdb_path = Path(pdb_path)
     out_cif = pdb_path.with_suffix(".cif")
-    if template is None:
+    if template is None or not template.records:
         unregister_coordinate_template(pdb_path)
+        if pdb_path == out_cif and pdb_path.is_file():
+            with pdb_path.open(encoding="utf-8", errors="replace") as handle:
+                has_atoms = any(line.startswith(("ATOM", "HETATM")) for line in handle)
+            if not has_atoms:
+                pdb_path.write_text("data_pdb2reaction\n#\n", encoding="utf-8")
+                return None
         out_cif.unlink(missing_ok=True)
         return None
     try:

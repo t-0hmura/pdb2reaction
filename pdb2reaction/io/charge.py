@@ -22,6 +22,7 @@ from pdb2reaction.domain.residue_data import (
     C_TERMINAL_RESNAMES,
     ION,
     N_TERMINAL_RESNAMES,
+    PROLINE_RESNAMES,
     ResidueKey,
     TERMINAL_RESNAME_BASE,
     WATER_RES,
@@ -48,7 +49,7 @@ def _fmt_res_id(res) -> str:
     Return a compact residue tag like 'A:123A SER' or '123 SER'.
     """
     chain, resseq, icode_txt, resname = residue_auth_identity(res)
-    chain_txt = f"{chain}:" if chain else ""
+    chain_txt = f"{chain}:" if chain.strip() else ""
     return f"{chain_txt}{resseq}{icode_txt} {resname}"
 
 
@@ -66,7 +67,8 @@ def _residue_key_from_res(res) -> ResidueKey:
     """
     chain_id, resseq, icode, resname = residue_auth_identity(res)
     hetflag = str(res.id[0])
-    return (chain_id, hetflag, resseq, icode, resname, res.xtra.get("auth_residue_occurrence", 0))
+    return (chain_id.strip(), hetflag, resseq, icode, resname,
+            res.xtra.get("auth_residue_occurrence", 0))
 
 
 def _residue_key_from_fid(structure, fid: Tuple) -> ResidueKey:
@@ -83,9 +85,11 @@ def _residue_name(res) -> str:
 
 
 def _has_n_terminal_hydrogens(resname: str, atom_names: Set[str]) -> bool:
-    """NH3+ has H1-H3; the PRO/HYP ring NH2+ has two of them (Amber: H2, H3)."""
-    count = len({"H1", "H2", "H3"} & atom_names)
-    return count >= 2 if resname in {"PRO", "HYP"} else count == 3
+    """Recognize Amber and CHARMM names for the terminal ammonium hydrogens."""
+    count = max(len({"H1", "H2", "H3"} & atom_names), len({"HT1", "HT2", "HT3"} & atom_names))
+    if resname in PROLINE_RESNAMES:
+        return count >= 2 or {"HN1", "HN2"} <= atom_names
+    return count == 3
 
 
 # ---- helper for parsing --ligand-charge (number or 'RES:Q' mapping) ----
@@ -180,7 +184,7 @@ def infer_present_terminal_cap_ids(
         if rn not in AMINO_ACIDS:
             continue
         atom_names = {atom.get_name().strip().upper() for atom in res}
-        if "OXT" in atom_names:
+        if atom_names & {"OXT", "OT2"}:
             keep_ccap_ids.add(fid)
         if _has_n_terminal_hydrogens(rn, atom_names):
             keep_ncap_ids.add(fid)
@@ -219,13 +223,13 @@ def compute_charge_summary(structure,
       - ligand_total_charge : float
       - ion_total_charge : float
       - ion_charges : list[(str tag, float)]
-      - unknown_residue_charges : dict[str -> float]  # for concise per‑resname log
+      - unknown_residue_charges : dict[str -> float]  # keyed by name, or by residue when charges differ
     """
     keep_ncap_ids = keep_ncap_ids or set()
     keep_ccap_ids = keep_ccap_ids or set()
     terminal_corrections: List[Tuple[str, Any, int]] = []
 
-    per_map: Dict[ResidueKey, float] = {}
+    per_map: Dict[Tuple, float] = {}
     aa_charge = 0.0
     total = 0.0
 
@@ -240,23 +244,22 @@ def compute_charge_summary(structure,
     for fid in fids_in_order:
         res = structure[fid[1]][fid[2]].child_dict[fid[3]]
         rn = _residue_name(res)
-        key = _residue_key_from_res(res)
         if rn in WATER_RES:
             q = 0.0
         elif rn in amino_acids:
             q = float(amino_acids[rn])
+            if rn == "NTER" and fid not in keep_ncap_ids:
+                q = 0.0
+            elif rn == "CTER" and fid not in keep_ccap_ids:
+                q = 0.0
             # Terminal-cap charge: a residue at a true chain terminus whose
             # terminal cap is KEPT (keep_ncap_ids / keep_ccap_ids from the
             # truncation logic) carries an ionized-terminus formal charge that
             # the internal amino_acids value omits. Mirror the cap atoms the
-            # truncation preserves (N-cap N/H*; C-cap C/O/OXT):
-            #   C-terminus carboxylate (COO-, has OXT)       -> -1
-            #   N-terminus ammonium    (NH3+, has H1/H2/H3;
-            #                           PRO/HYP NH2+, two)    -> +1
-            # TER-break caps have neither OXT nor NH3+ Hs, so they stay neutral.
+            # truncation preserves for Amber and CHARMM termini.
             if keep_ccap_ids or keep_ncap_ids:
                 atom_names = {a.get_name() for a in res}
-                if fid in keep_ccap_ids and "OXT" in atom_names \
+                if fid in keep_ccap_ids and atom_names & {"OXT", "OT2"} \
                         and rn not in C_TERMINAL_RESNAMES:
                     q -= 1.0
                     terminal_corrections.append(
@@ -278,7 +281,7 @@ def compute_charge_summary(structure,
             unknown_fids.append(fid)
             if fid in substrate_ids:
                 unknown_substrate_fids.append(fid)
-        per_map[key] = q
+        per_map[fid] = q
         total += q
 
     # Apply --ligand-charge if provided
@@ -290,11 +293,9 @@ def compute_charge_summary(structure,
         if targets:
             per_res_val = float(total_spec) / float(len(targets))
             for fid in targets:
-                key = _residue_key_from_fid(structure, fid)
-                per_map[key] = per_res_val
+                per_map[fid] = per_res_val
             # recompute totals
             total = sum(per_map.values())
-            aa_charge = sum(q for k, q in per_map.items() if k[4] in amino_acids)
         else:
             _echo_warning(
                 "[extract] --ligand-charge %s was provided but no unknown "
@@ -307,8 +308,7 @@ def compute_charge_summary(structure,
             res = structure[fid[1]][fid[2]].child_dict[fid[3]]
             rn = _residue_name(res)
             if rn in mapping_spec:
-                key = _residue_key_from_fid(structure, fid)
-                per_map[key] = float(mapping_spec[rn])
+                per_map[fid] = float(mapping_spec[rn])
                 matched_resnames.add(rn)
         # The Colab charge editor shows locked, authoritative ion charges in
         # the generated -l mapping so the complete charge choice is visible.
@@ -335,20 +335,26 @@ def compute_charge_summary(structure,
             )
         # recompute totals
         total = sum(per_map.values())
-        aa_charge = sum(q for k, q in per_map.items() if k[4] in amino_acids)
 
-    # Net ligand and ion charges
-    unknown_keys = {_residue_key_from_fid(structure, fid) for fid in unknown_fids}
-    ligand_total = sum(per_map[k] for k in unknown_keys)
+    ligand_total = sum(per_map[fid] for fid in unknown_fids)
     ion_total = sum(q for _, q in ion_entries)
 
-    # Build per‑resname mapping for unknown residues (after applying any overrides)
-    unknown_residue_charges: Dict[str, float] = {}
+    # Use the residue name when all instances carry the same charge.
+    fids_by_name: Dict[str, List[Tuple]] = {}
     for fid in unknown_fids:
         res = structure[fid[1]][fid[2]].child_dict[fid[3]]
-        rn = _residue_name(res)
-        key = _residue_key_from_fid(structure, fid)
-        unknown_residue_charges[rn] = float(per_map[key])
+        fids_by_name.setdefault(_residue_name(res), []).append(fid)
+    unknown_residue_charges: Dict[str, float] = {}
+    for rn, fids in fids_by_name.items():
+        if len({per_map[fid] for fid in fids}) == 1:
+            unknown_residue_charges[rn] = float(per_map[fids[0]])
+        else:
+            for fid in fids:
+                label = _fmt_fid(structure, fid)
+                copy = _residue_key_from_fid(structure, fid)[-1]
+                if copy:
+                    label = f"{label} (copy {copy + 1})"
+                unknown_residue_charges[label] = float(per_map[fid])
 
     return {
         "total_charge": float(total),
