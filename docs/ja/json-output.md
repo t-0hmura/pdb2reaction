@@ -348,7 +348,7 @@ IRC は `execution_status` と `scientific_status` に加え、方向ごとの�
 | `ligand_total_charge` | float | リガンド電荷合計 |
 | `ion_total_charge` | float | イオン電荷合計 |
 | `ion_charges` | list | `[[名前, 電荷], ...]` |
-| `unknown_residue_charges` | object | `{残基名: 電荷}` |
+| `unknown_residue_charges` | object | 残基名（例 `SAM`）をキーとする電荷。同じ名前の残基で電荷が異なる場合は、その名前の残基ごとのラベル（例 `A:1 SAM`）をキーとする。 |
 | `n_link_hydrogens` | int | 炭素原子側に残る切断結合へ追加されたキャップ水素数。モデルの原子数は `n_atoms_extracted` + `n_link_hydrogens` です |
 | `exclude_backbone` | bool | 主鎖を除外したか |
 | `include_h2o` | bool | 結晶水を含めたか |

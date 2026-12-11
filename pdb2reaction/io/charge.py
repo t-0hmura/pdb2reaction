@@ -181,7 +181,7 @@ def infer_present_terminal_cap_ids(
     for fid in selected_ids:
         res = structure[fid[1]][fid[2]].child_dict[fid[3]]
         rn = _residue_name(res)
-        if rn not in AMINO_ACIDS:
+        if rn not in AMINO_ACIDS or rn == "ACE":
             continue
         atom_names = {atom.get_name().strip().upper() for atom in res}
         if atom_names & {"OXT", "OT2"}:
@@ -257,7 +257,7 @@ def compute_charge_summary(structure,
             # truncation logic) carries an ionized-terminus formal charge that
             # the internal amino_acids value omits. Mirror the cap atoms the
             # truncation preserves for Amber and CHARMM termini.
-            if keep_ccap_ids or keep_ncap_ids:
+            if rn != "ACE" and (keep_ccap_ids or keep_ncap_ids):
                 atom_names = {a.get_name() for a in res}
                 if fid in keep_ccap_ids and atom_names & {"OXT", "OT2"} \
                         and rn not in C_TERMINAL_RESNAMES:

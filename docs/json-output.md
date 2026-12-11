@@ -374,7 +374,7 @@ are listed in [`summary.json` (`path-search` / `all`)](#summary-json-path-search
 | `ligand_total_charge` | float | Ligand charge sum |
 | `ion_total_charge` | float | Ion charge sum |
 | `ion_charges` | list | `[[name, charge], ...]` |
-| `unknown_residue_charges` | object | `{resname: charge}` |
+| `unknown_residue_charges` | object | Charge by residue name (e.g. `SAM`). If residues with the same name have different charges, the keys for that name are residue labels (e.g. `A:1 SAM`). |
 | `n_link_hydrogens` | int | Cap hydrogens added at carbon-parent truncation bonds; the model has `n_atoms_extracted` + `n_link_hydrogens` atoms |
 | `exclude_backbone` | bool | Whether backbone atoms were excluded |
 | `include_h2o` | bool | Whether crystallographic waters were included |

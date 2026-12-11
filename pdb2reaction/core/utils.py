@@ -205,9 +205,9 @@ def log_charge_summary(prefix: str,
 
     if unk_map:
         items = ", ".join(f"{res}: {q:g}" for res, q in sorted(unk_map.items()))
-        _echo_info("%s Per-resname ligand charges: %s", prefix, items)
+        _echo_info("%s Ligand charges: %s", prefix, items)
     else:
-        _echo_info("%s Per-resname ligand charges: (none)", prefix)
+        _echo_info("%s Ligand charges: (none)", prefix)
 
     _echo_info("%s Net protein charge: %+g", prefix, protein, level=1)
     _echo_info("%s Net ligand charge: %+g", prefix, ligand, level=1)
