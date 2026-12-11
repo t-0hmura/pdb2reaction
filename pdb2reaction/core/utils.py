@@ -59,6 +59,7 @@ from pdb2reaction.io.structure_formats import (
     coordinate_template_for,
     is_cif_path,
     normalize_structure_to_pdb,
+    pdb_model_count,
     pdb_requires_normalization,
     read_pdb_atom_sites,
     read_structure_atoms,
@@ -2258,8 +2259,8 @@ def _prepare_altloc_pdb(path: Path) -> PreparedInputStructure:
 
     The resolved copy keeps the input's chain IDs, residue numbers and atom
     lines, so it is read like any PDB; it is reindexed only when it also needs
-    normalization for another reason (several MODELs, numbers beyond the PDB
-    columns, duplicate atom names).
+    normalization for another reason (numbers beyond the PDB columns,
+    duplicate atom names).
     """
     tmp_dir = Path(tempfile.mkdtemp(prefix="pdb2reaction_altloc_"))
     resolved = tmp_dir / path.name
@@ -2293,6 +2294,58 @@ def _prepare_altloc_pdb(path: Path) -> PreparedInputStructure:
     )
 
 
+def _prepare_first_model_pdb(path: Path) -> PreparedInputStructure:
+    """Read the first MODEL of a multi-model PDB with the input's own identifiers.
+
+    The lines of the first model are copied unchanged, so chain IDs and residue
+    numbers stay those of the input; the copy then goes through the same
+    alternate-location and normalization checks as a single-model PDB.
+    """
+    tmp_dir = Path(tempfile.mkdtemp(prefix="pdb2reaction_model1_"))
+    first = tmp_dir / path.name
+    models = 0
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as src, open(
+            first, "w", encoding="utf-8"
+        ) as dst:
+            for line in src:
+                if line.startswith("MODEL"):
+                    models += 1
+                    continue
+                if line.startswith("ENDMDL"):
+                    continue
+                if models > 1 and line.startswith(("ATOM  ", "HETATM", "ANISOU", "TER")):
+                    continue
+                dst.write(line)
+    except Exception:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise
+    logger.warning(
+        "PDB input %s contains %d coordinate models; using the first model only.",
+        path,
+        models,
+    )
+    try:
+        if has_altloc(first):
+            prepared = _prepare_altloc_pdb(first)
+        elif pdb_requires_normalization(first):
+            internal, structure_template, norm_dir = normalize_structure_to_pdb(first)
+            prepared = PreparedInputStructure(
+                source_path=internal,
+                geom_path=internal,
+                structure_template=structure_template,
+                _normalized_structures=[(internal, norm_dir)],
+            )
+        else:
+            prepared = PreparedInputStructure(source_path=first, geom_path=first)
+    except Exception:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise
+    prepared.original_path = path.resolve()
+    prepared._normalized_structures.append((first, tmp_dir))
+    return prepared
+
+
 def prepare_input_structure(path: Path) -> PreparedInputStructure:
     path = Path(path)
     suffix = path.suffix.lower()
@@ -2304,6 +2357,8 @@ def prepare_input_structure(path: Path) -> PreparedInputStructure:
             original_path=registered_template.source_path,
             structure_template=registered_template,
         )
+    if suffix == ".pdb" and pdb_model_count(path) > 1:
+        return _prepare_first_model_pdb(path)
     if suffix == ".pdb" and has_altloc(path):
         return _prepare_altloc_pdb(path)
     if is_cif_path(path) or (suffix == ".pdb" and pdb_requires_normalization(path)):

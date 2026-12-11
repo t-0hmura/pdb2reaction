@@ -529,7 +529,7 @@ def read_pdb_atom_sites(
     return records, nonstandard
 
 
-def _pdb_model_count(path: Path | str) -> int:
+def pdb_model_count(path: Path | str) -> int:
     count = 0
     with Path(path).open("r", encoding="utf-8", errors="replace") as handle:
         for line in handle:
@@ -541,7 +541,7 @@ def _pdb_model_count(path: Path | str) -> int:
 def pdb_requires_normalization(path: Path | str) -> bool:
     """Return whether a PDB needs safe internal reindexing."""
 
-    if _pdb_model_count(path) > 1:
+    if pdb_model_count(path) > 1:
         return True
     try:
         records, nonstandard = read_pdb_atom_sites(path, warn_altloc=False)
@@ -724,7 +724,7 @@ def normalize_structure_to_pdb(
     elif source.suffix.lower() == ".pdb":
         records, _ = read_pdb_atom_sites(source)
         source_format = "pdb"
-        model_count = _pdb_model_count(source)
+        model_count = pdb_model_count(source)
         if model_count > 1:
             logger.warning(
                 "PDB input %s contains %d coordinate models; using the first model only.",
