@@ -86,7 +86,10 @@ def _residue_name(res) -> str:
 
 def _has_n_terminal_hydrogens(resname: str, atom_names: Set[str]) -> bool:
     """Recognize Amber and CHARMM names for the terminal ammonium hydrogens."""
-    count = max(len({"H1", "H2", "H3"} & atom_names), len({"HT1", "HT2", "HT3"} & atom_names))
+    amber_count = len({"H1", "H2", "H3"} & atom_names)
+    # CHARMM CT3 uses HT1-HT3 for the C-terminal methyl group on CAT.
+    charmm_count = 0 if {"NT", "CAT"} <= atom_names else len({"HT1", "HT2", "HT3"} & atom_names)
+    count = max(amber_count, charmm_count)
     if resname in PROLINE_RESNAMES:
         return count >= 2 or {"HN1", "HN2"} <= atom_names
     return count == 3
@@ -181,7 +184,7 @@ def infer_present_terminal_cap_ids(
     for fid in selected_ids:
         res = structure[fid[1]][fid[2]].child_dict[fid[3]]
         rn = _residue_name(res)
-        if rn not in AMINO_ACIDS or rn == "ACE":
+        if rn not in AMINO_ACIDS or rn in {"ACE", "NME"}:
             continue
         atom_names = {atom.get_name().strip().upper() for atom in res}
         if atom_names & {"OXT", "OT2"}:
@@ -248,6 +251,12 @@ def compute_charge_summary(structure,
             q = 0.0
         elif rn in amino_acids:
             q = float(amino_acids[rn])
+            if rn in {"HIS", "HID", "HIE"} and q == 0 and {"HD1", "HE2"} <= {a.get_name() for a in res}:
+                _echo_warning(
+                    "%s has H on both ring nitrogens; charge counted as 0 from its name "
+                    "(use HIP or -q for a cationic His).",
+                    _fmt_res_id(res),
+                )
             if rn == "NTER" and fid not in keep_ncap_ids:
                 q = 0.0
             elif rn == "CTER" and fid not in keep_ccap_ids:
@@ -257,7 +266,7 @@ def compute_charge_summary(structure,
             # truncation logic) carries an ionized-terminus formal charge that
             # the internal amino_acids value omits. Mirror the cap atoms the
             # truncation preserves for Amber and CHARMM termini.
-            if rn != "ACE" and (keep_ccap_ids or keep_ncap_ids):
+            if rn not in {"ACE", "NME"} and (keep_ccap_ids or keep_ncap_ids):
                 atom_names = {a.get_name() for a in res}
                 if fid in keep_ccap_ids and atom_names & {"OXT", "OT2"} \
                         and rn not in C_TERMINAL_RESNAMES:
