@@ -327,7 +327,8 @@ def load_structure(path: str, name: str) -> PDB.Structure.Structure:
     prepared = prepare_input_structure(Path(path).expanduser())
     try:
         parser = PDB.PDBParser(QUIET=True, structure_builder=_ExtractStructureBuilder())
-        structure = parser.get_structure(name, str(prepared.geom_path))
+        with prepared.geom_path.open(encoding="utf-8", errors="surrogateescape") as handle:
+            structure = parser.get_structure(name, handle)
         template = prepared.structure_template or coordinate_template_for(prepared.geom_path)
         if template is not None:
             attach_template_metadata(structure, template)
