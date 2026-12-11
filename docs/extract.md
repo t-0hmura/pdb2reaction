@@ -119,7 +119,7 @@ With several inputs, each structure selects its residues, and the union of the s
 | Inputs | `-o` | Output |
 | --- | --- | --- |
 | One | not given | `model.pdb` |
-| Several | not given | `model_<input name>.pdb` for each input, with numbers added when names repeat |
+| Several | not given | `model_<input name>.pdb` for each input, with suffixes such as `_01` and `_02` when names repeat |
 | Several | one path | one multi-model file |
 | Several | one path per input | one file per input |
 

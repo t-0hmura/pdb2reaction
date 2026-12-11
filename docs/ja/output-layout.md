@@ -36,7 +36,7 @@
 | `path-opt` | `./result_path_opt/` |
 | `path-search` | `./result_path_search/` |
 | `sp` | `./result_sp/` |
-| `extract` | `./`（`model.pdb` を書き出し。入力が複数の場合は `model_<input>.pdb`） |
+| `extract` | `./`（入力が 1 つなら `model.pdb`、複数なら `model_<input>.pdb`。名前が重なる場合は `_01` などの連番を追加） |
 
 ほかのディレクトリに書くには `-o/--out-dir <path>` を指定します。`extract` だけは `-o/--output <file>` に 1 つ以上のファイルパスを取ります。
 
