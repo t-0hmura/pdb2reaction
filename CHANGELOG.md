@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Previously, the warning for a HIS, HID or HIE with HD1 and HE2 asked for HIP or `-q`, although 0 is correct when the His has taken a proton from the ligand. It now only says that the residue was counted as 0 by its name and that HIP counts +1.
+
 ## [0.10.2] — 2026-12-12
 
 ### Fixed
