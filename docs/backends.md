@@ -62,7 +62,8 @@ models the parentheses read `UMA / UMA-S-1.2.1 (OMol)`,
 `--precision tf32|fp32|fp64` sets the floating-point precision of MLIP
 inference. `fp32` is IEEE single precision and `fp64` double precision on every
 backend. `tf32` keeps tensors in float32 but runs matrix multiplications in TF32
-on NVIDIA GPUs (Ampere or newer): faster, and less precise. MACE and
+on NVIDIA GPUs (Ampere or newer; for UMA, see [Notes](#notes)): faster, and
+less precise. MACE and
 AIMNet2 have no TF32 mode, so `tf32` stops with an error; AIMNet2 has no
 precision setting, so `fp32` changes nothing. In `all`, `--precision-post` sets
 the precision of TS optimization, IRC, the endpoint optimizations and freq;
@@ -416,9 +417,9 @@ To add a built-in backend with its own `--backend` name, follow recipe 3.2
 - `--precision tf32`, and `--precision fp32` on ORB or MACE, are for screening
   only: expect noisier finite-difference Hessians and check n_imag before you use
   the result.
-- With UMA, `--precision tf32` runs FAIR-Chem's UMA Nitro where the installed
-  fairchem-core provides it (the `uma-s-1p2p1` checkpoints, one worker); other
-  checkpoints run the fast path with TF32. FAIR-Chem logs
+- With UMA and one worker, `--precision tf32` runs FAIR-Chem's UMA Nitro. In
+  fairchem-core 2.27, Nitro runs only `uma-s-1p2p1` on A100, H100, H200, GB200
+  and GB300 GPUs; anything else stops with an error. FAIR-Chem logs
   `Running in a reduced-precision mode` for every tf32 run on a GPU.
 - AIMNet2 supports neither `--precision fp64` nor `--deterministic`; both stop
   the run with an error.
