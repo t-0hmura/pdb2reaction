@@ -348,7 +348,7 @@ pysisyphus を使う構造と経路の段は `create_calculator(...)` を、DMF�
 ## 使用上の注意点
 
 - `--precision tf32` と、ORB・MACE の `--precision fp32` はスクリーニング専用です。有限差分 Hessian のノイズが増えるので、結果を使う前に n_imag を確かめてください。
-- UMA でワーカーが 1 つのとき、`--precision tf32` は FAIR-Chem の UMA Nitro で計算します。fairchem-core 2.27 の Nitro が動くのは `uma-s-1p2p1` を A100・H100・H200・GB200・GB300 の GPU で使うときだけで、それ以外はエラーで止まります。GPU での tf32 の計算では、FAIR-Chem が毎回 `Running in a reduced-precision mode` と出力します。
+- UMA でワーカーが 1 つのとき、`--precision tf32` は FAIR-Chem の UMA Nitro で計算します。fairchem-core 2.27 の Nitro が動くのは `uma-s-1p2p1` とその派生モデル（`uma-s-1p2p1-ft-d4rev` など）を A100・H100・H200・GB200・GB300 の GPU で使うときだけで、それ以外はエラーで止まります。GPU での tf32 の計算では、FAIR-Chem が毎回 `Running in a reduced-precision mode` と出力します。
 - AIMNet2 は `--precision fp64` にも `--deterministic` にも対応せず、どちらもエラーで止まります。
 
 (ja-workers-analytical-error)=

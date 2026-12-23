@@ -81,7 +81,7 @@ pdb2reaction extract -i complex.pdb -c 'A:SUB:301' -o model.pdb \
 
 1. **Centers**: `-c` lists the substrate, cofactors, and metals. Each entry is a residue selector, from the most specific `A:TYR:44` (chain:name:number) through `A:SAM`, a name such as `SAM`, or a number, to a PDB/mmCIF file of the substrate. `--selected-resn` adds residues in the same forms without starting a distance search. A warning names any of these residues left without atoms after truncation.
 2. **Neighbors**: a residue joins the model when one of its atoms lies within `-r` (default 2.6 Å) of a center atom. Waters count unless `--no-include-h2o` is given, and with `--exclude-backbone` contacts through amino-acid main-chain atoms are skipped except at proline ring atoms and their hydrogens. The model also includes the N-side neighbors of selected prolines and, without `--exclude-backbone`, the two residues peptide-bonded to an amino acid whose main-chain atom touches a center. The disulfide partners (S–S ≤ 2.5 Å) of all selected cysteines are then added.
-3. **Main-chain cuts**: a run of consecutive amino acids keeps its internal main chain and is cut at both ends so that each end stops at CA; a residue whose neighbors are not in the model is cut at CB and keeps only its side chain. Amino acids in `-c` follow the same rule; at the default `-r` the residues peptide-bonded to them join, so the centers keep all their atoms. PRO, HYP, and DPR keep their rings, and ACE retains its carbonyl. With `--exclude-backbone`, the main chain is removed outside the peptide bonds between `-c` residues and the groups that keep proline rings and ACE caps intact. Waters and non-amino-acid residues are never cut.
+3. **Main-chain cuts**: a run of consecutive amino acids keeps its internal main chain and is cut at both ends so that each end stops at CA; a residue whose neighbors are not in the model is cut at CB and keeps only its side chain (AIB also keeps CA, which joins its two methyl groups). Amino acids in `-c` follow the same rule; at the default `-r` the residues peptide-bonded to them join, so the centers keep all their atoms. PRO, HYP, and DPR keep their rings, and ACE retains its carbonyl. With `--exclude-backbone`, the main chain is removed outside the peptide bonds between `-c` residues and the groups that keep proline rings and ACE caps intact. Waters and non-amino-acid residues are never cut.
 4. **Cap hydrogens**: each cut bond from a retained carbon to a removed heavy atom gets a hydrogen 1.09 Å from the carbon along the old bond. The caps are written after a `TER` record as `HETATM` atoms `HL` in residue `LKH`, chain `L`.
 5. **Charge**: amino acids and ions take their charges from built-in tables, waters are 0, and other residues are 0 unless `-l` gives them a charge.
 
@@ -212,7 +212,7 @@ Charges follow residue names, so `HIS`, `HID`, and `HIE` count as 0 even when bo
 
 **C-terminal variants** (`C` prefix): `CALA` (−1), `CARG` (0), `CASP` (−2), `CGLU` (−2), `CLYS` (0), … plus `NHE` (0), `NME` (0), `CTER` (−1, generic).
 
-Amber terminal names such as `NALA` are treated as the standard residue for extraction and kept in the output PDB. A retained N terminus with `H1`–`H3` (or `HT1`–`HT3` in CHARMM) adds +1. For proline and hydroxyproline (`HYP`, `NHYP`), two terminal hydrogens suffice, for example `H2` and `H3` or `HN1` and `HN2`. A retained C terminus with `OXT` or `OT2` adds −1.
+Amber terminal names such as `NALA` are treated as the standard residue for extraction and kept in the output PDB. A retained N terminus with `H1`–`H3` (`H`, `H2`, `H3` from OpenMM and PDBFixer, `HT1`–`HT3` in CHARMM) adds +1. For proline and hydroxyproline (`HYP`, `NHYP`), two terminal hydrogens suffice, for example `H2` and `H3` or `HN1` and `HN2`. A retained C terminus with `OXT` or `OT2` adds −1.
 
 ### Main-chain atoms
 
@@ -241,3 +241,5 @@ Water residue names (included by default with `--include-h2o`, charge 0):
 ```
 HOH, WAT, H2O, DOD, TIP, TIP3, SOL
 ```
+
+The massless sites of four- and five-point waters are left out.

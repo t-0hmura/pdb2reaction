@@ -65,7 +65,8 @@ kept after extraction.
 
 Amber terminal residue names (`NPRO`, `CGLU`, …, PDB columns 18–21) are read as
 the standard residue, and the terminal charge comes from the atoms present: +1
-only when H1, H2, and H3 remain (two of them for the Pro or Hyp ring N), −1
+only when H1, H2, and H3 (or H, H2, and H3) remain (two of them for the Pro
+or Hyp ring N), −1
 only when OXT remains. Check the terminal H atoms and OXT before trusting the
 summed charge, and select such a residue by the name written in the file
 (`-c NPRO`; `-c PRO` does not match it).
@@ -100,11 +101,10 @@ pdb2reaction add-elem-info -i my.pdb -o my_with_elem.pdb
 pdb2reaction fix-altloc -i my.pdb -o my_clean.pdb
 ```
 
-Four-point water models (OPC, TIP4P) carry a massless virtual site on each
-water; `add-elem-info` labels it `EP` and `extract` keeps it, but it has no
-nucleus and does not belong in a cluster model. Delete the virtual sites from
-the full MD structure before `extract`, and keep a map between the new atom
-order and the MD atom order.
+Four- and five-point water models (OPC, TIP4P, TIP5P) carry massless virtual
+sites on each water; `add-elem-info` labels them `EP`. `extract` leaves them
+out of the model and prints their number. Keep a map between the atom order of
+the model and the MD atom order.
 
 Use Biopython for larger edits; it handles altLoc and `ANISOU`:
 
