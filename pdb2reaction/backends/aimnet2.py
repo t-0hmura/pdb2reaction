@@ -14,6 +14,7 @@ import numpy as np
 from ase.calculators.calculator import Calculator, all_changes
 
 from .base import MLIPCalculator, BackendError
+from pdb2reaction.backends.model_dir import AIMNET2_WEIGHT_FILES, use_local_weights
 
 
 class AIMNet2Calculator(MLIPCalculator):
@@ -74,15 +75,20 @@ class AIMNet2Calculator(MLIPCalculator):
                 "Install with: pip install \"pdb2reaction[aimnet]\""
             ) from exc
 
+        # An absolute path skips AIMNet2's model registry and download.
+        local = use_local_weights(
+            "aimnet2", AIMNET2_WEIGHT_FILES.get(str(model_name).strip().lower())
+        )
+        model = model_name if local is None else str(local)
         attempts = [
-            ((model_name,), {"device": self.device_str}),
-            ((), {"model": str(model_name), "device": self.device_str}),
+            ((model,), {"device": self.device_str}),
+            ((), {"model": str(model), "device": self.device_str}),
         ]
         if self._device_was_auto:
             attempts.extend(
                 [
-                    ((str(model_name),), {}),
-                    ((), {"model": str(model_name)}),
+                    ((str(model),), {}),
+                    ((), {"model": str(model)}),
                 ]
             )
 

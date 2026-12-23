@@ -4,6 +4,12 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
+def _no_shared_model_dir(monkeypatch):
+    """Keep a site-wide ``PDB2REACTION_MODEL_DIR`` from routing stubbed backends to real files."""
+    monkeypatch.delenv("PDB2REACTION_MODEL_DIR", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _reset_allow_charge_mult_mismatch():
     """Reset the process-global ``--allow-charge-mult-mismatch`` toggle before each test.
 

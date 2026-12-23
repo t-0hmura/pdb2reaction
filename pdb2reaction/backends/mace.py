@@ -15,12 +15,17 @@ import os
 import tempfile
 import urllib.request
 import warnings
-from typing import Optional, Sequence
+from typing import Mapping, Optional, Sequence
 
 import numpy as np
 from ase.calculators.calculator import Calculator, all_changes
 
 from .base import MLIPCalculator, BackendError
+from pdb2reaction.backends.model_dir import (
+    MACE_WEIGHT_FILES,
+    use_local_weights,
+    weights_file_from_url,
+)
 
 MACE_MP_ALIASES_FALLBACK = [
     "small", "medium", "large",
@@ -31,6 +36,33 @@ MACE_MP_ALIASES_FALLBACK = [
     "mace-matpes-pbe-0", "mace-matpes-r2scan-0",
     "mh-0", "mh-1",
 ]
+
+
+# The model each mace-torch function loads when it is given no name.
+_MACE_DEFAULT_ALIASES = {
+    "mace_mp": "medium-mpa-0", "mace_off": "medium", "mace_omol": "extra_large",
+}
+
+# The file mace_anicc downloads when mace-torch was installed without it.
+_MACE_ANICC_FILE = "ani500k_large_CC.model"
+
+
+def _mace_model_argument(
+    factory: str, alias: Optional[str], mp_urls: Optional[Mapping[str, str]] = None
+) -> Optional[str]:
+    """The PDB2REACTION_MODEL_DIR file of a MACE foundation model, else ``alias``.
+
+    ``factory`` is the mace-torch function that loads ``alias``; each accepts
+    a path to an existing model file in place of the name. ``mp_urls`` is
+    mace-torch's table of MACE-MP download URLs.
+    """
+    name = _MACE_DEFAULT_ALIASES.get(factory) if alias is None else alias
+    if factory == "mace_mp":
+        filename = weights_file_from_url((mp_urls or {}).get(name))
+    else:
+        filename = MACE_WEIGHT_FILES.get((factory, name))
+    local = use_local_weights("mace", filename)
+    return alias if local is None else str(local)
 
 
 def _centered(coord_ang) -> np.ndarray:
@@ -166,9 +198,11 @@ class MACECalculator(MLIPCalculator):
             ) from exc
 
         mp_aliases = []
+        mp_urls = {}
         try:
             from mace.calculators.foundations_models import mace_mp_urls
             mp_aliases = list(mace_mp_urls.keys())
+            mp_urls = mace_mp_urls
         except Exception:
             mp_aliases = list(MACE_MP_ALIASES_FALLBACK)
 
@@ -189,10 +223,12 @@ class MACECalculator(MLIPCalculator):
             return _MC(model_paths=model_path, device=self.device_str, default_dtype=self.default_dtype)
 
         def _safe_anicc(model_path=None):
+            if model_path is None:
+                model_path = use_local_weights("mace", _MACE_ANICC_FILE)
             try:
                 kwargs = {"device": self.device_str}
                 if model_path:
-                    kwargs["model_path"] = model_path
+                    kwargs["model_path"] = str(model_path)
                 if self.default_dtype == "float64":
                     return mace_anicc(**kwargs)
                 raw_model = mace_anicc(**kwargs, return_raw_model=True)
@@ -216,13 +252,15 @@ class MACECalculator(MLIPCalculator):
             alias = spec.split(":", 1)[1].strip() or None
             if alias is not None:
                 alias = mp_alias_lookup.get(str(alias).lower(), alias)
-            return mace_mp(model=alias, device=self.device_str, default_dtype=self.default_dtype)
+            model = _mace_model_argument("mace_mp", alias, mp_urls)
+            return mace_mp(model=model, device=self.device_str, default_dtype=self.default_dtype)
 
         if spec_l.startswith("off:"):
             alias = spec.split(":", 1)[1].strip() or None
             if alias is not None:
                 alias = str(alias).lower()
-            return mace_off(model=alias, device=self.device_str, default_dtype=self.default_dtype)
+            model = _mace_model_argument("mace_off", alias)
+            return mace_off(model=model, device=self.device_str, default_dtype=self.default_dtype)
 
         if spec_l.startswith("omol:"):
             alias = spec.split(":", 1)[1].strip() or None
@@ -230,7 +268,8 @@ class MACECalculator(MLIPCalculator):
                 alias_l = str(alias).lower()
                 if alias_l in ("extra_large", "mace-omol-0", "mace_omol_0", "maceomol0"):
                     alias = "extra_large"
-            return mace_omol(model=alias, device=self.device_str, default_dtype=self.default_dtype)
+            model = _mace_model_argument("mace_omol", alias)
+            return mace_omol(model=model, device=self.device_str, default_dtype=self.default_dtype)
 
         if spec_l.startswith("anicc"):
             path = None
@@ -240,21 +279,24 @@ class MACECalculator(MLIPCalculator):
 
         # Alias forms
         if spec_l in mp_alias_lookup:
-            return mace_mp(model=mp_alias_lookup[spec_l], device=self.device_str, default_dtype=self.default_dtype)
+            model = _mace_model_argument("mace_mp", mp_alias_lookup[spec_l], mp_urls)
+            return mace_mp(model=model, device=self.device_str, default_dtype=self.default_dtype)
 
         if spec_l in ("off-small", "off-medium", "off-large"):
             alias = spec_l.split("-", 1)[1]
-            return mace_off(model=alias, device=self.device_str, default_dtype=self.default_dtype)
+            model = _mace_model_argument("mace_off", alias)
+            return mace_off(model=model, device=self.device_str, default_dtype=self.default_dtype)
 
         if spec_l in off23_aliases:
             return mace_off(
-                model=off23_aliases[spec_l],
+                model=_mace_model_argument("mace_off", off23_aliases[spec_l]),
                 device=self.device_str,
                 default_dtype=self.default_dtype,
             )
 
         if spec_l in ("omol-extra_large", "extra_large", "mace-omol-0", "mace_omol_0", "maceomol0"):
-            return mace_omol(model="extra_large", device=self.device_str, default_dtype=self.default_dtype)
+            model = _mace_model_argument("mace_omol", "extra_large")
+            return mace_omol(model=model, device=self.device_str, default_dtype=self.default_dtype)
 
         if spec_l in ("anicc", "ani", "ani500k"):
             return _safe_anicc()
@@ -273,7 +315,8 @@ class MACECalculator(MLIPCalculator):
                     "pip install 'mace-torch[polar]>=0.3.17'"
                 ) from exc
             try:
-                return mace_polar(model=polar_key, device=self.device_str, default_dtype=self.default_dtype)
+                model = _mace_model_argument("mace_polar", polar_key)
+                return mace_polar(model=model, device=self.device_str, default_dtype=self.default_dtype)
             except ModuleNotFoundError as exc:
                 if exc.name != "graph_longrange":
                     raise

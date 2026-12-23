@@ -8,10 +8,11 @@ Requires: ``pip install orb-models``.
 
 from __future__ import annotations
 import click
+import inspect
 import warnings
 
 from contextlib import nullcontext
-from typing import Optional, Sequence
+from typing import Any, Callable, Dict, Optional, Sequence
 
 import numpy as np
 
@@ -23,6 +24,7 @@ from .base import (
 )
 from pdb2reaction.backends._fd_batch import ForceBatch
 from pdb2reaction.backends._orb_force_batch import orb_force_batch
+from pdb2reaction.backends.model_dir import use_local_weights, weights_file_from_url
 from pdb2reaction.core.compile_policy import CompileRequest, resolve_compile
 from pdb2reaction.core.defaults import DEFAULT_ORB_MODEL
 
@@ -64,6 +66,19 @@ _PRECISION_ALIASES = {
 
 def _normalize_orb_precision(precision: str) -> str:
     return _PRECISION_ALIASES.get(str(precision).lower(), str(precision))
+
+
+def _orb_local_weights(loader: Callable[..., Any]) -> Dict[str, str]:
+    """``{"weights_path": <file>}`` when PDB2REACTION_MODEL_DIR holds the file that
+    ``loader`` downloads (the end of its default ``weights_path`` URL), else ``{}``."""
+    try:
+        parameter = inspect.signature(loader).parameters.get("weights_path")
+    except (TypeError, ValueError):
+        return {}
+    if parameter is None:
+        return {}
+    local = use_local_weights("orb", weights_file_from_url(parameter.default))
+    return {} if local is None else {"weights_path": str(local)}
 
 
 def _autograd_hessian_with_mutation_guard(torch, energy_fn, flat0):
@@ -205,6 +220,7 @@ class OrbCalculator(MLIPCalculator):
             {"device": self.device_str, "precision": self.precision, "compile": self.compile_model},
             {"device": self.device_str, "precision": self.precision},
         ]
+        local = _orb_local_weights(self._loader)
         last_exc = None
         for attempt, kwargs in enumerate(bases):
             try:
@@ -226,7 +242,7 @@ class OrbCalculator(MLIPCalculator):
                         message=r"Consider passing 'precision=float32-high'",
                         category=UserWarning,
                     )
-                    out = self._loader(**kwargs)
+                    out = self._loader(**kwargs, **local)
             except Exception as exc:
                 if not isinstance(exc, TypeError):
                     raise BackendError(f"Failed to load Orb model '{self.model_name}': {exc}") from exc

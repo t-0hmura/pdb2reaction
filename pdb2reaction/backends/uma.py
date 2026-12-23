@@ -13,6 +13,8 @@ import importlib.util
 import time
 import warnings
 from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
 
 import click
@@ -32,6 +34,12 @@ try:
 except Exception:
     ParallelMLIPPredictUnit = None
 
+# Needed only for PDB2REACTION_MODEL_DIR; _uma_serial_predictor reports its absence.
+try:
+    from fairchem.core.units.mlip_unit import load_predict_unit
+except ImportError:
+    load_predict_unit = None
+
 # Every UMA route passes explicit InferenceSettings built from fields
 # (_uma_inference_settings) instead of a preset name: fairchem-core 2.24 turned
 # its named default into a TF32 mode, so relying on it changed the numerics of
@@ -47,6 +55,7 @@ from .base import MLIPCalculator, BackendError, normalize_hessian_calc_mode
 from pdb2reaction.backends._fd_batch import (
     batched_fd_columns, batching_allowed, deterministic_batch_budget,
 )
+from pdb2reaction.backends.model_dir import use_local_weights
 from pdb2reaction.core.compile_policy import CompileRequest, resolve_compile
 from pdb2reaction.core.defaults import DEFAULT_UMA_MODEL
 
@@ -133,12 +142,136 @@ def _uma_inference_settings(
     return _UMAInferenceSettings(**kwargs)
 
 
+def _uma_registry_entry(model: str) -> Any:
+    """FAIR-Chem's registry entry for a UMA model name, or None."""
+    registry = getattr(getattr(pretrained_mlip, "_MODEL_CKPTS", None), "checkpoints", {})
+    return registry.get(model) if hasattr(registry, "get") else None
+
+
+_UMA_REFERENCE_TYPES = ("atom_refs", "form_elem_refs")
+
+
+@dataclass(frozen=True)
+class _LocalUMACheckpoint:
+    """A UMA checkpoint found in PDB2REACTION_MODEL_DIR and its reference energies.
+
+    Each reference is the whole YAML file, as FAIR-Chem's
+    ``get_reference_energies`` returns it, or None when the model ships none
+    or the file is not beside the checkpoint.
+    """
+
+    path: str
+    atom_refs: Optional[Dict[str, Any]] = None
+    form_elem_refs: Optional[Dict[str, Any]] = None
+
+
+def _load_local_reference(path: Path, reference_type: str) -> Dict[str, Any]:
+    import yaml
+
+    try:
+        with path.open(encoding="utf-8") as handle:
+            data = yaml.safe_load(handle)
+    except (OSError, yaml.YAMLError) as exc:
+        raise ValueError(
+            f"Cannot read the UMA reference energies {path}: {exc}. "
+            "Replace the file with the one from the Hugging Face repository, or remove it."
+        ) from exc
+    if not isinstance(data, dict) or (reference_type == "form_elem_refs" and "refs" not in data):
+        raise ValueError(
+            f"{path} is not a FAIR-Chem {reference_type} file. Replace it with the "
+            "one from the Hugging Face repository, or remove it."
+        )
+    return data
+
+
+def _local_uma_checkpoint(model: str) -> Optional[_LocalUMACheckpoint]:
+    """The checkpoint of ``model`` in PDB2REACTION_MODEL_DIR, or None.
+
+    The file name is the one FAIR-Chem downloads. Reference energies are read
+    from where the Hugging Face repository keeps them beside ``checkpoints/``
+    (``references/`` next to the checkpoint); a missing file is reported and
+    left out, which matters only for a single-atom system.
+    """
+    entry = _uma_registry_entry(model)
+    checkpoint = use_local_weights("uma", getattr(entry, "filename", None))
+    if checkpoint is None:
+        return None
+    references: Dict[str, Optional[Dict[str, Any]]] = {}
+    missing = []
+    for reference_type in _UMA_REFERENCE_TYPES:
+        spec = getattr(entry, reference_type, None)
+        references[reference_type] = None
+        if not spec:
+            continue
+        path = checkpoint.parent / (spec.get("subfolder") or "") / spec["filename"]
+        if path.is_file():
+            references[reference_type] = _load_local_reference(path, reference_type)
+        else:
+            missing.append(str(path))
+    if missing:
+        warnings.warn(
+            f"UMA model {model!r} is loaded from {checkpoint} without its reference "
+            f"energies ({', '.join(missing)} not found); only a single-atom system "
+            "needs them.",
+            UserWarning,
+            stacklevel=2,
+        )
+    return _LocalUMACheckpoint(str(checkpoint), **references)
+
+
+def _uma_serial_predictor(model: str, *, device: str, settings: Any) -> Any:
+    """The in-process UMA predictor (workers=1), from PDB2REACTION_MODEL_DIR when
+    the checkpoint is there and from FAIR-Chem's download otherwise."""
+    local = _local_uma_checkpoint(model)
+    if local is None:
+        return pretrained_mlip.get_predict_unit(
+            model, device=device, workers=1, inference_settings=settings
+        )
+    if load_predict_unit is None:
+        raise ImportError(
+            "The installed fairchem-core has no fairchem.core.units.mlip_unit."
+            "load_predict_unit, which loading UMA weights from PDB2REACTION_MODEL_DIR needs. "
+            "Reinstall fairchem-core, or unset PDB2REACTION_MODEL_DIR to use the download."
+        )
+    # FAIR-Chem's get_predict_unit passes the "refs" entry of form_elem_refs.
+    form_elem_refs = local.form_elem_refs
+    return load_predict_unit(
+        local.path,
+        inference_settings=settings,
+        device=device,
+        atom_refs=local.atom_refs,
+        form_elem_refs=None if form_elem_refs is None else form_elem_refs["refs"],
+    )
+
+
+def _uma_parallel_predictor(
+    model: str, *, device: str, settings: Any, workers: int, workers_per_node: int
+) -> Any:
+    """The Ray-backed UMA predictor (workers > 1), from PDB2REACTION_MODEL_DIR when
+    the checkpoint is there and from FAIR-Chem's download otherwise."""
+    local = _local_uma_checkpoint(model)
+    if local is None:
+        path = pretrained_mlip.pretrained_checkpoint_path_from_name(model)
+        atom_refs = _uma_reference_energies(model, "atom_refs")
+        form_elem_refs = _uma_reference_energies(model, "form_elem_refs")
+    else:
+        path, atom_refs, form_elem_refs = local.path, local.atom_refs, local.form_elem_refs
+    return ParallelMLIPPredictUnit(
+        inference_model_path=str(path),
+        device=device,
+        inference_settings=settings,
+        atom_refs=atom_refs,
+        form_elem_refs=form_elem_refs,
+        num_workers=workers,
+        num_workers_per_node=workers_per_node,
+    )
+
+
 def _uma_reference_energies(model: str, reference_type: str):
     """Reference energies for the parallel predictor, or None when the
     checkpoint ships none (e.g. uma-s-1p2p1-ft-d4rev), as FAIR-Chem's own
     loader does."""
-    registry = getattr(getattr(pretrained_mlip, "_MODEL_CKPTS", None), "checkpoints", {})
-    entry = registry.get(model) if hasattr(registry, "get") else None
+    entry = _uma_registry_entry(model)
     if entry is not None and getattr(entry, reference_type, None) is None:
         return None
     return pretrained_mlip.get_reference_energies(model, reference_type=reference_type)
@@ -292,24 +425,16 @@ class UMAcore:
                     "--uma-workers 2 or more needs fairchem's parallel predictor and Ray; "
                     'install them with `pip install "fairchem-core[ray]"`.'
                 )
-            ckpt_path = pretrained_mlip.pretrained_checkpoint_path_from_name(model)
-            atom_refs = _uma_reference_energies(model, "atom_refs")
-            form_elem_refs = _uma_reference_energies(model, "form_elem_refs")
-            self.predict = ParallelMLIPPredictUnit(
-                inference_model_path=str(ckpt_path),
-                device=self.device_str,
-                inference_settings=uma_inference_settings,
-                atom_refs=atom_refs,
-                form_elem_refs=form_elem_refs,
-                num_workers=self.workers,
-                num_workers_per_node=self.workers_per_node,
-            )
-        else:
-            self.predict = pretrained_mlip.get_predict_unit(
+            self.predict = _uma_parallel_predictor(
                 model,
                 device=self.device_str,
+                settings=uma_inference_settings,
                 workers=self.workers,
-                inference_settings=uma_inference_settings,
+                workers_per_node=self.workers_per_node,
+            )
+        else:
+            self.predict = _uma_serial_predictor(
+                model, device=self.device_str, settings=uma_inference_settings
             )
         _verify_uma_precision(self.predict, self.precision)
 
@@ -909,24 +1034,16 @@ class UMAASECalculator(FAIRChemCalculator):
                     "--uma-workers 2 or more needs fairchem's parallel predictor and Ray; "
                     'install them with `pip install "fairchem-core[ray]"`.'
                 )
-            ckpt_path = pretrained_mlip.pretrained_checkpoint_path_from_name(model)
-            atom_refs = _uma_reference_energies(model, "atom_refs")
-            form_elem_refs = _uma_reference_energies(model, "form_elem_refs")
-            predictor = ParallelMLIPPredictUnit(
-                inference_model_path=str(ckpt_path),
-                device=device,
-                inference_settings=uma_inference_settings,
-                atom_refs=atom_refs,
-                form_elem_refs=form_elem_refs,
-                num_workers=num_workers,
-                num_workers_per_node=num_workers_per_node,
-            )
-        else:
-            predictor = pretrained_mlip.get_predict_unit(
+            predictor = _uma_parallel_predictor(
                 model,
                 device=device,
+                settings=uma_inference_settings,
                 workers=num_workers,
-                inference_settings=uma_inference_settings,
+                workers_per_node=num_workers_per_node,
+            )
+        else:
+            predictor = _uma_serial_predictor(
+                model, device=device, settings=uma_inference_settings
             )
         _verify_uma_precision(predictor, precision)
         super().__init__(predictor, task_name=str(task_name))
