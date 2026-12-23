@@ -283,6 +283,32 @@ def _validate_dmf_solvent_compatibility(calc_cfg: Mapping[str, Any]) -> None:
         )
 
 
+def _shared_frozen_reference(
+    images: Sequence[Any], fix_atoms: Sequence[int]
+) -> Optional[np.ndarray]:
+    """Copy one validated frozen-coordinate anchor from the first image."""
+
+    indices = tuple(int(index) for index in fix_atoms)
+    if not indices:
+        return None
+    if not images:
+        raise ValueError("Frozen-atom restraints require at least one path image.")
+
+    atom_count = len(images[0])
+    invalid = sorted({index for index in indices if index < 0 or index >= atom_count})
+    if invalid:
+        raise ValueError(
+            "Frozen atom indices are outside the path image bounds "
+            f"[0, {atom_count}): {invalid}"
+        )
+    if any(len(image) != atom_count for image in images):
+        raise ValueError("All DMF path images must contain the same number of atoms.")
+
+    reference = np.asarray(images[0].get_positions(), dtype=float)[list(indices)].copy()
+    reference.setflags(write=False)
+    return reference
+
+
 def _run_dmf_mep(
     geoms: Sequence[Any],
     calc_cfg: Dict[str, Any],
@@ -340,6 +366,7 @@ def _run_dmf_mep(
     fix_atoms = list(sorted(set(map(int, fix_atoms))))
 
     ref_images = [_geom_to_ase(g) for g in geoms]
+    fix_ref_positions = _shared_frozen_reference(ref_images, fix_atoms)
     primary_prepared = prepared_inputs[0] if prepared_inputs else None
     ref_pdb = (
         primary_prepared.source_path.resolve()
@@ -447,11 +474,10 @@ def _run_dmf_mep(
             image.info["spin"] = spin
 
         if fix_atoms:
-            # Create harmonic constraint calculator for frozen atoms
-            ref_positions = image.get_positions()[fix_atoms]
+            # One anchor for every image: FB-ENM moves inner frozen atoms.
             harmonic_calc = HarmonicFixAtoms(
                 indices=fix_atoms,
-                ref_positions=ref_positions,
+                ref_positions=fix_ref_positions,
                 k_fix=k_fix,
             )
             # Combine the configured MLIP calculator with harmonic constraints.

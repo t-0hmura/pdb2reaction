@@ -305,3 +305,134 @@ def test_requested_preopt_failure_prevents_path_opt_success() -> None:
         "gsm_mep",
     ]
     assert truth.scientific_status == "partial"
+
+
+def test_shared_frozen_reference_is_copied_from_first_image_and_read_only() -> None:
+    from ase import Atoms
+
+    first = Atoms("HH", positions=[[0.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    second = Atoms("HH", positions=[[4.0, 0.0, 0.0], [0.0, 0.0, 2.0]])
+    reference = path_opt._shared_frozen_reference([first, second], [0])
+
+    assert reference is not None
+    np.testing.assert_allclose(reference, [[0.0, 0.0, 0.0]])
+    first.positions[0, 0] = 9.0
+    np.testing.assert_allclose(reference, [[0.0, 0.0, 0.0]])
+    assert reference.flags.writeable is False
+    with pytest.raises(ValueError, match="outside the path image bounds"):
+        path_opt._shared_frozen_reference([first, second], [2])
+    assert path_opt._shared_frozen_reference([first, second], []) is None
+
+
+class _XyzGeom:
+    def __init__(self, positions):
+        self.positions = np.asarray(positions, dtype=float)
+
+    def as_xyz(self) -> str:
+        lines = [str(len(self.positions)), "test geometry"]
+        lines.extend(f"H {x:.12f} {y:.12f} {z:.12f}" for x, y, z in self.positions)
+        return "\n".join(lines) + "\n"
+
+
+def _run_fake_dmf(monkeypatch, tmp_path, endpoints, fix_atoms):
+    """Run _run_dmf_mep with a stub pydmf whose inner image moves frozen atoms."""
+    import sys
+    from types import ModuleType
+
+    from ase.calculators.calculator import Calculator
+    from pdb2reaction.workflows import restraints
+
+    anchors, image_calcs = [], []
+
+    class _Interpolated:
+        def __init__(self, images):
+            self.images = [image.copy() for image in images]
+            self.coefs = np.ones((1,), dtype=float)
+
+    class _DirectMaxFlux:
+        def __init__(self, images, **_kwargs):
+            first, last = images[0].copy(), images[-1].copy()
+            middle = first.copy()
+            # FB-ENM displaces frozen atoms of the inner images.
+            middle.set_positions(
+                0.5 * (first.get_positions() + last.get_positions()) + 0.07
+            )
+            self.images = [first, middle, last]
+
+        def add_ipopt_options(self, _options):
+            pass
+
+        def solve(self, tol):
+            image_calcs.extend(image.calc for image in self.images)
+            return np.zeros((1,), dtype=float), {"status": 0}
+
+    module = ModuleType("dmf")
+    module.DirectMaxFlux = _DirectMaxFlux
+    module.interpolate_fbenm = lambda images, **_kwargs: _Interpolated(images)
+    monkeypatch.setitem(sys.modules, "dmf", module)
+
+    class _Zero(Calculator):
+        implemented_properties = ["energy", "forces"]
+
+    class _CapturingHarmonic(Calculator):
+        implemented_properties = ["energy", "forces"]
+
+        def __init__(self, *, indices, ref_positions, k_fix):
+            super().__init__()
+            anchors.append(np.asarray(ref_positions, dtype=float).copy())
+
+    ase_calc = _Zero()
+    monkeypatch.setattr(restraints, "HarmonicFixAtoms", _CapturingHarmonic)
+    monkeypatch.setattr(path_opt, "_create_dmf_ase_calculator", lambda _cfg: ase_calc)
+    monkeypatch.setattr(
+        path_opt,
+        "create_calculator",
+        lambda **_kwargs: type("Eval", (), {"get_energy": lambda self, e, c: {"energy": 0.0}})(),
+    )
+
+    result = path_opt._run_dmf_mep(
+        [_XyzGeom(positions) for positions in endpoints],
+        {"backend": "uma", "charge": 0, "spin": 1},
+        tmp_path,
+        [],
+        3,
+        fix_atoms,
+        dmf_cfg={"backend": "cpu", "ipopt_options": {}},
+    )
+    return result, anchors, image_calcs, ase_calc
+
+
+def test_dmf_restrains_every_image_to_the_first_endpoint_frozen_positions(
+    monkeypatch, tmp_path,
+) -> None:
+    # The product's frozen atom differs slightly from the reactant's.
+    result, anchors, _calcs, _ase = _run_fake_dmf(
+        monkeypatch,
+        tmp_path,
+        [
+            [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+            [[0.01, 0.0, 0.0], [0.0, 0.0, 2.0]],
+        ],
+        [0],
+    )
+
+    assert len(result.images) == len(anchors) == 3
+    for anchor in anchors:
+        np.testing.assert_array_equal(anchor, [[0.0, 0.0, 0.0]])
+    assert not np.allclose(result.images[1].get_positions()[0], [0.0, 0.0, 0.0])
+
+
+def test_dmf_without_frozen_atoms_uses_the_bare_calculator(monkeypatch, tmp_path) -> None:
+    result, anchors, image_calcs, ase_calc = _run_fake_dmf(
+        monkeypatch,
+        tmp_path,
+        [
+            [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+            [[0.01, 0.0, 0.0], [0.0, 0.0, 2.0]],
+        ],
+        [],
+    )
+
+    assert anchors == []
+    assert len(result.images) == len(image_calcs) == 3
+    assert all(calc is ase_calc for calc in image_calcs)
