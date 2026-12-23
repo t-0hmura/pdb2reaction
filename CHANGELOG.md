@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-12-24
+
 ### Breaking changes
 
 - With `--solvent` on an MLIP backend, the `--dft` single points of `all` now use the same solvent (SMD) unless `--dft-solvent` is given; they had been computed in the gas phase. If PySCF does not know the solvent name, the run stops before the calculation. `--dft-solvent none` keeps the gas phase.
