@@ -4986,7 +4986,7 @@ _ALL_PRIMARY_HELP_OPTIONS = frozenset(
     "--dft-solvent",
     type=str,
     default=None,
-    show_default="same as --solvent",
+    show_default="the MLIP solvent",
     help="Implicit solvent for post-processing DFT single points.",
 )
 @click.option(
