@@ -12,7 +12,8 @@ from typing import Any, Iterable, Mapping, Sequence
 import click
 
 
-SCHEMA_VERSION = 1
+# 2: DFT energies of older versions are not comparable (solvent of --dft).
+SCHEMA_VERSION = 2
 _SEGMENT_PATH = re.compile(r"(?:^|/)segments/seg_(\d+)(?:/|$)")
 _REGENERATED_ROOT_OUTPUTS = {
     "summary.json",
@@ -85,7 +86,10 @@ def validate_resume_identity(
             "this version before resuming."
         )
     if recorded.get("schema_version") != SCHEMA_VERSION:
-        raise click.UsageError("Unsupported segment-resume metadata version.")
+        raise click.UsageError(
+            "This output was written by another version of the program, whose energies "
+            "are not comparable. Rerun it from the start in a new --out-dir."
+        )
     available = sorted({int(value) for value in available_segments if int(value) > 0})
     if segment is not None and segment not in available:
         rendered = ", ".join(str(value) for value in available) or "none"
@@ -255,6 +259,8 @@ def retained_energy_diagrams(summary: Mapping[str, Any], segment: int) -> list[d
         name = Path(image).name
         if name in _REGENERATED_ROOT_OUTPUTS or name.endswith("_all.png"):
             continue
+        if not image and str(item.get("name", "")).startswith("energy_diagram_") and "MEP" not in item["name"]:
+            continue  # no plot was written, so its segment is unknown
         match = _SEGMENT_PATH.search(image.replace("\\", "/"))
         if match is not None and int(match.group(1)) >= int(segment):
             continue

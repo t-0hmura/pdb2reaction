@@ -127,6 +127,8 @@ def test_all_show_config_separates_canonical_primary_and_post_dft(tmp_path, monk
         (["--solvent", "water", "--dft-solvent", "none"], None, ("none", "none")),
         (["--solvent", "water", "--dft-solvent", "methanol"], None, ("methanol", "smd")),
         (["--solvent", "water"], "dft:\n  solvent: none\n", ("none", "none")),
+        (["--solvent", "water"], "dft:\n  solvent: null\n", ("water", "smd")),
+        (["--solvent", "water"], "dft:\n  pyscf:\n    with_solvent:\n      solvent: none\n", ("none", "none")),
         ([], None, ("none", "none")),
         (["--solvent", "none"], None, ("none", "none")),
         (["--solvent", "phenol"], None, "--dft-solvent"),

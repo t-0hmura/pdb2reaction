@@ -244,7 +244,9 @@ def _dft_solvent_from_mlip(
     from pdb2reaction.core.dft_settings import PCM_DIELECTRIC, smd_knows_solvent
 
     name = str(mlip_solvent or "none").strip()
-    if "solvent" in dft_yaml or name.casefold() in {"", "none", "gas", "vacuum"}:
+    detailed = (dft_yaml.get("pyscf") or {}).get("with_solvent") or {}
+    given = dft_yaml.get("solvent") is not None or detailed.get("solvent") is not None
+    if given or name.casefold() in {"", "none", "gas", "vacuum"}:
         return None
     model = str(solvent_model or dft_yaml.get("solvent_model") or "smd").strip().lower()
     known = name.casefold() in PCM_DIELECTRIC if model == "pcm" else smd_knows_solvent(name)
@@ -2096,12 +2098,19 @@ def _enrich_summary(
             if isinstance(ps, dict)
         }
         method_key = None
+        same_dft, same_thermo = _segments_share_settings(
+            [post_by_idx.get(segment.get("index")) for segment in reactive]
+        )
         for candidate_method, candidate_key in (
             ("DFT//MLIP_Gibbs", "gibbs_dft_mlip"),
             ("DFT", "dft"),
             (primary_gibbs_method, "gibbs_mlip"),
             (primary_method, "mlip"),
         ):
+            if ("dft" in candidate_key and not same_dft) or (
+                "gibbs" in candidate_key and not same_thermo
+            ):
+                continue
             covered = True
             for segment in reactive:
                 block = (post_by_idx.get(segment.get("index")) or {}).get(candidate_key)
@@ -2186,6 +2195,8 @@ def _enrich_summary(
     ):
         if method_rank[method] > max_overall_rank:
             continue
+        if len(reactive) > 1 and method != "MEP" and not diagram_name.endswith("_all"):
+            continue  # a single segment, not the whole reaction
         diag = diagrams_by_name.get(diagram_name)
         energies = diag.get("energies_kcal", []) if diag else []
         if len(energies) >= 2:
@@ -3189,6 +3200,22 @@ def _common_dft_settings(settings: Sequence[Any]) -> Optional[Dict[str, Any]]:
     ignored = {"max_cycle", "lowmem", "scf_stepwise_grid", "engine"}
     comparable = [{k: v for k, v in value.items() if k not in ignored} for value in settings]
     return settings[0] if all(value == comparable[0] for value in comparable[1:]) else None
+
+
+def _segments_share_settings(post_segments: Sequence[Any]) -> Tuple[bool, bool]:
+    """Whether the segments share (DFT settings, temperature and pressure).
+
+    ``--resume-segment`` keeps the earlier segments, so a later one can differ.
+    """
+    def same(values: List[Any]) -> bool:
+        known = [value for value in values if value]
+        return all(value == known[0] for value in known)
+
+    dft = [((segment or {}).get("dft") or {}).get("settings") for segment in post_segments]
+    return (
+        not all(dft) or _common_dft_settings(dft) is not None,
+        same([(segment or {}).get("thermo_conditions") for segment in post_segments]),
+    )
 
 
 def _dft_energy_ha(result: Dict[str, Any]) -> Optional[float]:
@@ -7301,6 +7328,10 @@ def cli(
                 )
                 if _thermo_symmetry:
                     record["thermo_symmetry"] = _thermo_symmetry
+                record["thermo_conditions"] = {
+                    key: (thermo_payloads.get("TS") or {}).get(key)
+                    for key in ("temperature_K", "pressure_atm")
+                }
                 ts_freq_info = _read_imaginary_frequency(
                     freq_root / "TS",
                     tsopt_payload.get("frequency_zero_cutoff_cm"),
@@ -9723,7 +9754,8 @@ def cli(
             if diag_payload:
                 energy_diagrams.append(diag_payload)
 
-    if do_thermo and len(g_mlip_seg_energies) == len(all_reactive):
+    _, same_thermo = _segments_share_settings(post_segment_logs)
+    if do_thermo and same_thermo and len(g_mlip_seg_energies) == len(all_reactive):
         g_mlip_all_energies = [e for triple in g_mlip_seg_energies for e in triple]
         g_mlip_all_labels = _build_global_segment_labels([int(s["index"]) for s in all_reactive])
         if g_mlip_all_labels and len(g_mlip_all_labels) == len(g_mlip_all_energies):
@@ -9754,7 +9786,7 @@ def cli(
             if diag_payload:
                 energy_diagrams.append(diag_payload)
 
-    if comparable_dft and do_thermo and len(g_dft_mlip_seg_energies) == len(all_reactive):
+    if comparable_dft and do_thermo and same_thermo and len(g_dft_mlip_seg_energies) == len(all_reactive):
         g_dft_mlip_all_energies = [e for triple in g_dft_mlip_seg_energies for e in triple]
         g_dft_mlip_all_labels = _build_global_segment_labels([int(s["index"]) for s in all_reactive])
         if g_dft_mlip_all_labels and len(g_dft_mlip_all_labels) == len(g_dft_mlip_all_energies):
