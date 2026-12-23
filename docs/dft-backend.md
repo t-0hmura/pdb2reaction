@@ -73,7 +73,7 @@ With `-b dft`, the output has the same layout as an MLIP run in the same mode; f
 | `--func-basis TEXT` | Functional and basis as `FUNCTIONAL/BASIS`. Applies to both `-b dft` and `--dft`. | `wb97m-v/def2-svp` |
 | `--solvent TEXT`, `--solvent-model [pcm\|smd]` | Implicit solvent for `-b dft`. A solvent name selects SMD; add `--solvent-model pcm` for PCM. | `none` (gas phase) |
 | `--dft/--no-dft` | Add DFT single points on R, TS, and P (`all` only). | `--no-dft` |
-| `--dft-solvent TEXT`, `--dft-solvent-model [pcm\|smd]` | Implicit solvent for the `--dft` single points; `none` is the gas phase. | same as `--solvent`, `smd` |
+| `--dft-solvent TEXT`, `--dft-solvent-model [pcm\|smd]` | Implicit solvent model for the `--dft` single points. The default is the solvent of `--solvent`; `none` is the gas phase. | same as `--solvent`, `smd` |
 
 The other DFT options are listed in the [`all` reference](reference/commands/all.md).
 
