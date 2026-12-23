@@ -6,9 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Breaking changes
+
+- With `--solvent` on an MLIP backend, the `--dft` single points of `all` now use the same solvent (SMD) unless `--dft-solvent` is given; they had been computed in the gas phase. If PySCF does not know the solvent name, the run stops before the calculation. `--dft-solvent none` keeps the gas phase.
+
 ### Added
 
 - The MLIP weights can now be read from shared directories named by the environment variable `PDB2REACTION_MODEL_DIR` (several joined with `:`). For UMA, ORB, MACE and AIMNet2, a model whose downloaded file is in `<dir>/<backend>/` or `<dir>/` is loaded from there, with no download and, for UMA, no Hugging Face login; other models are downloaded as before. The run prints `[backend] Using local weights: <path>`, and the model name in the output does not change.
+
+### Fixed
+
+- Previously, the climbing image of GSM could take a wrong tangent when the model had frozen atoms. The tangent search now starts from the path direction and leaves the frozen atoms out.
+- Previously, TS optimization with RS-P-RFO, RS-I-RFO or TRIM could follow a rotation of the whole structure when fewer than three atoms were frozen, and end without an imaginary mode. The free rigid motions are now removed, as in `freq`.
+- Previously, DMF restrained the frozen atoms of the inner images to interpolated positions (up to 0.07 Å from the input in one model). All images are now restrained to the positions of the first structure.
+- Previously, a linear molecule such as CO2 could be treated as nonlinear because of coordinate rounding, which changed its Gibbs energy by up to 2.8 kcal/mol. A molecule whose atoms lie within 0.001 Å of one line is now linear.
+- Previously, the MEP energy diagram could show wrong energies for the intermediates and the product when part of the path had no segment. It now shows the energies of the path structures.
 
 ## [0.10.3] — 2026-12-18
 

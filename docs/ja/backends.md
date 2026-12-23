@@ -137,7 +137,7 @@ UMA と ORB のモデルは、`--compile` か `calc.compile_model: true` を指�
 
 ## 溶媒補正
 
-MLIPバックエンドでは、`--solvent NAME`で暗黙溶媒の補正を加えられます。溶媒を指定したときのデフォルトはxTBのALPBです。高速・高精度とされる溶媒補正MLモデルのAnySolvも選べます。MoEモデルの利用には、別途申請などの手順が必要です。`--solvent none`（デフォルト）では補正しません。DFTバックエンドと`dft`コマンドでは、PySCFのPCM/SMDを使います。
+MLIPバックエンドでは、`--solvent NAME`で陰溶媒の補正を加えられます。溶媒を指定したときのデフォルトはxTBのALPBです。高速・高精度とされる溶媒補正MLモデルのAnySolvも選べます。MoEモデルの利用には、別途申請などの手順が必要です。`--solvent none`（デフォルト）では補正しません。DFTバックエンドと`dft`コマンドでは、PySCFのPCM/SMDを使います。
 
 ### xTB 溶媒補正
 

@@ -71,7 +71,7 @@ DFT で最適化できるのは、多くても 300 原子程度までです。�
 |---|---|---|
 | `-b, --backend dft` | DFT を計算に使います（GPU4PySCF。`--dft-engine cpu` で CPU の PySCF）。 | `uma` |
 | `--func-basis TEXT` | 汎関数と基底を `FUNCTIONAL/BASIS` の形で指定します。`-b dft` と `--dft` の両方に効きます。 | `wb97m-v/def2-svp` |
-| `--solvent TEXT`、`--solvent-model [pcm\|smd]` | `-b dft` の連続溶媒です。溶媒名を指定すると SMD になり、`--solvent-model pcm` で PCM に変わります。 | `none`（気相） |
+| `--solvent TEXT`、`--solvent-model [pcm\|smd]` | `-b dft` の陰溶媒モデルです。溶媒名を指定すると SMD になり、`--solvent-model pcm` で PCM に変わります。 | `none`（気相） |
 | `--dft/--no-dft` | R・TS・P に DFT の一点計算を足します（`all` だけ）。 | `--no-dft` |
 | `--dft-solvent TEXT`、`--dft-solvent-model [pcm\|smd]` | `--dft` の一点計算における陰溶媒モデルです。デフォルトは `--solvent` と同じ溶媒で、`none` で気相になります。 | `--solvent` と同じ、`smd` |
 
