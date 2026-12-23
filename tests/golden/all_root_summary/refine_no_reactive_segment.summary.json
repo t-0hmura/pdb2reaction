@@ -73,7 +73,7 @@
   ],
   "run_id": "golden-run",
   "resume_identity": {
-    "schema_version": 1,
+    "schema_version": 2,
     "pipeline_mode": "path-search",
     "inputs": [
       {
