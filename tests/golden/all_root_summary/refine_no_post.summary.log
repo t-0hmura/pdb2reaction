@@ -29,7 +29,7 @@ Multiplicity (2S+1): 1
     State    ΔE [kcal/mol]
         R          0.0000
         TS1       31.3800
-        P         -6.2800
+        P         -6.2751
 
 [2] Segment-level MEP summary (MLIP path)
   - Segment 01 [seg]  tag=seg_001
@@ -58,7 +58,7 @@ Multiplicity (2S+1): 1
     State   ΔE [kcal/mol]
         R         0.000
         TS1      31.380
-        P        -6.280
+        P        -6.275
     Image : energy_diagram_MEP.png
 
   Energy diagram overview table

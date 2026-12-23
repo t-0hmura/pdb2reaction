@@ -27,13 +27,13 @@
       "energies_kcal": [
         0.0,
         31.38,
-        -6.28
+        -6.275094740632184
       ],
       "ylabel": "ΔE (kcal/mol)",
       "energies_au": [
         -100.0,
         -99.94999278688682,
-        -100.01000781702838
+        -100.01
       ],
       "image": "<TMP>/out/energy_diagram_MEP.png"
     },

@@ -420,6 +420,9 @@ class SegmentReport:
     converged: Optional[bool] = None
     peak_energy_hartree: Optional[float] = None
     peak_image: Any = field(default=None, repr=False, compare=False)
+    # Last image of the segment. Stitching keeps one copy of a shared frame
+    # under the tag of either neighbour, so the diagram finds it by identity.
+    end_image: Any = field(default=None, repr=False, compare=False)
 
 
 def _segment_hei_index(images, energies, report):
@@ -894,6 +897,7 @@ def _stitch_paths(
                         converged=getattr(br, "is_converged", None),
                         peak_energy_hartree=float(br.energies[int(br.hei_idx)]),
                         peak_image=br.images[int(br.hei_idx)],
+                        end_image=br.images[-1],
                     )
                     insert_pos: Optional[int] = None
                     try:
@@ -960,6 +964,15 @@ def _build_mep_diagram_data(
     ts_groups: List[Dict[str, Any]] = []
     current: Optional[Dict[str, Any]] = None
     E_current_kcal = 0.0
+    # Each level is the energy of a path frame: a stretch of the path without
+    # a segment report has no reaction energy to add up.
+    frame_of_image = {id(image): index for index, image in enumerate(combined.images)}
+
+    def _end_energy_kcal(seg: SegmentReport, fallback: float) -> float:
+        index = frame_of_image.get(id(seg.end_image)) if seg.end_image is not None else None
+        if index is None:
+            return fallback
+        return (float(path_energies[index]) - E0_au) * AU2KCALPERMOL
 
     def _is_bond_change_seg(seg: SegmentReport) -> bool:
         return (
@@ -978,7 +991,7 @@ def _build_mep_diagram_data(
             if not np.isfinite(delta_kcal):
                 delta_kcal = 0.0
 
-            first_im_energy = E_current_kcal + delta_kcal
+            first_im_energy = _end_energy_kcal(seg, E_current_kcal + delta_kcal)
             current = {
                 "ts_label": f"TS{seg.seg_index}",
                 "ts_energy": (
@@ -999,7 +1012,7 @@ def _build_mep_diagram_data(
         delta_kcal = float(getattr(seg, "delta_kcal", float("nan")))
         if current is None:
             if np.isfinite(delta_kcal):
-                E_current_kcal += delta_kcal
+                E_current_kcal = _end_energy_kcal(seg, E_current_kcal + delta_kcal)
             continue
 
         barrier = getattr(seg, "barrier_kcal", None)
@@ -1022,7 +1035,7 @@ def _build_mep_diagram_data(
             )
 
         if np.isfinite(delta_kcal):
-            E_current_kcal += delta_kcal
+            E_current_kcal = _end_energy_kcal(seg, E_current_kcal + delta_kcal)
             current["tail_im_energy"] = E_current_kcal
             current["has_extra"] = True
 
@@ -1054,7 +1067,7 @@ def _build_mep_diagram_data(
                 chain_tokens.extend(["-|-->", f"IM{group['index']}_2"])
 
         labels.append("P")
-        energies_kcal.append(E_current_kcal)
+        energies_kcal.append((EP_au - E0_au) * AU2KCALPERMOL)
         chain_tokens.extend(["-->", "P"])
 
     payload = {
@@ -1282,6 +1295,7 @@ def _build_multistep_path(
             converged=getattr(gsm, "is_converged", None),
             peak_energy_hartree=float(gsm.energies[int(gsm.hei_idx)]),
             peak_image=gsm.images[int(gsm.hei_idx)],
+            end_image=gsm.images[-1],
         )
 
         _tag_images(
@@ -1518,6 +1532,7 @@ def _build_multistep_path(
         converged=segment_converged,
         peak_energy_hartree=float(step_E[int(ref1.hei_idx)]),
         peak_image=step_imgs[int(ref1.hei_idx)],
+        end_image=step_imgs[-1],
     )
 
     parts: List[Tuple[List[Any], List[float]]] = []
