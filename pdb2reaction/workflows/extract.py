@@ -349,6 +349,18 @@ def load_structure(path: str, name: str) -> PDB.Structure.Structure:
         )
         for model in models[1:]:
             structure.detach_child(model.id)
+    from pdb2reaction.domain.add_elem_info import guess_element
+
+    massless = [
+        a for a in structure.get_atoms()
+        if (a.element or "").strip().upper() == "X"
+        and guess_element(a.get_fullname(), a.get_parent().get_resname()) == "EP"
+    ]
+    if massless:
+        # The extra point of a TIP4P, OPC or TIP5P water is no atom of a QM or ML model.
+        for a in massless:
+            a.get_parent().detach_child(a.get_id())
+        _echo_info("[extract] Input '%s': left out %d massless site(s) of water.", path, len(massless))
     missing_elem = [a for a in structure.get_atoms() if not (getattr(a, "element", "") or "").strip()]
     if missing_elem:
         raise ValueError(
@@ -909,6 +921,14 @@ def _report_emptied_forced(structure, forced_ids: Set[Tuple], center_ids: Set[Tu
         )
 
 
+def _ids_with_kept_atoms(structure, selected_ids: Set[Tuple], skip_map: Dict[Tuple, Set[str]]) -> Set[Tuple]:
+    """Selected residues that keep an atom; one without atoms in the model carries no charge."""
+    return {
+        fid for fid in selected_ids
+        if any(a.get_name() not in skip_map.get(fid, set()) for a in structure[fid[1]][fid[2]].child_dict[fid[3]])
+    }
+
+
 def augment_disulfides(structure, selected_ids: Set[Tuple],
                        cutoff: float = DISULFIDE_CUTOFF):
     """
@@ -1260,6 +1280,18 @@ def mark_atoms_to_skip(structure, selected_ids: Set[Tuple], center_ids: Set[Tupl
             if "CA" in sk:
                 sk.remove("CA")
 
+    # A CA bonded to two kept carbons (CB1 and CB2 of AIB) stays: the caps of the two cut
+    # bonds would point at its position, 0.7 angstrom apart.
+    for fid, names in skip.items():
+        res = structure[fid[1]][fid[2]].child_dict[fid[3]]
+        if "CA" not in names or "CA" not in res:
+            continue
+        bond_max = _BOUNDARY_BOND_SCALE * 2.0 * _COVALENT_RADII_ANG["C"]
+        n_kept = sum(1 for a in res if a.get_name() not in names and _normalized_element(a) == "C"
+                     and np.linalg.norm(a.get_coord() - res["CA"].get_coord()) <= bond_max)
+        if n_kept > 1:
+            names.discard("CA")
+
     _sync_hydrogens_with_parents(structure, skip)
     return skip
 
@@ -1460,6 +1492,11 @@ def _assert_atom_ordering_identical(structs: List[PDB.Structure.Structure]):
     - Spot‑check ordering at the beginning and end of the atom list; if mismatched there (and overall lists differ),
       raise an error.
     """
+    # The input's atom name: Bio.PDB holds only its first four characters. A PDB input has no
+    # longer name to compare.
+    templates = [getattr(st, "_p2r_coordinate_template", None) for st in structs]
+    full_names = all(t is not None and t.source_format == "mmcif" for t in templates)
+
     def signature(st: PDB.Structure.Structure) -> List[str]:
         sig: List[str] = []
         for model in st:
@@ -1470,7 +1507,8 @@ def _assert_atom_ordering_identical(structs: List[PDB.Structure.Structure]):
                     base = f"{auth_chain}|{het}|{auth_resseq}{auth_icode}|{auth_resname}"
                     for atom in res:
                         element = str(getattr(atom, "element", "") or "").strip().upper()
-                        sig.append(base + f"|{atom.get_name()}|{element}")
+                        name = atom.xtra["p2r_atom_site"].atom_name if full_names else atom.get_name()
+                        sig.append(base + f"|{name}|{element}")
         return sig
     sig0 = signature(structs[0])
     for i in range(1, len(structs)):
@@ -1861,7 +1899,7 @@ def extract_multi(args: argparse.Namespace, api=False, *, amino_acids: Mapping[s
     # ==== Charge summary (first model only) ====
     charge_summary = compute_charge_summary(
         structs[0],
-        selected_ids_per_struct[0],
+        _ids_with_kept_atoms(structs[0], selected_ids_per_struct[0], skip_maps_per_struct[0]),
         substrate_idsets_per_struct[0],
         getattr(args, "ligand_charge", None),
         keep_ncap_ids=_keys_to_fids(structs[0], keep_ncap_union),
@@ -2117,7 +2155,8 @@ def extract(args: argparse.Namespace, api=False) -> Dict[str, Any]:
 
         # Charge summary (single model)
         charge_summary = compute_charge_summary(
-            complex_struct, selected_ids, substrate_ids, getattr(args, "ligand_charge", None),
+            complex_struct, _ids_with_kept_atoms(complex_struct, selected_ids, skip_map),
+            substrate_ids, getattr(args, "ligand_charge", None),
             keep_ncap_ids=keep_ncap_ids,
             keep_ccap_ids=keep_ccap_ids,
             amino_acids=amino_acids,

@@ -85,8 +85,9 @@ def _residue_name(res) -> str:
 
 
 def _has_n_terminal_hydrogens(resname: str, atom_names: Set[str]) -> bool:
-    """Recognize Amber and CHARMM names for the terminal ammonium hydrogens."""
-    amber_count = len({"H1", "H2", "H3"} & atom_names)
+    """Recognize Amber, CHARMM and OpenMM names for the terminal ammonium hydrogens."""
+    # OpenMM and PDBFixer write H, H2 and H3.
+    amber_count = max(len({"H1", "H2", "H3"} & atom_names), len({"H", "H2", "H3"} & atom_names))
     # CHARMM CT3 uses HT1-HT3 for the C-terminal methyl group on CAT.
     charmm_count = 0 if {"NT", "CAT"} <= atom_names else len({"HT1", "HT2", "HT3"} & atom_names)
     count = max(amber_count, charmm_count)

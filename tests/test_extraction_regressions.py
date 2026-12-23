@@ -476,3 +476,31 @@ def test_extract_rejects_two_outputs_for_one_input(tmp_path):
     assert result.exit_code == 2, result.output
     assert "one output path" in result.output
     assert not first.exists() and not second.exists()
+
+
+@pytest.mark.parametrize("swapped", [False, True])
+def test_extract_multi_compares_full_mmcif_atom_names(tmp_path, swapped):
+    from pdb2reaction.io.structure_formats import (
+        AtomSiteRecord, CoordinateTemplate, write_mmcif_frames,
+    )
+
+    def write(name, atom_names, coords):
+        path = tmp_path / name
+        records = tuple(
+            AtomSiteRecord("HETATM", "C", atom, "", "LIG", "A", "1", "", 1.0, 0.0) for atom in atom_names
+        )
+        write_mmcif_frames([np.array(coords)], CoordinateTemplate(records, path, "mmcif", "test"), path)
+        return str(path)
+
+    # The names share their first four characters.
+    names = ["CARB1", "CARB2"]
+    inputs = [
+        write("reactant.cif", names, [[0.0, 0, 0], [1.5, 0, 0]]),
+        write("product.cif", names[::-1] if swapped else names, [[1.6, 0, 0], [0.1, 0, 0]]),
+    ]
+    output = str(tmp_path / "model.pdb")
+    if swapped:
+        with pytest.raises(ValueError, match="Atom order mismatch"):
+            extract.extract_api(inputs, "LIG", [output], add_linkh=False)
+    else:
+        extract.extract_api(inputs, "LIG", [output], add_linkh=False)
