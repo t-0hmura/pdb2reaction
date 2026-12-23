@@ -370,3 +370,18 @@ def test_postprocessing_reports_each_missing_reactive_segment() -> None:
 
     assert status == "partial"
     assert "segment 2: requested post-processing record is missing" in reasons
+
+
+def test_a_rejected_child_option_is_reported(capsys):
+    import click
+    from pdb2reaction.workflows import all as workflow
+
+    @click.command()
+    def child():
+        raise click.UsageError("this option is not available here")
+
+    with pytest.raises(SystemExit) as stop:
+        workflow._run_cli_main("tsopt", child, [], prefix="tsopt")
+    assert stop.value.code == 2
+    captured = capsys.readouterr()
+    assert "this option is not available here" in captured.out + captured.err
