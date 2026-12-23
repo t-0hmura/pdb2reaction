@@ -73,7 +73,7 @@ DFT で最適化できるのは、多くても 300 原子程度までです。�
 | `--func-basis TEXT` | 汎関数と基底を `FUNCTIONAL/BASIS` の形で指定します。`-b dft` と `--dft` の両方に効きます。 | `wb97m-v/def2-svp` |
 | `--solvent TEXT`、`--solvent-model [pcm\|smd]` | `-b dft` の連続溶媒です。溶媒名を指定すると SMD になり、`--solvent-model pcm` で PCM に変わります。 | `none`（気相） |
 | `--dft/--no-dft` | R・TS・P に DFT の一点計算を足します（`all` だけ）。 | `--no-dft` |
-| `--dft-solvent TEXT`、`--dft-solvent-model [pcm\|smd]` | `--dft` の一点計算だけの連続溶媒です。`--dft` なしで指定するとエラーで止まります。 | `none`、`smd` |
+| `--dft-solvent TEXT`、`--dft-solvent-model [pcm\|smd]` | `--dft` の一点計算の連続溶媒です。`none` で気相になります。 | `--solvent` と同じ、`smd` |
 
 ほかの DFT のオプションは [`all` のオプションの一覧（英語のみ）](../reference/commands/all.md)にあります。
 

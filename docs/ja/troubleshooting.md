@@ -31,7 +31,7 @@
 | DFT で GPU メモリが足りない | 小さい基底関数を使う、モデルを削る、メモリの大きい GPU に移る。`--dft` で足りないときは、`pdb2reaction dft` を別に実行してください | [DFT バックエンドの使用上の注意点](dft-backend.md#使用上の注意点) |
 | **インストール / 環境** | | |
 | DMF モードのインポートエラー（`cyipopt`）、または `No module named 'dmf'` | {ref}`詳細なインストール手順 <ja-step-by-step-installation>` の手順 2〜3 のとおり、cyipopt と PyTorch を conda-forge から入れて環境を作ってください（`pydmf` は `pdb2reaction` と一緒に入ります） | {ref}`インストール / 環境の問題 <ja-installation-environment-problems>` |
-| UMA モデルで 401 / 403 / アクセス制限付きリポジトリのエラー（`huggingface_hub.errors.GatedRepoError`） | `hf auth login` でログインし、UMA モデルのライセンスに同意してください | {ref}`インストール / 環境の問題 <ja-installation-environment-problems>` |
+| UMA モデルで 401 / 403 / アクセス制限付きリポジトリのエラー（`huggingface_hub.errors.GatedRepoError`） | `hf auth login` でログインし、UMA モデルのライセンスに同意してください。または、UMA の重みがあるディレクトリを `PDB2REACTION_MODEL_DIR` に設定してください | {ref}`インストール / 環境の問題 <ja-installation-environment-problems>` |
 | `e3nn` / `fairchem-core` のインポートの競合（UMA の環境に MACE を入れた） | MACE 専用の環境を使ってください | {ref}`インストール / 環境の問題 <ja-installation-environment-problems>` |
 | `ORB backend requires orb-models and torch`（AIMNet2 / MACE も同様） | バックエンドの追加パッケージを入れてください：ORB は別の環境に `pip uninstall fairchem-core && pip install orb-models`。MACE も別の環境に入れます | {ref}`インストール / 環境の問題 <ja-installation-environment-problems>` |
 | CUDA / GPU の実行時エラー | GPU、PyTorch のビルド、ドライバをまとめて確かめてください | {ref}`インストール / 環境の問題 <ja-installation-environment-problems>` |
@@ -42,7 +42,7 @@
 
 長い計算を実行する前に、次を確かめてください。
 
-- このマシンで Hugging Face にログインできている（デフォルトの UMA に必要）。
+- デフォルトの UMA バックエンドのために、このマシンで Hugging Face にログインできている。または、その重みがあるディレクトリを `PDB2REACTION_MODEL_DIR` に設定している。
 - `PATH` 上にコンパイラがある（GPU での UMA には `gcc`。CPU でモデルをコンパイルするときは `g++`）。PNG の図が要るときは Chrome のライブラリも入っている: {ref}`システムの前提パッケージ <ja-system-prerequisites>`。
 - 入力の PDB/mmCIF に**水素**と**元素記号**が入っている。
 - 複数の PDB を与える場合、**同じ原子が同じ順序**で並んでいる。
@@ -117,7 +117,7 @@
 
 | 症状 | 原因 | 対処 |
 | --- | --- | --- |
-| UMA のダウンロードに失敗する（`huggingface_hub.errors.GatedRepoError`、`401`、`403`） | Hugging Face にログインしていない、または UMA モデルのライセンスに同意していない | マシンごとに一度 `hf auth login` を実行し、Hugging Face の UMA モデルのページでライセンスに同意してください。HPC では、計算ノードからモデルのキャッシュ（`$FAIRCHEM_CACHE_DIR`、デフォルトは `~/.cache/fairchem`）に書き込めるかを確かめます。インターネットに接続できない計算ノードでは、同じ環境と、共有ファイルシステム上の同じ `$FAIRCHEM_CACHE_DIR` を使い、ログインノードで各モデルを 1 回取得してから（例: `python -c "from fairchem.core import pretrained_mlip; pretrained_mlip.get_predict_unit('uma-s-1p2p1', device='cpu')"`）、ジョブスクリプトで `export HF_HUB_OFFLINE=1` を設定します |
+| UMA のダウンロードに失敗する（`huggingface_hub.errors.GatedRepoError`、`401`、`403`） | Hugging Face にログインしていない、または UMA モデルのライセンスに同意していない | マシンごとに一度 `hf auth login` を実行し、Hugging Face の UMA モデルのページでライセンスに同意してください。HPC では、計算ノードからモデルのキャッシュ（`$FAIRCHEM_CACHE_DIR`、デフォルトは `~/.cache/fairchem`）に書き込めるかを確かめます。インターネットに接続できない計算ノードでは、同じ環境と、共有ファイルシステム上の同じ `$FAIRCHEM_CACHE_DIR` を使い、ログインノードで各モデルを 1 回取得してから（例: `python -c "from fairchem.core import pretrained_mlip; pretrained_mlip.get_predict_unit('uma-s-1p2p1', device='cpu')"`）、ジョブスクリプトで `export HF_HUB_OFFLINE=1` を設定します。重みが共有ディレクトリにあるときは、代わりに `PDB2REACTION_MODEL_DIR` にそのディレクトリを設定すれば、ログインもダウンロードも要りません（{ref}`共有ディレクトリの重み <ja-backends-shared-model-dir>`） |
 | `ORB backend requires orb-models and torch`、`AIMNet2 backend requires torch and aimnet`、`Could not import mace.calculators because mace-torch is not installed` | バックエンドのパッケージがこの環境に入っていない | ORB：別の環境で `pip uninstall fairchem-core && pip install orb-models`。AIMNet2：`pip install "pdb2reaction[aimnet]"`。MACE：別の環境（次の行） |
 | `e3nn` / `fairchem-core` のインポートの競合 | UMA の環境に MACE を入れた。`mace-torch` は `e3nn==0.4.4` に固定し、`fairchem-core` は `e3nn>=0.5` を必要とする | MACE 専用の conda 環境を使ってください：`pip uninstall fairchem-core && pip install mace-torch` |
 | 追加パッケージを入れても ORB のインポートに失敗する | 環境の中のパッケージが `orb-models` と競合している | import のエラーに表示されたパッケージを直してください。 |

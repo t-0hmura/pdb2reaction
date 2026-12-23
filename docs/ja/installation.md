@@ -34,7 +34,7 @@ hf auth login
 hf auth login --token '<YOUR_ACCESS_TOKEN>' --add-to-git-credential
 ```
 
-ログインはマシンごとに 1 回行えば十分です。
+ログインはマシンごとに 1 回行えば十分です。UMA の重みがサイトの共有ディレクトリにあるときは、ログインの代わりに `PDB2REACTION_MODEL_DIR` にそのディレクトリを設定すれば済みます（{ref}`共有ディレクトリの重み <ja-backends-shared-model-dir>`）。
 
 `pdb2reaction --version` でバージョンが表示されれば、インストールは成功です。
 
@@ -141,7 +141,7 @@ sudo dnf install -y alsa-lib at-spi2-atk at-spi2-core atk ca-certificates cairo 
     hf auth login
     ```
 
-    利用許諾と非対話型ログインは、上の「必須」を参照してください。
+    利用許諾と非対話型ログインは、上の「必須」を参照してください。UMA の重みが共有ディレクトリにあるときは、ログインの代わりに `PDB2REACTION_MODEL_DIR` を設定します（{ref}`共有ディレクトリの重み <ja-backends-shared-model-dir>`）。
 
     詳細は上流プロジェクトを参照してください:
 

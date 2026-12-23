@@ -154,8 +154,27 @@ python -c "from importlib.metadata import version; print('fairchem-core:', versi
 `pip install 'huggingface_hub[cli]'`. The token is cached in
 `~/.cache/huggingface/`, and later runs and batch jobs pick it up. On
 `GatedRepoError` or `401 Client Error: Unauthorized`, check that the token's
-account has been granted access on `facebook/UMA`, then log in again. The
+account has been granted access on `facebook/UMA`, then log in again, or set
+`PDB2REACTION_MODEL_DIR` to a directory that holds the weights. The
 individual models are checkpoint files inside that repo, not separate repos.
+
+When the site keeps the weights in a shared directory, skip the login and point
+`PDB2REACTION_MODEL_DIR` at it (several directories may be joined with `:`):
+
+```bash
+export PDB2REACTION_MODEL_DIR=/shared/mlip-weights   # uses <dir>/uma/<file>, else <dir>/<file>
+```
+
+`<file>` is the name in `checkpoints/` of `facebook/UMA` (`uma-s-1p2p1.pt`);
+put the repository's `references/iso_atom_elem_refs.yaml` and
+`references/form_elem_refs.yaml` in `references/` next to it, or the run warns
+that the reference energies, which only a single-atom system needs, are missing.
+The run prints `[backend] Using local weights: <path>`; a model whose file is
+absent is downloaded as before, after
+`[backend] <file> is not in PDB2REACTION_MODEL_DIR`. ORB, MACE and AIMNet2 read
+the same variable, from `orb/`, `mace/` and `aimnet2/` with the file names they
+download (`docs/backends.md`, "Weights in a shared directory"); `aimnet2-rxn` is
+always downloaded.
 
 Pick a model with `--backend-model` or `calc.model` in a `--config` YAML:
 `uma-s-1p2p1` (default), `uma-s-1p2p1-ft-d4rev` (ωB97M-D4rev, `omol` only, do not add

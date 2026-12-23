@@ -22,7 +22,7 @@ pdb2reaction opt -i input.pdb -q 0 -b aimnet2
 
 | バックエンド | インストール | モデル名 | `--precision` | 解析 Hessian | 複数ワーカー |
 |---------|---------|------------------|------------------|--------------------|------------------|
-| `uma` | 同梱（`fairchem-core` ≥ 2.22 は本体の依存）＋ [Hugging Face へのログイン](installation.md#必須) | `uma-s-1p2p1`（デフォルト）/ `uma-s-1p2p1-ft-d4rev` / `uma-s-1p2` / `uma-m-1p1` | `tf32` / `fp32` / `fp64` | あり（autograd） | あり |
+| `uma` | 同梱（`fairchem-core` ≥ 2.22 は本体の依存）＋ [Hugging Face へのログイン](installation.md#必須) または {ref}`共有ディレクトリの重み <ja-backends-shared-model-dir>` | `uma-s-1p2p1`（デフォルト）/ `uma-s-1p2p1-ft-d4rev` / `uma-s-1p2` / `uma-m-1p1` | `tf32` / `fp32` / `fp64` | あり（autograd） | あり |
 | `orb` | 別の Python 3.12 の環境に pdb2reaction を入れてから `pip uninstall fairchem-core && pip install orb-models`（UMA は元の環境で使います） | `orbmol-v2`（デフォルト）/ `orb_v3_conservative_omol`（エネルギーの勾配から力を求める conservative モデルのみ） | `tf32` / `fp32` / `fp64` | あり（autograd） | なし |
 | `mace` | 専用の conda 環境に pdb2reaction を入れてから `pip uninstall fairchem-core && pip install mace-torch`（この環境では UMA は動きません） | `MACE-OMOL-0`（デフォルト）/ `MACE-POLAR-1-S` / `-M` / `-L` | `fp32` / `fp64` | あり | なし |
 | `aimnet2` | `pip install "pdb2reaction[aimnet]"` | `aimnet2`（デフォルト）/ `aimnet2-2025` / `aimnet2-nse` / `aimnet2-pd` | `fp32` のみ | あり | なし |
@@ -37,6 +37,38 @@ pdb2reaction opt -i input.pdb -q 0 -b aimnet2
 - AIMNet2：`aimnet2`（wB97M-D3、デフォルト）と `aimnet2-2025`（改良した B97-3c）は閉殻だけです。`aimnet2-nse` は開殻の系を `-m` の多重度で扱います。`aimnet2-pd`（B97-3c）は Pd を扱い、CPCM（THF）の溶媒をモデルに含み、閉殻だけです。
 
 実行時には、読み込むバックエンドとモデルが `[backend] Preparing MLIP model (<backend> / <model>)...` の形で表示されます。デフォルトのモデルでは括弧の中が `UMA / UMA-S-1.2.1 (OMol)`、`ORB / OrbMol-v2`、`MACE / MACE-OMOL-0`、`AIMNet2 / aimnet2` になります。
+
+(ja-backends-shared-model-dir)=
+### 共有ディレクトリの重み（`PDB2REACTION_MODEL_DIR`）
+
+各バックエンドは、初回の使用時に重みをユーザーのキャッシュにダウンロードします。UMA ではそのために Hugging Face へのログインが要ります。重みがすでに共有ディレクトリにあるときは、`PDB2REACTION_MODEL_DIR` にそのディレクトリを設定してください。各ユーザーはダウンロードもログインもせずに、そこから重みを読み込めます:
+
+```bash
+export PDB2REACTION_MODEL_DIR=/shared/mlip-weights
+```
+
+バックエンド `uma`・`orb`・`mace`・`aimnet2` のモデルについて、pdb2reaction は `$PDB2REACTION_MODEL_DIR/<backend>/<file>` を探し、なければ `$PDB2REACTION_MODEL_DIR/<file>` を探します。`<file>` はバックエンドがダウンロードするファイルの名前（ダウンロードの URL の末尾）です。`PDB2REACTION_MODEL_DIR` には `:` で区切って複数のディレクトリを書け、ファイルが最初に見つかったものを使います。どこにもファイルがないモデルは従来どおりダウンロードし、存在しないディレクトリは警告を出して飛ばします。たとえば次のように置きます:
+
+```text
+/shared/mlip-weights/
+├── uma/uma-s-1p2p1.pt
+├── uma/references/iso_atom_elem_refs.yaml
+├── uma/references/form_elem_refs.yaml
+├── orb/orbmol-v2-teqabfhg-20260523.ckpt
+├── mace/MACE-omol-0-extra-large-1024.model
+└── aimnet2/aimnet2_wb97m_d3_0.pt
+```
+
+| バックエンド | ファイル名 | ダウンロード元 |
+|---------|------------|------------------------|
+| `uma` | `checkpoints/` にある名前のまま（`uma-s-1p2p1.pt`、`uma-m-1p1.pt` など） | <https://huggingface.co/facebook/UMA>（ライセンスへの同意とログインが要ります） |
+| `orb` | orb-models の読み込み関数の `weights_path` の URL の末尾（`orbmol-v2-teqabfhg-20260523.ckpt`、`orb-v3-conservative-omol-20250820.ckpt`） | `https://orbitalmaterials-public-models.s3.us-west-1.amazonaws.com/forcefields/<file>` |
+| `mace` | `MACE-omol-0-extra-large-1024.model`、`MACE-POLAR-1-S.model`・`-M`・`-L`、`MACE-OFF23_small.model`・`_medium`・`_large` | <https://github.com/ACEsuit/mace-foundations/releases>（MACE-OFF23 は <https://github.com/ACEsuit/mace-off>） |
+| `aimnet2` | `aimnet2_wb97m_d3_0.pt`（`aimnet2`）、`aimnet2_2025_b973c_d3_0.pt`（`aimnet2-2025`）、`aimnet2nse_wb97m_0.pt`（`aimnet2-nse`）、`aimnet2-pd_0.pt`（`aimnet2-pd`） | `https://storage.googleapis.com/aimnetcentral/aimnet2v2/AIMNet2/<file>`（`AIMNet2/` の部分は、`aimnet2-nse` では `AIMNet2NSE/`、`aimnet2-pd` では `AIMNet2Pd/`） |
+
+UMA では、同じ Hugging Face のリポジトリの `references/iso_atom_elem_refs.yaml` と `references/form_elem_refs.yaml` も、checkpoint と同じ場所の `references/` に置いてください。ないときは警告を出して計算を続けます。この参照エネルギーが要るのは、系が 1 原子のときだけです。
+
+重みをディレクトリから読み込むと、`Preparing MLIP model` の行のあとに `[backend] Using local weights: <path>` と表示されます。`PDB2REACTION_MODEL_DIR` を設定していてもディレクトリにファイルがなければ、`[backend] <file> is not in PDB2REACTION_MODEL_DIR; the backend loads its own download.` と表示されます。出力と JSON の出力に記録されるモデル名は変わりません。重みには配布元のライセンスがそのまま適用されるので、共有はそのライセンスが認める範囲にとどめてください。
 
 (ja-precision-by-gpu-class)=
 ### 精度（precision）

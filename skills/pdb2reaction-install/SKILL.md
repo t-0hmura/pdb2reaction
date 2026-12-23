@@ -28,7 +28,8 @@ when `pdb2reaction --version` prints the version and the smoke check in
 4. Install pdb2reaction and headless Chrome for Plotly image export (PNG, JPEG,
    SVG, PDF). The bundled `pysisyphus` and `thermoanalysis` come with it; do not
    install them separately.
-5. Accept the UMA license on Hugging Face and log in (see [UMA](backends.md#uma)).
+5. Accept the UMA license on Hugging Face and log in, or set `PDB2REACTION_MODEL_DIR`
+   to a shared directory that holds the weights (see [UMA](backends.md#uma)).
 6. Add optional backends. ORB and MACE each need their own env
    ([ORB](backends.md#orb-separate-environment),
    [MACE](backends.md#mace-separate-environment)); `xtb` comes from conda-forge
@@ -183,7 +184,7 @@ installed. An `ImportError` points to that backend's section in
 | `torch.cuda.is_available()` is `False` | CPU wheel, hidden GPU, driver and wheel mismatch, or mixed libraries | Run `python -m torch.utils.collect_env` and `python -m pip check` before changing the wheel |
 | `OSError: libcusolver.so.<N> not found` (N is 11 for cu126, 12 for cu130) | CUDA wheel dependency missing or shadowed by `LD_LIBRARY_PATH` | Compare with a clean environment ([CUDA and PyTorch](backends.md#cuda-and-pytorch)) |
 | `e3nn` conflict on `pip install` | UMA and MACE in one env | Separate env for MACE |
-| `huggingface_hub.errors.GatedRepoError`, `401`, or `403` on UMA load | License not accepted or not logged in | Accept the license on `facebook/UMA`, run `hf auth login`, confirm with `hf auth whoami`; on HPC, compute nodes must be able to write the model cache (`$FAIRCHEM_CACHE_DIR`, default `~/.cache/fairchem`) |
+| `huggingface_hub.errors.GatedRepoError`, `401`, or `403` on UMA load | License not accepted or not logged in | Accept the license on `facebook/UMA`, run `hf auth login`, confirm with `hf auth whoami`, or set `PDB2REACTION_MODEL_DIR` to a directory that holds the weights ([UMA](backends.md#uma)); on HPC, compute nodes must be able to write the model cache (`$FAIRCHEM_CACHE_DIR`, default `~/.cache/fairchem`) |
 | `gpu4pyscf` import fails on aarch64 | The PyPI wheel is x86_64 only | Build GPU4PySCF from source or run with `--dft-engine cpu` |
 | `DMF mode (--mep-mode dmf) requires ase, cyipopt, and pydmf>=1.2` or `No module named 'dmf'` | `cyipopt` missing, or `pydmf` lacks its GPU part | Recreate the env with `cyipopt` and PyTorch from conda-forge ([Install order](#install-order)); if the import still fails, `pip install 'pydmf[torch]'` |
 | `Missing system prerequisite: C compiler (gcc).` or `C++ compiler (g++).`; a PyTorch error `Failed to find C compiler` or `No working C++ compiler found` | No compiler on `PATH`; UMA on a GPU, and UMA and ORB with `--compile`, compile code at run time for speed | Load gcc and CUDA (`module load`) or install `cuda-nvcc`: [System packages](#system-packages) |

@@ -31,7 +31,7 @@ Find your symptom in the quick table, then read the fix in the section it points
 | DFT runs out of GPU memory | Use a smaller basis, trim the model, or move to a larger GPU; if `--dft` runs out, run `pdb2reaction dft` separately | [DFT backend notes](dft-backend.md#notes) |
 | **Installation & environment** | | |
 | DMF import error (`cyipopt`), or `No module named 'dmf'` | Create the environment with cyipopt and PyTorch from conda-forge, as in steps 2–3 of {ref}`Step-by-step installation <step-by-step-installation>` (`pydmf` is installed with `pdb2reaction`) | {ref}`Installation / environment <installation-environment-problems>` |
-| UMA model 401 / 403 or gated-repo error (`huggingface_hub.errors.GatedRepoError`) | Run `hf auth login` and accept the UMA model license | {ref}`Installation / environment <installation-environment-problems>` |
+| UMA model 401 / 403 or gated-repo error (`huggingface_hub.errors.GatedRepoError`) | Run `hf auth login` and accept the UMA model license, or set `PDB2REACTION_MODEL_DIR` to a directory that holds the UMA weights | {ref}`Installation / environment <installation-environment-problems>` |
 | `e3nn` / `fairchem-core` import conflict (MACE in the UMA env) | Use a dedicated environment for MACE | {ref}`Installation / environment <installation-environment-problems>` |
 | `ORB backend requires orb-models and torch` (or the same for AIMNet2 / MACE) | Install the backend package: `pip uninstall fairchem-core && pip install orb-models` in a separate env; MACE also goes in a separate env | {ref}`Installation / environment <installation-environment-problems>` |
 | CUDA / GPU runtime mismatch | Check the GPU, the PyTorch build, and the driver together | {ref}`Installation / environment <installation-environment-problems>` |
@@ -42,7 +42,7 @@ Find your symptom in the quick table, then read the fix in the section it points
 
 Before a long run, check that:
 
-- A Hugging Face login is set up on this machine (needed for the default UMA model).
+- A Hugging Face login is set up on this machine for the default UMA backend, or `PDB2REACTION_MODEL_DIR` names a directory that holds its weights.
 - A compiler is on `PATH` (`gcc` for UMA on a GPU; `g++` for model compilation on a CPU), and Chrome's libraries are installed if you want PNG figures: {ref}`System prerequisites <system-prerequisites>`.
 - Your input PDB/mmCIF structures contain hydrogens and element symbols.
 - When you pass several PDBs, they share the same atoms in the same order.
@@ -117,7 +117,7 @@ First confirm that the optional packages are installed in the active environment
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| UMA download fails (`huggingface_hub.errors.GatedRepoError`, `401`, `403`) | No Hugging Face login, or the UMA model license is not accepted | Run `hf auth login` once per machine, and accept the UMA model license on its Hugging Face page. On HPC, make sure compute nodes can write to the model cache (`$FAIRCHEM_CACHE_DIR`, default `~/.cache/fairchem`). For compute nodes without internet access, use the same env and the same `$FAIRCHEM_CACHE_DIR` on a shared filesystem, fetch each model once on a login node, e.g. `python -c "from fairchem.core import pretrained_mlip; pretrained_mlip.get_predict_unit('uma-s-1p2p1', device='cpu')"`, then `export HF_HUB_OFFLINE=1` in the job script |
+| UMA download fails (`huggingface_hub.errors.GatedRepoError`, `401`, `403`) | No Hugging Face login, or the UMA model license is not accepted | Run `hf auth login` once per machine, and accept the UMA model license on its Hugging Face page. On HPC, make sure compute nodes can write to the model cache (`$FAIRCHEM_CACHE_DIR`, default `~/.cache/fairchem`). For compute nodes without internet access, use the same env and the same `$FAIRCHEM_CACHE_DIR` on a shared filesystem, fetch each model once on a login node, e.g. `python -c "from fairchem.core import pretrained_mlip; pretrained_mlip.get_predict_unit('uma-s-1p2p1', device='cpu')"`, then `export HF_HUB_OFFLINE=1` in the job script. When the weights are in a shared directory, set `PDB2REACTION_MODEL_DIR` to it instead; no login or download is then needed ({ref}`Weights in a shared directory <backends-shared-model-dir>`) |
 | `ORB backend requires orb-models and torch`, `AIMNet2 backend requires torch and aimnet`, or `Could not import mace.calculators because mace-torch is not installed` | The backend package is not installed in this environment | ORB: a separate environment with `pip uninstall fairchem-core && pip install orb-models`. AIMNet2: `pip install "pdb2reaction[aimnet]"`. MACE: a separate environment (next row) |
 | `e3nn` / `fairchem-core` import conflict | MACE was installed into the UMA environment: `mace-torch` pins `e3nn==0.4.4`, while `fairchem-core` needs `e3nn>=0.5` | Use a dedicated conda environment for MACE: `pip uninstall fairchem-core && pip install mace-torch` |
 | ORB import still fails after installing the package | A package in the environment conflicts with `orb-models` | Fix the package that the import error names. |
