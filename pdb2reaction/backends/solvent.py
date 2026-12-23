@@ -124,7 +124,8 @@ class SolventCorrectedCalculator(MLIPCalculator):
         """Compute the selected solvent correction in eV/Å units."""
         if self._anysolv is not None:
             active_dofs = None
-            if need_hessian and self.freeze_atoms:
+            # Geometry sets freeze_atoms as an array.
+            if need_hessian and len(self.freeze_atoms) > 0:
                 _, active_dofs, _ = self._active_and_frozen_dof_idx(len(symbols))
             return self._anysolv.compute(
                 symbols, coords_ang, need_forces=need_forces, need_hessian=need_hessian,

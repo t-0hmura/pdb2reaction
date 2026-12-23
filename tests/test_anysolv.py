@@ -93,6 +93,16 @@ def test_regular_and_ase_surfaces_units_and_constraints(predictor):
     np.testing.assert_array_equal(constrained["hessian"][:3], np.zeros((3,6)))
 
 
+def test_hessian_accepts_frozen_atoms_as_an_array(predictor):
+    symbols, x = ["O", "H", "H"], np.arange(9.0) / 10
+    hessians = []
+    for frozen in ([0, 1], np.array([0, 1])):
+        calc = SolventCorrectedCalculator(ZeroBase(), solvent="water", solvent_model="anysolv")
+        calc.freeze_atoms = frozen
+        hessians.append(calc.get_hessian(symbols, x)["hessian"])
+    np.testing.assert_array_equal(hessians[0], hessians[1])
+
+
 def test_disabled_correction_does_not_import_anysolv(monkeypatch):
     monkeypatch.setitem(sys.modules, "anysolv", None)
     calc = SolventCorrectedCalculator(ZeroBase(), solvent="none", solvent_model="anysolv")
