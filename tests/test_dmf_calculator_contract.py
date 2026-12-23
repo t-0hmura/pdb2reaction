@@ -402,7 +402,7 @@ def _run_fake_dmf(monkeypatch, tmp_path, endpoints, fix_atoms):
     return result, anchors, image_calcs, ase_calc
 
 
-def test_dmf_restrains_every_image_to_the_first_endpoint_frozen_positions(
+def test_dmf_restrains_frozen_atoms_between_the_endpoint_positions(
     monkeypatch, tmp_path,
 ) -> None:
     # The product's frozen atom differs slightly from the reactant's.
@@ -417,9 +417,9 @@ def test_dmf_restrains_every_image_to_the_first_endpoint_frozen_positions(
     )
 
     assert len(result.images) == len(anchors) == 3
-    for anchor in anchors:
-        np.testing.assert_array_equal(anchor, [[0.0, 0.0, 0.0]])
-    assert not np.allclose(result.images[1].get_positions()[0], [0.0, 0.0, 0.0])
+    np.testing.assert_allclose([a[0, 0] for a in anchors], [0.0, 0.005, 0.01])
+    # The anchor of an inner image is not the position FB-ENM gave it.
+    assert not np.allclose(result.images[1].get_positions()[0], anchors[1][0])
 
 
 def test_dmf_without_frozen_atoms_uses_the_bare_calculator(monkeypatch, tmp_path) -> None:
@@ -436,3 +436,15 @@ def test_dmf_without_frozen_atoms_uses_the_bare_calculator(monkeypatch, tmp_path
     assert anchors == []
     assert len(result.images) == len(image_calcs) == 3
     assert all(calc is ase_calc for calc in image_calcs)
+
+
+def test_frozen_references_follow_endpoints_that_were_not_aligned() -> None:
+    from ase import Atoms
+
+    first = Atoms("H2", positions=[[0.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    last = Atoms("H2", positions=[[0.2, 0.0, 0.0], [0.0, 0.0, 3.0]])
+    anchors = path_opt._frozen_references([first, last], [0], 3)
+    np.testing.assert_allclose([a[0, 0] for a in anchors], [0.0, 0.1, 0.2])
+    same = path_opt._frozen_references([first, first.copy()], [0, 1], 3)
+    assert all(np.array_equal(a, first.positions) for a in same)
+    assert path_opt._frozen_references([first, last], [], 2) == [None, None]

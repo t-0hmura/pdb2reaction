@@ -309,6 +309,22 @@ def _shared_frozen_reference(
     return reference
 
 
+def _frozen_references(
+    images: Sequence[Any], fix_atoms: Sequence[int], n_images: int
+) -> List[Optional[np.ndarray]]:
+    """Return the frozen-coordinate anchor of every path image.
+
+    The endpoints share their frozen coordinates after the alignment. Without it
+    (--no-align) the anchors go from one endpoint to the other, because an anchor
+    away from an endpoint would add its penalty to the whole path.
+    """
+    first = _shared_frozen_reference(images, fix_atoms)
+    if first is None:
+        return [None] * n_images
+    shift = np.asarray(images[-1].get_positions(), dtype=float)[list(fix_atoms)] - first
+    return [first + shift * (i / max(n_images - 1, 1)) for i in range(n_images)]
+
+
 def _run_dmf_mep(
     geoms: Sequence[Any],
     calc_cfg: Dict[str, Any],
@@ -366,7 +382,6 @@ def _run_dmf_mep(
     fix_atoms = list(sorted(set(map(int, fix_atoms))))
 
     ref_images = [_geom_to_ase(g) for g in geoms]
-    fix_ref_positions = _shared_frozen_reference(ref_images, fix_atoms)
     primary_prepared = prepared_inputs[0] if prepared_inputs else None
     ref_pdb = (
         primary_prepared.source_path.resolve()
@@ -467,17 +482,18 @@ def _run_dmf_mep(
 
     # Assign calculators to images
     # For frozen atoms, use HarmonicFixAtoms combined with UMA via SumCalculator
-    for image in mxflx.images:
+    anchors = _frozen_references(ref_images, fix_atoms, len(mxflx.images))
+    for image, anchor in zip(mxflx.images, anchors):
         if "charge" not in image.info:
             image.info["charge"] = charge
         if "spin" not in image.info:
             image.info["spin"] = spin
 
         if fix_atoms:
-            # One anchor for every image: FB-ENM moves inner frozen atoms.
+            # Not the image's own positions: FB-ENM moves inner frozen atoms.
             harmonic_calc = HarmonicFixAtoms(
                 indices=fix_atoms,
-                ref_positions=fix_ref_positions,
+                ref_positions=anchor,
                 k_fix=k_fix,
             )
             # Combine the configured MLIP calculator with harmonic constraints.
