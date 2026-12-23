@@ -576,7 +576,7 @@ from pathlib import Path
 
 summary = json.loads(Path("test12/summary.json").read_text(encoding="utf-8"))
 assert summary["resumed_from_segment"] == 1
-assert summary["resume_identity"]["schema_version"] == 1
+assert summary["resume_identity"]["schema_version"] == 2
 PY
 
 # test84: a freq Hessian file seeds IRC and each TS path; a file of the wrong size is rejected.
