@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 ### Breaking changes
 
 - With `--solvent` on an MLIP backend, the `--dft` single points of `all` now use the same solvent (SMD) unless `--dft-solvent` is given; they had been computed in the gas phase. If PySCF does not know the solvent name, the run stops before the calculation. `--dft-solvent none` keeps the gas phase.
+- `all --resume` and `--resume-segment` no longer accept an output directory of an earlier version, because its energies may not be comparable.
 
 ### Added
 
@@ -18,9 +19,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 - Previously, the climbing image of GSM could take a wrong tangent when the model had frozen atoms. The tangent search now starts from the path direction and leaves the frozen atoms out.
 - Previously, TS optimization with RS-P-RFO, RS-I-RFO or TRIM could follow a rotation of the whole structure when fewer than three atoms were frozen, and end without an imaginary mode. The free rigid motions are now removed, as in `freq`.
-- Previously, DMF restrained the frozen atoms of the inner images to interpolated positions (up to 0.07 Å from the input in one model). All images are now restrained to the positions of the first structure.
-- Previously, a linear molecule such as CO2 could be treated as nonlinear because of coordinate rounding, which changed its Gibbs energy by up to 2.8 kcal/mol. A molecule whose atoms lie within 0.001 Å of one line is now linear.
+- Previously, DMF restrained the frozen atoms of the inner images to interpolated positions (up to 0.07 Å from the input in one model). They are now restrained to their positions in the end structures.
+- Previously, a linear molecule such as CO2 could be treated as nonlinear because of coordinate rounding or a slight bend after optimization, which changed its Gibbs energy by up to 2.8 kcal/mol. A molecule whose atoms lie within 0.01 Å of one line is now linear.
 - Previously, the MEP energy diagram could show wrong energies for the intermediates and the product when part of the path had no segment. It now shows the energies of the path structures.
+- Previously, `all --resume-segment` with another temperature, pressure or DFT setting could mix energies of different conditions in `rate_limiting_step` and the diagrams of all segments. It no longer does.
+- Previously, `all` stopped without the reason when a stage rejected an option. It now prints the reason.
+- Previously, in a PDB without the element column, hydrogens such as HO5' and 1HG2 and heme iron could be read as other elements, and a PDB whose atom count differed from its MASTER record stopped with an error. Both are now read correctly.
+- Previously, `extract` missed the +1 of an N terminus with hydrogens named H, H2 and H3, counted the charge of a residue that kept no atoms, and added two overlapping link hydrogens to AIB. These are fixed.
+- Previously, `extract` could swap atoms between mmCIF inputs when their names differ only after the fourth character. It now stops with an error.
+- Previously, `extract` kept the massless site of four-point waters. It is now left out.
+- Previously, Hessian-based `opt` with AnySolv could stop with an error. This is fixed.
 
 ## [0.10.3] — 2026-12-18
 
