@@ -21,7 +21,7 @@ The bundled fork keeps these divergences explicit and limits changes outside the
 
 | file | divergence | rule |
 |------|------------|------|
-| `pysisyphus/Geometry.py`, `pysisyphus/tr_projection.py` | ordered full/active PHVA metadata, non-mutating normal modes, and constrained rigid-null projection | frozen-boundary vibrational physics |
+| `pysisyphus/Geometry.py`, `pysisyphus/tr_projection.py` | ordered full/active PHVA metadata, non-mutating normal modes, and constrained rigid-null projection (five rigid motions for a linear molecule) | frozen-boundary vibrational physics |
 | `pysisyphus/irc/IRC.py` | initial displacement projects only the chosen mode for large-system IRC; constrained rigid-null treatment; opt-in `require_pos_def_hessian` PSD convergence guard | chemistry-rule adjacent, freq-stage VRAM invariant |
 | `pysisyphus/irc/DWI.py` | one Hessian-vector product per Taylor expansion for energy and gradient | IRC corrector cost |
 | `pysisyphus/optimizers/Optimizer.py`, `LBFGS.py`, `RFOptimizer.py` | atomic coordinate/history rollback and uphill-trial rejection for minimizers; progress-table convergence marks only for the criteria the preset checks; trajectory includes the final geometry when the cycle budget is exhausted | optimizer state integrity |
@@ -30,10 +30,10 @@ The bundled fork keeps these divergences explicit and limits changes outside the
 | `pysisyphus/optimizers/restrict_step.py` | `per_coord_type_weights` + `weighted_max_internal_step` helpers | weighted L∞ trust check |
 | `pysisyphus/optimizers/gdiis.py` | `get_xp`-based torch/numpy dispatch (xp.linalg.norm / xp.sum) | torch/numpy backend share |
 | `pysisyphus/calculators/Dimer.py` | frozen/rigid-basis projection and per-instance deterministic random state, normalized seed directions, and optional per-evaluation direction files | constrained Dimer invariants |
-| `pysisyphus/cos/ChainOfStates.py` | safe tangent normalization, geometric fallback for equal-energy neighbours, and no energy lookup for inactive climbing | finite COS tangent invariant |
+| `pysisyphus/cos/ChainOfStates.py` | safe tangent normalization, geometric fallback for equal-energy neighbours, no energy lookup for inactive climbing, a climbing-image Lanczos start from the upwinding tangent without frozen-atom components, and a climbing-start RMS over the movable DOFs of moving images | finite COS tangent invariant |
 | `pysisyphus/cos/GrowingString.py` | constant Cartesian components bypass cubic fitting; retain only the perpendicular forces used to decide whether to grow an image | string reparametrization, bounded force history |
 | `pysisyphus/modefollow/lanczos.py` | reuse the cached base gradient at matching coordinates | Lanczos tangent |
-| `pysisyphus/tsoptimizers/{TSHessianOptimizer,RSIRFOptimizer,RSPRFOptimizer,TRIM}.py` | restricted-step root following with a cancellation-free Eq. 18 alpha derivative, a 1e-9 relative round-off allowance when `RSPRFOptimizer` checks the Cartesian combined step against the trust radius, exact PHVA saddle-order validation, and optional path-mode guidance; RS-I-RFO reuses Hessian eigenpairs for the image step | tsopt convergence |
+| `pysisyphus/tsoptimizers/{TSHessianOptimizer,RSIRFOptimizer,RSPRFOptimizer,TRIM}.py` | restricted-step root following with a cancellation-free Eq. 18 alpha derivative, a 1e-9 relative round-off allowance when `RSPRFOptimizer` checks the Cartesian combined step against the trust radius, removal of the free rigid motions from the diagonalized Hessian, exact PHVA saddle-order validation, and optional path-mode guidance; RS-I-RFO reuses Hessian eigenpairs for the image step | tsopt convergence |
 | `pysisyphus/_array.py` | torch/numpy backend dispatch shim (`get_xp`, `_outer`, `_dot`, `_eigh`, `as_numpy`, `to_xp`) | used by `hessian_updates.py` + `HessianOptimizer.py` + `gdiis.py` |
 | `pysisyphus/normal_modes.py` | active-space mode storage for selected-mode export | frozen-boundary vibrational physics |
 

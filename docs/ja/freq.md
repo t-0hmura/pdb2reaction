@@ -50,15 +50,15 @@ pdb2reaction freq -i ts_or_min.pdb -q 0 -m 1 \
 2. **Hessian 評価モード**:
 `--hessian-calc-mode` で `FiniteDifference`（有限差分、デフォルト）または `Analytical`（解析的）を選択します。
 3. **熱化学（QRRHO）**:
-振動数に、低振動数のエントロピーを補正する QRRHO 法をローター閾値 100 cm⁻¹ で適用し、ギブズ自由エネルギー補正 `G_corr` を求めます。ギブズエネルギー G は E + `G_corr`（E は電子エネルギー）で、正の振動数による振動の項のほか、構造全体の並進と回転の項を常に含めます。端末の熱化学の要約では、`Gibbs Free Energy Correction (G_corr)` と `Gibbs Free Energy (G = E + G_corr)` の行に、`G_corr` と G が Hartree 単位で出ます。`--dump` では `thermoanalysis.yaml` に、`--out-json` では `result.json` の `thermochemistry` にも書き出し、G の欄は `sum_EE_and_thermal_free_energy_ha` です。点群と回転対称数は構造から自動で判定し、回転対称数は YAML の `thermo.symmetry_number` で上書きできます。
+振動数に、低振動数のエントロピーを補正する QRRHO 法をローター閾値 100 cm⁻¹ で適用し、ギブズ自由エネルギー補正 `G_corr` を求めます。ギブズエネルギー G は E + `G_corr`（E は電子エネルギー）で、正の振動数による振動の項のほか、構造全体の並進と回転の項を常に含めます。端末の熱化学の要約では、`Gibbs Free Energy Correction (G_corr)` と `Gibbs Free Energy (G = E + G_corr)` の行に、`G_corr` と G が Hartree 単位で出ます。`--dump` では `thermoanalysis.yaml` に、`--out-json` では `result.json` の `thermochemistry` にも書き出し、G の欄は `sum_EE_and_thermal_free_energy_ha` です。点群と回転対称数は構造から自動で判定し、回転対称数は YAML の `thermo.symmetry_number` で上書きできます。すべての原子が 1 本の直線から 0.001 Å 以内にある分子は、直線分子として扱います。
 4. **振動モードの書き出し**:
 虚振動側または低振動数側から順に、`--max-write` の本数まで原子振動アニメーションを出力します。
 
 ### 固定境界での剛体モード
 
-固定原子が無いときは、振動ではない剛体運動（並進 3 つと回転 3 つ）の 6 つを取り除いてから振動数を出します。固定原子があるときは、すべての固定原子をその場に残す剛体運動だけを取り除きます。通常のクラスターモデルのように、一直線に並ばない固定原子が 3 つ以上あれば、取り除く剛体運動は 0 で、可動原子の振動モードはすべて残ります。固定原子が 1 つなら 3 つ（その原子のまわりの回転）、2 つなら 1 つ（2 原子を通る軸まわりの回転）を取り除きます。
+固定原子が無いときは、振動ではない剛体運動（並進 3 つと回転 3 つ。直線分子では回転が 2 つ）を取り除いてから振動数を出します。固定原子があるときは、すべての固定原子をその場に残す剛体運動だけを取り除きます。通常のクラスターモデルのように、一直線に並ばない固定原子が 3 つ以上あれば、取り除く剛体運動は 0 で、可動原子の振動モードはすべて残ります。固定原子が 1 つなら 3 つ（その原子のまわりの回転）、2 つなら 1 つ（2 原子を通る軸まわりの回転）を取り除きます。
 
-`irc`、`tsopt` の TS の振動数の確認と Dimer の向きの計算、`opt`・`tsopt` の `--flatten`（余分な虚振動を消す処理）も、剛体運動を同じように扱います。`--out-json` を付けると、取り除いた剛体運動の数と使った Hessian が `result.json` の `rigid_projection` に記録されます（[JSON 出力の一覧](json-output.md#剛体モードの射影の記録)）。
+`irc`、RS-P-RFO・RS-I-RFO・TRIM による TS 最適化、`tsopt` の TS の振動数の確認と Dimer の向きの計算、`opt`・`tsopt` の `--flatten`（余分な虚振動を消す処理）も、剛体運動を同じように扱います。`--out-json` を付けると、取り除いた剛体運動の数と使った Hessian が `result.json` の `rigid_projection` に記録されます（[JSON 出力の一覧](json-output.md#剛体モードの射影の記録)）。
 
 ---
 
