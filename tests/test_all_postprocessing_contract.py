@@ -1,4 +1,5 @@
 import re
+import sys
 from pathlib import Path
 
 import click
@@ -133,6 +134,7 @@ def test_all_show_config_separates_canonical_primary_and_post_dft(tmp_path, monk
         (["--solvent", "none"], None, ("none", "none")),
         (["--solvent", "phenol"], None, "--dft-solvent"),
         (["--solvent", "phenol", "--dft-solvent-model", "pcm"], None, "--dft-solvent"),
+        (["--solvent", "phenol"], "dft:\n  solvent_model: pcm\n  pyscf:\n    with_solvent:\n      eps: 12.4\n", ("phenol", "pcm")),
     ],
 )
 def test_all_dft_single_points_follow_the_mlip_solvent(tmp_path, args, yaml_text, expected) -> None:
@@ -160,6 +162,22 @@ def test_all_dft_single_points_follow_the_mlip_solvent(tmp_path, args, yaml_text
     block = re.search(r"^post_dft:\n(?: +[^\n]*\n)+", result.output, re.MULTILINE)
     settings = yaml.safe_load(block[0])["post_dft"]["dft_settings"]
     assert (settings["solvent"], settings["solvent_model"]) == expected
+
+
+def test_all_dft_with_a_solvent_names_the_missing_pyscf(tmp_path, monkeypatch) -> None:
+    from pdb2reaction.workflows.all import cli as all_cli
+
+    for name in ("pyscf", "pyscf.gto", "pyscf.solvent"):
+        monkeypatch.setitem(sys.modules, name, None)
+    xyz = tmp_path / "h2.xyz"
+    xyz.write_text("2\nH2\nH 0 0 0\nH 0 0 0.74\n", encoding="utf-8")
+    result = CliRunner().invoke(
+        all_cli,
+        ["-i", str(xyz), "-i", str(xyz), "-q", "0", "--tsopt", "--dft", "--solvent", "water",
+         "--dry-run", "--out-dir", str(tmp_path / "result")],
+    )
+    assert result.exit_code == 1
+    assert "pdb2reaction[dft]" in result.output
 
 
 def test_all_show_config_primary_dft_uses_explicit_state(tmp_path) -> None:

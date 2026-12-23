@@ -249,7 +249,15 @@ def _dft_solvent_from_mlip(
     if given or name.casefold() in {"", "none", "gas", "vacuum"}:
         return None
     model = str(solvent_model or dft_yaml.get("solvent_model") or "smd").strip().lower()
-    known = name.casefold() in PCM_DIELECTRIC if model == "pcm" else smd_knows_solvent(name)
+    try:
+        if model == "pcm":
+            known = name.casefold() in PCM_DIELECTRIC or detailed.get("eps") is not None
+        else:
+            known = smd_knows_solvent(name)
+    except ImportError as exc:
+        raise click.ClickException(
+            "--dft requires PySCF; install it with `pip install 'pdb2reaction[dft]'`."
+        ) from exc
     if known:
         return name
     raise click.BadParameter(
