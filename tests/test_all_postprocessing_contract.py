@@ -118,6 +118,48 @@ def test_all_show_config_separates_canonical_primary_and_post_dft(tmp_path, monk
     assert Path(post_dft["out_dir_override"]).resolve() == post_out
 
 
+@pytest.mark.parametrize(
+    ("args", "yaml_text", "expected"),
+    [
+        (["--solvent", "water"], None, ("water", "smd")),
+        (["--solvent", "water", "--dft-solvent-model", "pcm"], None, ("water", "pcm")),
+        ([], "calc:\n  solvent: water\n", ("water", "smd")),
+        (["--solvent", "water", "--dft-solvent", "none"], None, ("none", "none")),
+        (["--solvent", "water", "--dft-solvent", "methanol"], None, ("methanol", "smd")),
+        (["--solvent", "water"], "dft:\n  solvent: none\n", ("none", "none")),
+        ([], None, ("none", "none")),
+        (["--solvent", "none"], None, ("none", "none")),
+        (["--solvent", "phenol"], None, "--dft-solvent"),
+        (["--solvent", "phenol", "--dft-solvent-model", "pcm"], None, "--dft-solvent"),
+    ],
+)
+def test_all_dft_single_points_follow_the_mlip_solvent(tmp_path, args, yaml_text, expected) -> None:
+    pytest.importorskip("pyscf")
+    from pdb2reaction.workflows.all import cli as all_cli
+
+    xyz = tmp_path / "h2.xyz"
+    xyz.write_text("2\nH2\nH 0 0 0\nH 0 0 0.74\n", encoding="utf-8")
+    if yaml_text is not None:
+        (tmp_path / "config.yaml").write_text(yaml_text, encoding="utf-8")
+        args = [*args, "--config", str(tmp_path / "config.yaml")]
+    result = CliRunner().invoke(
+        all_cli,
+        [
+            "-i", str(xyz), "-i", str(xyz), "-q", "0", "--tsopt", "true", "--dft", "true",
+            "--dft-engine", "cpu", *args,
+            "--show-config", "--dry-run", "--out-dir", str(tmp_path / "result"),
+        ],
+    )
+    if isinstance(expected, str):
+        assert result.exit_code != 0
+        assert "phenol" in result.output and expected in result.output
+        return
+    assert result.exit_code == 0, result.output
+    block = re.search(r"^post_dft:\n(?: +[^\n]*\n)+", result.output, re.MULTILINE)
+    settings = yaml.safe_load(block[0])["post_dft"]["dft_settings"]
+    assert (settings["solvent"], settings["solvent_model"]) == expected
+
+
 def test_all_show_config_primary_dft_uses_explicit_state(tmp_path) -> None:
     from pdb2reaction.workflows.all import cli as all_cli
 

@@ -329,7 +329,7 @@ Options:
                                   values inherit YAML/defaults.  [default:
                                   (gpu)]
   --dft-solvent TEXT              Implicit solvent for post-processing DFT
-                                  single points.  [default: (none)]
+                                  single points.  [default: (same as --solvent)]
   --dft-solvent-model [pcm|smd]   Native PySCF solvent model for post-processing
                                   DFT single points.  [default: (smd)]
   -s, --scan-lists TEXT           Scan targets: distance (i,j,target), angle

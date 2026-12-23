@@ -233,6 +233,30 @@ def _validate_postprocessing_dependencies(
         )
 
 
+def _dft_solvent_from_mlip(
+    mlip_solvent: Any, dft_yaml: Mapping[str, Any], solvent_model: Optional[str]
+) -> Optional[str]:
+    """Return the --solvent name for --dft when no DFT solvent is given.
+
+    Gas-phase DFT energies on structures optimized in solution would mix two
+    phases in one energy diagram. None means that nothing has to be inherited.
+    """
+    from pdb2reaction.core.dft_settings import PCM_DIELECTRIC, smd_knows_solvent
+
+    name = str(mlip_solvent or "none").strip()
+    if "solvent" in dft_yaml or name.casefold() in {"", "none", "gas", "vacuum"}:
+        return None
+    model = str(solvent_model or dft_yaml.get("solvent_model") or "smd").strip().lower()
+    known = name.casefold() in PCM_DIELECTRIC if model == "pcm" else smd_knows_solvent(name)
+    if known:
+        return name
+    raise click.BadParameter(
+        f"--solvent {name} is not a solvent name of the DFT {model.upper()} model. "
+        "Give the solvent of the --dft single points with --dft-solvent, or "
+        "--dft-solvent none for the gas phase."
+    )
+
+
 def _reject_redundant_dft_postprocessing(
     *, effective_backend: str, do_dft: bool
 ) -> None:
@@ -4962,7 +4986,7 @@ _ALL_PRIMARY_HELP_OPTIONS = frozenset(
     "--dft-solvent",
     type=str,
     default=None,
-    show_default="none",
+    show_default="same as --solvent",
     help="Implicit solvent for post-processing DFT single points.",
 )
 @click.option(
@@ -5751,6 +5775,14 @@ def cli(
         dft_overrides["solvent"] = str(dft_solvent)
     if dft_solvent_model is not None:
         dft_overrides["solvent_model"] = str(dft_solvent_model).lower()
+    if do_dft and dft_solvent is None:
+        _inherited_solvent = _dft_solvent_from_mlip(
+            solvent if cli_param_overridden(ctx, "solvent") else _guard_calc_cfg.get("solvent"),
+            merged_yaml_cfg.get("dft") or {},
+            dft_overrides.get("solvent_model"),
+        )
+        if _inherited_solvent is not None:
+            dft_overrides["solvent"] = _inherited_solvent
     dft_overrides.update(_post_dft_resource_cli)
     _post_dft_cli_names = (
         "dft_out_dir",

@@ -645,6 +645,19 @@ def resolve_dft_settings(
     )
 
 
+def smd_knows_solvent(solvent: str) -> bool:
+    """Whether PySCF's SMD model accepts this solvent name."""
+
+    from pyscf import gto
+    from pyscf.solvent import smd
+
+    try:
+        model = smd.SMD(gto.M(atom="He", verbose=0), solvent)
+    except (KeyError, RuntimeError):
+        return False
+    return model.solvent in smd.solvent_db
+
+
 def finalize_dft_calculator_config(
     ctx: click.Context,
     calc_cfg: Dict[str, Any],
@@ -719,5 +732,6 @@ __all__ = [
     "resolve_dft_resources",
     "PCM_DIELECTRIC",
     "resolve_dft_settings",
+    "smd_knows_solvent",
     "standalone_dft_settings_mapping",
 ]
