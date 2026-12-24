@@ -82,38 +82,84 @@ def test_uphill_tangent_is_in_the_basis_of_the_image():
     assert tangent @ reference / np.linalg.norm(reference) > 0.99
 
 
-CALC = """
-import numpy as np
-from ase.calculators.calculator import Calculator, all_changes
-
-class Springs(Calculator):
-    implemented_properties = ["energy", "forces"]
-    def calculate(self, atoms=None, properties=("energy",), system_changes=all_changes):
-        super().calculate(atoms, properties, system_changes)
-        x = atoms.get_positions()
-        self.results = {"energy": 0.5 * float((x ** 2).sum()), "forces": -x}
-
-def get_calculator(**kwargs):
-    return Springs()
-"""
+def _spring_energy(springs):
+    def energy(x):
+        X = x.reshape(-1, 3)
+        return sum(k * (np.linalg.norm(X[i] - X[j]) - r0) ** 2 for i, j, r0, k in springs)
+    return energy
 
 
-@pytest.mark.parametrize("command", [
-    ["opt"], ["opt", "--opt-mode", "hess"], ["tsopt"], ["tsopt", "--opt-mode", "dimer"],
-    ["scan", "-s", "[(1,2,1.2)]"], ["path-opt"]])
-@pytest.mark.parametrize("kind", ["dlc", "redund"])
-def test_internal_coordinates_with_frozen_atoms_stop_before_the_calculation(tmp_path, command, kind):
-    from click.testing import CliRunner
+# Movable atoms first; the last three atoms (Ar) are frozen on a triangle.
+_ANCHORS = [[0.0, 0.0, -6.0], [5.0, 0.0, -6.0], [0.0, 5.0, -6.0]]
+_FRAGMENTS = {
+    "water": (["O", "H", "H"], WATER.reshape(-1, 3).tolist()),
+    "two atoms": (["O", "H"], [[0.0, 0.0, 0.0], [1.8, 0.0, 0.0]]),
+    "linear": (["O", "C", "O"], [[-2.2, 0.0, 0.0], [0.0, 0.0, 0.0], [2.2, 0.0, 0.0]]),
+    "planar": (["B", "H", "H", "H"], [[0, 0, 0], [2.25, 0, 0], [-1.125, 1.95, 0], [-1.125, -1.95, 0]]),
+    "atom and pair": (["Na", "O", "H"], [[0.0, 0.0, 6.0], [0.0, 0.0, 0.0], [1.8, 0.0, 0.0]]),
+}
 
-    from pdb2reaction.cli import cli
 
-    (tmp_path / "calc.py").write_text(CALC)
-    for name, shift in (("r.xyz", 0.0), ("p.xyz", 0.3)):
-        (tmp_path / name).write_text(f"3\n\nO 0 0 0\nH 0.95 0 0\nH -0.26 {0.9 + shift} 0\n")
-    (tmp_path / "c.yaml").write_text(f"geom:\n  coord_type: {kind}\n")
-    inputs = [str(tmp_path / "r.xyz")] + ([str(tmp_path / "p.xyz")] if command[0] == "path-opt" else [])
-    result = CliRunner().invoke(cli, [
-        *command, "-i", *inputs, "-q", "0", "-m", "1", "--freeze-atoms", "1", "--calc-file", str(tmp_path / "calc.py"),
-        "--config", str(tmp_path / "c.yaml"), "--out-dir", str(tmp_path / "out")])
-    assert result.exit_code != 0
-    assert f"'{kind}' cannot be used with frozen atoms, and 1 atoms are frozen" in result.output
+@pytest.mark.parametrize("coord_type", ["dlc", "redund", "tric"])
+@pytest.mark.parametrize("fragment", list(_FRAGMENTS))
+@pytest.mark.parametrize("n_frozen", [1, 3])
+def test_coordinates_with_frozen_atoms_span_every_movable_direction(coord_type, fragment, n_frozen):
+    atoms, coords = _FRAGMENTS[fragment]
+    frozen = list(range(len(atoms), len(atoms) + n_frozen))
+    geometry = Geometry(atoms + ["Ar"] * n_frozen, np.ravel(coords + _ANCHORS[:n_frozen]).astype(float),
+                        coord_type=coord_type, freeze_atoms=frozen)
+    B = np.asarray(geometry.internal.B)
+    n_movable = 3 * len(atoms)
+    assert np.linalg.matrix_rank(B[:, :n_movable], tol=1e-6) == n_movable
+    if coord_type == "dlc":
+        assert geometry.coords.size == n_movable
+    # The derivatives are those of the coordinate values (undefined rotations are not).
+    step = 1e-5 * np.random.default_rng(0).normal(size=n_movable)
+    moved = geometry.cart_coords.copy()
+    moved[:n_movable] += step
+    before = geometry.internal.prim_coords.copy()
+    after = np.array([p.val for p in geometry.internal.eval(moved.reshape(-1, 3))])
+    change = np.mod(after - before + np.pi, 2 * np.pi) - np.pi
+    assert np.allclose(change, geometry.internal.B_prim[:, :n_movable] @ step, atol=1e-7)
+
+
+def test_coordinates_without_frozen_atoms_are_unchanged():
+    for coord_type in ("dlc", "redund"):
+        geometry = Geometry(["O", "H", "H"], WATER, coord_type=coord_type)
+        assert geometry.coords.size == 3 and not geometry.internal.hybrid
+
+
+@pytest.mark.parametrize("coord_type", ["cart", "dlc", "redund", "tric"])
+@pytest.mark.parametrize("fragment", ["water", "two atoms", "linear", "planar"])
+@pytest.mark.parametrize("optimizer_class", [LBFGS, RFOptimizer])
+def test_optimization_with_frozen_atoms_ends_without_forces(tmp_path, coord_type, fragment, optimizer_class):
+    """A fragment held by springs to three frozen atoms, started away from its minimum."""
+    atoms, coords = _FRAGMENTS[fragment]
+    n = len(atoms)
+    X = np.array(coords + _ANCHORS, dtype=float)
+    pairs = [(i, j, np.linalg.norm(X[i] - X[j]), 0.2) for i in range(n) for j in range(i + 1, n)]
+    pairs += [(i, j, np.linalg.norm(X[i] - X[j]), 0.05) for i in range(n) for j in range(n, n + 3)]
+    start = X.copy()
+    start[:n] += [0.3, -0.2, 0.25]
+    geometry = Geometry(atoms + ["Ar"] * 3, start.ravel(), coord_type=coord_type, freeze_atoms=[n, n + 1, n + 2])
+    geometry.set_calculator(Potential(_spring_energy(pairs)))
+    options = dict(hessian_init="calc") if optimizer_class is RFOptimizer else {}
+    optimizer = optimizer_class(geometry, thresh="gau", max_cycles=300, out_dir=tmp_path, **options)
+    optimizer.run()
+    assert optimizer.is_converged
+    assert np.abs(geometry.cart_forces[:3 * n]).max() < 4.5e-4  # the threshold of "gau"
+    assert np.allclose(geometry.cart_coords[3 * n:], np.ravel(_ANCHORS))
+
+
+def test_convergence_test_reads_the_cartesian_forces_with_frozen_atoms(tmp_path):
+    atoms, coords = _FRAGMENTS["water"]
+    X = np.ravel(coords + _ANCHORS[:1]).astype(float)
+    for freeze, expected in (([3], True), ([], False)):
+        geometry = Geometry(atoms + ["Ar"], X, coord_type="redund", freeze_atoms=freeze)
+        geometry.set_calculator(Potential(_spring_energy([(0, 3, 5.0, 0.1)])))
+        optimizer = LBFGS(geometry, out_dir=tmp_path)
+        optimizer.forces.append(geometry.forces)
+        forces = optimizer._movable_cartesian_forces()
+        assert (forces is not None) is expected
+        if expected:
+            assert np.allclose(forces, geometry.cart_forces.reshape(-1, 3)[:3])

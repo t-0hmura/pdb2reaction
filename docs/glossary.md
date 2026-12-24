@@ -41,7 +41,7 @@ Each abbreviation, method name, and unit used in the docs is defined here in one
 | **EulerPC** | Euler Predictor-Corrector | An integration scheme for IRC calculations: a predictor step along the gradient direction followed by a corrector step that refines the path. |
 | **PHVA** | Partial Hessian Vibrational Analysis | Vibrational analysis performed only on the active (non-frozen) degrees of freedom. Automatically applied when `freeze_atoms` is set. |
 | **Active DOF** | Active Degrees of Freedom | The 3N Cartesian coordinates of atoms not listed in `freeze_atoms`. PHVA, partial-Hessian TS optimization, and the analytical Hessian path operate only on this active subspace; frozen atoms contribute neither rows nor columns to the reduced Hessian. |
-| **DLC** | Delocalized Internal Coordinates | A non-redundant set of internal coordinates, each a linear combination of the primitive distances, angles, and dihedrals. Selected with `--coord-type dlc` (YAML `geom.coord_type: dlc`); the default is `cart` (Cartesian). |
+| **DLC** | Delocalized Internal Coordinates | A non-redundant set of internal coordinates, each a linear combination of the primitive distances, angles, and dihedrals. Selected with `--coord-type dlc` (YAML `geom.coord_type: dlc`); the default is `cart` (Cartesian). When atoms are frozen, the Cartesian coordinates of the movable atoms are added (HDLC). |
 
 ## Machine Learning & Calculators
 

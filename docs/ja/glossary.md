@@ -41,7 +41,7 @@
 | **EulerPC** | Euler Predictor-Corrector | IRC 計算の積分スキーム。勾配方向への予測ステップと経路を修正する補正ステップの 2 段階で構成されます |
 | **PHVA** | Partial Hessian Vibrational Analysis（部分 Hessian 振動解析） | 固定されていない活性自由度のみで振動解析を行う手法。`freeze_atoms` 設定時に自動適用されます |
 | **Active DOF** | Active Degrees of Freedom（活性自由度） | `freeze_atoms` に列挙されていない原子が持つ 3N 個のデカルト座標。PHVA、部分 Hessian TS 最適化、解析的 Hessian 経路はすべてこの活性部分空間のみで動作し、固定原子の行と列は縮約 Hessian に含まれません |
-| **DLC** | Delocalized Internal Coordinates（非局在化内部座標） | 原子間距離・角度・二面角（基本内部座標）の線形結合で作る、冗長性のない内部座標系。`--coord-type dlc`（YAML の `geom.coord_type: dlc`）で選択。デフォルトは `cart`（デカルト座標） |
+| **DLC** | Delocalized Internal Coordinates（非局在化内部座標） | 原子間距離・角度・二面角（基本内部座標）の線形結合で作る、冗長性のない内部座標系。`--coord-type dlc`（YAML の `geom.coord_type: dlc`）で選択。デフォルトは `cart`（デカルト座標）。固定原子があるときは、可動原子のデカルト座標を加える（HDLC） |
 
 ## 機械学習・計算機
 

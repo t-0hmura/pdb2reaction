@@ -123,7 +123,7 @@ Geometry loading and coordinate handling.
 
 ```yaml
 geom:
- coord_type: cart # "cart" (Cartesian), "redund" (redundant internals), "dlc" (delocalized internals), or "tric" (translation-rotation internals) for opt, tsopt, scan, scan2d, and scan3d; all, path-opt, and path-search accept cart and dlc only; with frozen atoms, only cart
+ coord_type: cart # "cart" (Cartesian), "redund" (redundant internals), "dlc" (delocalized internals), or "tric" (translation-rotation internals) for opt, tsopt, scan, scan2d, and scan3d; all, path-opt, and path-search accept cart and dlc only
  freeze_atoms: [] # 1-based atom indices to freeze; if `--freeze-links` is on (PDB/mmCIF input, or XYZ/GJF with `--ref-pdb`), the auto-detected cap-H parent indices are merged in
 ```
 

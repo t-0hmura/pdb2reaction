@@ -637,8 +637,6 @@ def cli(
                     (final_dir / name).unlink(missing_ok=True)
 
             coord_type = geom_cfg.get("coord_type", GEOM_KW_DEFAULT["coord_type"])
-            from pdb2reaction.core.utils import reject_internal_coordinates_with_frozen_atoms
-            reject_internal_coordinates_with_frozen_atoms(coord_type, freeze)
             geom_outer = geom_loader(
                 geom_input_path, coord_type=coord_type, freeze_atoms=freeze
             )

@@ -98,14 +98,14 @@ If n_imag is not 1, or the mode does not move the atoms of the intended reaction
 | Result | What to try |
 | --- | --- |
 | n_imag = 0 | The candidate is not near a saddle. Get a better candidate from a path search or a scan. In `all`, `--refine-path` runs a recursive `path-search` that resolves the HEI more finely; it costs more, because each new step gets its own TS optimization and IRC. |
-| n_imag ≥ 2 | Watch each mode. If your computational resources allow, re-optimizing with `--precision fp64` is recommended. Alternatively, try `--flatten`, which adds a step that removes the extra imaginary modes. On HPC, `--precision fp64` is recommended. |
+| n_imag ≥ 2 | Watch each mode. If your computational resources allow, re-optimizing with `--precision fp64` is recommended. Alternatively, try `--flatten`, which adds a step that removes the extra imaginary modes, or compare `--coord-type cart` / `dlc` on this candidate. On HPC, `--precision fp64` is recommended. |
 | One mode, but the wrong motion | Check which atoms move, and start from a candidate closer to the intended reaction. |
 
-For example, to retry in fp64 with flattening on:
+For example, to retry in fp64 and DLC coordinates with flattening on:
 
 ```bash
 pdb2reaction tsopt -i ts_cand.pdb -q 0 -m 1 \
-    --precision fp64 --flatten --out-dir ./result_tsopt_retry
+    --precision fp64 --coord-type dlc --flatten --out-dir ./result_tsopt_retry
 ```
 
 For more ideas, see {ref}`When the TS search fails <ts-search-fails>`; for other failures, see [Troubleshooting](troubleshooting.md).
@@ -161,7 +161,7 @@ result_tsopt/
 | `--dump-hess` | path | `None` | Save the final-geometry Hessian to a `.npy` file for `--read-hess` in `freq`, `tsopt`, or `irc`. Written only when the final Hessian is computed |
 | `--precision` | `tf32` / `fp32` / `fp64` | per backend (`uma`: `fp32`; `orb`, `mace`: `fp64`) | Backend precision. `mace` and `aimnet2` reject `tf32`, and `aimnet2` rejects `fp64` (see [MLIP Backends: Precision](backends.md#precision)) |
 | `--compile/--no-compile` | flag | `False` | torch.compile the UMA or ORB model (not with `--hessian-calc-mode Analytical`): slower first call, slightly faster afterwards |
-| `--coord-type` | `cart` / `redund` / `dlc` / `tric` | `cart` | Optimization coordinates: Cartesian / redundant internal / delocalized internal (DLC) / translation-rotation internal (TRIC). With frozen atoms, only `cart` |
+| `--coord-type` | `cart` / `redund` / `dlc` / `tric` | `cart` | Optimization coordinates: Cartesian / redundant internal / delocalized internal (DLC) / translation-rotation internal (TRIC) |
 | `--config` | path | `None` | YAML file applied before the command-line options |
 | `--dump/--no-dump` | flag | `False` | Write the optimization trajectory |
 | `--out-json/--no-out-json` | flag | `False` | Write a summary to `result.json` ([JSON Output Reference](json-output.md)) |

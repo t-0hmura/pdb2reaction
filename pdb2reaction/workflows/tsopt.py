@@ -1350,8 +1350,6 @@ class HessianDimer:
         # Geometry & masses (use provided geom kwargs so freeze_atoms etc. apply)
         gkw = dict(geom_kwargs or {})
         coord_type = gkw.pop("coord_type", GEOM_KW_DEFAULT["coord_type"])
-        from pdb2reaction.core.utils import reject_internal_coordinates_with_frozen_atoms
-        reject_internal_coordinates_with_frozen_atoms(coord_type, gkw.get("freeze_atoms"))
         self.geom = geom_loader(fn, coord_type=coord_type, **gkw)
         self.tr_projection = self.geom.tr_projection
         self.rigid_projection_info: Dict[str, Any] = {}
@@ -3125,11 +3123,8 @@ def cli(
                 # hess-family optimizer (RS-P-RFO default / RS-I-RFO / TRIM)
                 # Build the geometry and attach the configured MLIP calculator.
                 coord_type = geom_cfg.get("coord_type", GEOM_KW_DEFAULT["coord_type"])
-                from pdb2reaction.core.utils import (
-                    reject_internal_coordinates_with_frozen_atoms, validate_geometry_config,
-                )
+                from pdb2reaction.core.utils import validate_geometry_config
                 validate_geometry_config(geom_cfg)
-                reject_internal_coordinates_with_frozen_atoms(coord_type, geom_cfg.get("freeze_atoms"))
                 coord_kwargs = dict(geom_cfg)
                 coord_kwargs.pop("coord_type", None)
                 geometry = geom_loader(geom_input_path, coord_type=coord_type, **coord_kwargs)
