@@ -174,3 +174,17 @@ def test_dmf_rejects_endpoints_with_another_atom_order(tmp_path):
     geoms = [geom_loader(tmp_path / f"{n}.xyz") for n in "rp"]
     with pytest.raises(click.ClickException, match="different order"):
         path_opt._run_dmf_mep(geoms, {"charge": 0, "spin": 1}, tmp_path, None, 3, [])
+
+
+@pytest.mark.parametrize("frozen, expected", [([], "dlc"), ([0], "cart")])
+def test_paths_with_frozen_atoms_use_cartesian_coordinates(tmp_path, capsys, frozen, expected):
+    from pdb2reaction.core.utils import load_prepared_geometries
+
+    prepared = []
+    for i in range(2):
+        path = tmp_path / f"{i}.xyz"
+        path.write_text(f"3\n\nO 0 0 0\nH {0.96 + 0.02 * i} 0 0\nH -0.24 0.93 0\n")
+        prepared.append(SimpleNamespace(source_path=path, geom_path=path))
+    geoms = load_prepared_geometries(prepared, coord_type="dlc", base_freeze=frozen, auto_freeze_links=False)
+    assert [g.coord_type for g in geoms] == [expected] * 2
+    assert ("Cartesian coordinates instead of DLC" in capsys.readouterr().out) is bool(frozen)

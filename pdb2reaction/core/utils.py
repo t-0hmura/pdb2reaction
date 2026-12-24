@@ -3969,8 +3969,8 @@ def load_prepared_geometries(
     auto_freeze_links: bool,
     prefix: str = "[freeze-links]",
 ) -> List[Any]:
-    """Load multiple PreparedInputStructure geometries and apply freeze atom logic."""
-    geoms: List[Any] = []
+    """Load the endpoints of a path and apply freeze atom logic."""
+    loaded: List[Tuple[Path, List[int]]] = []
     freeze_by_source: Dict[Path, List[int]] = {}
 
     for prepared in prepared_inputs:
@@ -3990,6 +3990,15 @@ def load_prepared_geometries(
             if auto_freeze_links:
                 freeze_by_source[source_key] = list(freeze)
 
+        loaded.append((geom_path, freeze))
+
+    if coord_type == "dlc" and any(freeze for _, freeze in loaded):
+        # DLC leaves out coordinates of frozen atoms, and the motion relative to
+        # them is not comparable between images.
+        click.echo("[path] Frozen atoms are present; the path uses Cartesian coordinates instead of DLC.")
+        coord_type = "cart"
+    geoms: List[Any] = []
+    for geom_path, freeze in loaded:
         g = geom_loader(geom_path, coord_type=coord_type, freeze_atoms=freeze)
         g.freeze_atoms = np.array(freeze, dtype=int)
         geoms.append(g)
