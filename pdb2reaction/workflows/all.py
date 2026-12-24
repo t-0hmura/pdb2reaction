@@ -243,10 +243,12 @@ def _dft_solvent_from_mlip(
     """
     from pdb2reaction.core.dft_settings import PCM_DIELECTRIC, smd_knows_solvent
 
+    from pdb2reaction.backends.xtb_alpb_correction import solvent_correction_enabled
+
     name = str(mlip_solvent or "none").strip()
     detailed = (dft_yaml.get("pyscf") or {}).get("with_solvent") or {}
     given = dft_yaml.get("solvent") is not None or detailed.get("solvent") is not None
-    if given or name.casefold() in {"", "none", "gas", "vacuum"}:
+    if given or name.casefold() == "gas" or not solvent_correction_enabled(name):
         return None
     model = str(solvent_model or dft_yaml.get("solvent_model") or "smd").strip().lower()
     try:
@@ -265,6 +267,19 @@ def _dft_solvent_from_mlip(
         "Give the solvent of the --dft single points with --dft-solvent, or "
         "--dft-solvent none for the gas phase."
     )
+
+
+def _require_both_irc_directions(merged_yaml_cfg: Any, *, do_tsopt: bool) -> None:
+    """Reject a one-sided IRC: its open end is the TS, not a reactant or product."""
+    irc_cfg = merged_yaml_cfg.get("irc") if isinstance(merged_yaml_cfg, Mapping) else None
+    if not do_tsopt or not isinstance(irc_cfg, Mapping):
+        return
+    off = [name for name in ("forward", "backward") if name in irc_cfg and not irc_cfg[name]]
+    if off:
+        raise click.UsageError(
+            "`all` needs both IRC directions to find the reactant and the product; "
+            f"remove irc.{' and irc.'.join(off)}: false from the YAML or run `irc` on its own."
+        )
 
 
 def _reject_redundant_dft_postprocessing(
@@ -5591,6 +5606,7 @@ def cli(
             narrative=True,
         )
 
+    _require_both_irc_directions(merged_yaml_cfg, do_tsopt=bool(do_tsopt))
     _validate_postprocessing_dependencies(
         do_tsopt=do_tsopt,
         do_thermo=do_thermo,
@@ -5862,6 +5878,7 @@ def cli(
     _post_settings = None
     if do_dft:
         from pdb2reaction.core.dft_settings import (
+            drop_defaults_given_in_pyscf as _drop_defaults_given_in_pyscf,
             parse_func_basis as _parse_post_func_basis,
             resolve_dft_settings as _resolve_post_dft_settings,
             standalone_dft_settings_mapping as _standalone_post_mapping,
@@ -5883,7 +5900,10 @@ def cli(
                 "backend": "dft",
                 "charge": int(charge_override or 0),
                 "spin": int(spin),
-                "dft": _standalone_post_mapping(_post_validation),
+                "dft": _drop_defaults_given_in_pyscf(
+                    _standalone_post_mapping(_post_validation),
+                    {*(merged_yaml_cfg.get("dft") or {}), *dft_overrides},
+                ),
             }
         )
     _primary_preview_cfg = deepcopy(_guard_calc_cfg)
@@ -6344,15 +6364,16 @@ def cli(
     elem_tmp_dir = out_dir / WORK_DIRNAME / "add_elem_info"
     inputs_for_extract: List[Path] = []
     elem_fix_echo = False
-    for p in input_paths:
+    for input_ordinal, p in enumerate(input_paths, 1):
         if _pdb_needs_elem_fix(p):
             if not elem_fix_echo:
                 _echo_section(
                     "====== [all] Preflight — add_elem_info (only when element fields are missing) ======"
                 )
                 elem_fix_echo = True
-            ensure_dir(elem_tmp_dir)
-            out_p = (elem_tmp_dir / p.name).resolve()
+            # Inputs of different directories can share a file name.
+            out_p = (elem_tmp_dir / f"{input_ordinal:03d}" / p.name).resolve()
+            ensure_dir(out_p.parent)
             try:
                 _assign_elem_info(str(p), str(out_p), overwrite=False)
                 _echo(f"[all] add_elem_info: fixed elements → {out_p}")
@@ -6692,6 +6713,14 @@ def cli(
             "solvation_correction",
         )
         if key in _shared_provenance
+    }
+    from pdb2reaction.backends.xtb_alpb_correction import normalize_solvent_name
+
+    _resume_solvent = normalize_solvent_name(calc_cfg_shared.get("solvent"))
+    _resume_calculator_identity["solvent"] = None if _resume_solvent == "none" else {
+        "name": _resume_solvent,
+        "model": str(calc_cfg_shared.get("solvent_model") or "alpb").lower(),
+        "xtb_cmd": str(calc_cfg_shared.get("xtb_cmd") or "xtb"),
     }
     if calc_cfg_shared.get("calc_file"):
         _custom_source = Path(calc_cfg_shared["calc_file"]).expanduser().resolve()

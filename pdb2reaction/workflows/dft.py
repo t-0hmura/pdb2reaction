@@ -785,6 +785,7 @@ def cli(
                 )
             dft_cfg["engine"] = engine_name
             from pdb2reaction.core.dft_settings import (
+                drop_defaults_given_in_pyscf,
                 resolve_dft_settings,
                 standalone_dft_settings_mapping,
             )
@@ -797,22 +798,13 @@ def cli(
             )
             if not isinstance(_yaml_dft_cfg, dict):
                 _yaml_dft_cfg = {}
-            _pyscf_detail = _settings_dft_cfg.get("pyscf", {})
-            if isinstance(_pyscf_detail, dict):
-                for _name, _section, _attribute in (
-                    ("conv_tol", "mf", "conv_tol"),
-                    ("max_cycle", "mf", "max_cycle"),
-                    ("grid_level", "grids", "level"),
-                    ("verbose", "mol", "verbose"),
-                ):
-                    _section_cfg = _pyscf_detail.get(_section, {})
-                    if (
-                        isinstance(_section_cfg, dict)
-                        and _attribute in _section_cfg
-                        and _name not in _yaml_dft_cfg
-                        and not cli_param_overridden(ctx, _name)
-                    ):
-                        _settings_dft_cfg.pop(_name, None)
+            drop_defaults_given_in_pyscf(
+                _settings_dft_cfg,
+                {
+                    name for name in _settings_dft_cfg
+                    if name in _yaml_dft_cfg or cli_param_overridden(ctx, name)
+                },
+            )
             resolved_settings = resolve_dft_settings(
                 {
                     "backend": "dft",

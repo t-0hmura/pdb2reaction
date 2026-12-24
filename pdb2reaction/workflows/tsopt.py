@@ -844,8 +844,11 @@ def _certified_saddle_order(
 
 
 def _matching_optimizer_mode_index(optimizer, freqs_cm, projection_info, cutoff_cm):
-    """Return an optimizer index only in its reused terminal mode basis."""
-    if projection_info.get("source") != "optimizer_terminal_exact_phva":
+    """Return an optimizer index only in the terminal basis used to select it."""
+    source = projection_info.get("source")
+    if source != "optimizer_terminal_exact_phva" and not (
+        source == "tsopt_exact" and getattr(optimizer, "is_stalled", False)
+    ):
         return None
     index = getattr(optimizer, "_last_exact_target_mode_index", None)
     if index is None:
@@ -3309,7 +3312,13 @@ def cli(
                             narrative=True,
                         )
                         return freqs_local, modes_local
-                    return _calc_freqs_and_modes()
+                    freqs_local, modes_local = _calc_freqs_and_modes()
+                    match_mode = getattr(current_optimizer, "record_plateau_target_mode", None)
+                    if getattr(current_optimizer, "is_stalled", False) and match_mode:
+                        # A plateau stop has no exact check of its own; name the
+                        # reaction mode here so that --flatten can keep it.
+                        match_mode(freqs_local, modes_local, rigid_projection_info)
+                    return freqs_local, modes_local
 
                 # Hessian-family saddle decisions must follow the threshold
                 # actually configured on the optimizer, not the separate

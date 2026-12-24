@@ -382,6 +382,10 @@ def _run_dmf_mep(
     fix_atoms = list(sorted(set(map(int, fix_atoms))))
 
     ref_images = [_geom_to_ase(g) for g in geoms]
+    if any(img.get_chemical_symbols() != ref_images[0].get_chemical_symbols() for img in ref_images[1:]):
+        raise click.ClickException(
+            "The endpoints list their atoms in a different order; use the same atom order in both."
+        )
     primary_prepared = prepared_inputs[0] if prepared_inputs else None
     ref_pdb = (
         primary_prepared.source_path.resolve()

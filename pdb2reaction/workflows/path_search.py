@@ -1990,7 +1990,7 @@ def _merge_final_and_write(final_images: List[Any],
             keymapA=keymapA,
             keymapB=keymapB,
             out_path=None,
-            drop_first=(gi > 0),
+            drop_first=False,  # stitching already removed the repeated frames
             seg_indices_for_frames=seg_indices_for_frames,
             seg_report_lookup=seg_lookup,
             include_model_indices_for_first_image=(not wrote_indices)
@@ -2995,7 +2995,6 @@ def cli(
                 seg_counter=seg_counter,
                 branch_tag=pair_tag,
                 pair_index=i,
-                kink_seq_count=_trailing_kink_count(seg_reports_all),
             )
 
             if pair_path.single_opt_executed:
