@@ -6717,11 +6717,12 @@ def cli(
     from pdb2reaction.backends.xtb_alpb_correction import normalize_solvent_name
 
     _resume_solvent = normalize_solvent_name(calc_cfg_shared.get("solvent"))
-    _resume_calculator_identity["solvent"] = None if _resume_solvent == "none" else {
-        "name": _resume_solvent,
-        "model": str(calc_cfg_shared.get("solvent_model") or "alpb").lower(),
-        "xtb_cmd": str(calc_cfg_shared.get("xtb_cmd") or "xtb"),
-    }
+    if _resume_solvent != "none":
+        _resume_calculator_identity["solvent"] = {
+            "name": _resume_solvent,
+            "model": str(calc_cfg_shared.get("solvent_model") or "alpb").lower(),
+            "xtb_cmd": str(calc_cfg_shared.get("xtb_cmd") or "xtb"),
+        }
     if calc_cfg_shared.get("calc_file"):
         _custom_source = Path(calc_cfg_shared["calc_file"]).expanduser().resolve()
         _resume_calculator_identity["calc_file"] = {

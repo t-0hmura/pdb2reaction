@@ -195,6 +195,13 @@ def infer_present_terminal_cap_ids(
     return keep_ncap_ids, keep_ccap_ids
 
 
+# Atoms of a residue of which a model keeps only the main chain.
+_MAIN_CHAIN_ATOMS = frozenset({
+    "N", "CA", "C", "O", "OXT", "OT1", "OT2", "H", "HN", "HA", "HA2", "HA3",
+    "H1", "H2", "H3", "HT1", "HT2", "HT3",
+})
+
+
 def compute_charge_summary(structure,
                            selected_ids: Set[Tuple],
                            substrate_ids: Set[Tuple],
@@ -252,7 +259,9 @@ def compute_charge_summary(structure,
             q = 0.0
         elif rn in amino_acids:
             q = float(amino_acids[rn])
-            if q == AMINO_ACIDS.get(rn) and rn not in {"NTER", "CTER"} and "CB" not in res:
+            if q == AMINO_ACIDS.get(rn) and rn not in {"NTER", "CTER"} and (
+                {a.get_name() for a in res} <= _MAIN_CHAIN_ATOMS
+            ):
                 q = 0.0  # main-chain piece without its charged side chain (pdb2pocket models)
             if rn in {"HIS", "HID", "HIE"} and q == 0 and {"HD1", "HE2"} <= {a.get_name() for a in res}:
                 _echo_warning(
