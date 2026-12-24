@@ -895,8 +895,11 @@ def cli(
                 )
 
             coord_type = geom_cfg.get("coord_type", GEOM_KW_DEFAULT["coord_type"])
-            from pdb2reaction.core.utils import validate_geometry_config
+            from pdb2reaction.core.utils import (
+                reject_internal_coordinates_with_frozen_atoms, validate_geometry_config,
+            )
             validate_geometry_config(geom_cfg)
+            reject_internal_coordinates_with_frozen_atoms(coord_type, geom_cfg.get("freeze_atoms"))
             coord_kwargs = dict(geom_cfg)
             coord_kwargs.pop("coord_type", None)
             geometry = geom_loader(

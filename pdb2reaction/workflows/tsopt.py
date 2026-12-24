@@ -541,6 +541,7 @@ def _flatten_once_with_modes_for_geom(
     reference_mode: Optional[np.ndarray] = None,
     *,
     active_atoms: Optional[Sequence[int]] = None,
+    primary_index: Optional[int] = None,
 ) -> bool:
     """
     Flatten extra imaginary modes for a geometry (single pass).
@@ -550,8 +551,8 @@ def _flatten_once_with_modes_for_geom(
         return False
 
     m3 = np.repeat(masses_amu, 3).reshape(-1, 3)
-    primary_idx = None
-    if reference_mode is not None:
+    primary_idx = None if primary_index is None else int(primary_index)
+    if primary_idx is None and reference_mode is not None:
         reference = np.asarray(reference_mode, dtype=float).reshape(-1)
         reference /= np.linalg.norm(reference)
         overlaps = []
@@ -1349,6 +1350,8 @@ class HessianDimer:
         # Geometry & masses (use provided geom kwargs so freeze_atoms etc. apply)
         gkw = dict(geom_kwargs or {})
         coord_type = gkw.pop("coord_type", GEOM_KW_DEFAULT["coord_type"])
+        from pdb2reaction.core.utils import reject_internal_coordinates_with_frozen_atoms
+        reject_internal_coordinates_with_frozen_atoms(coord_type, gkw.get("freeze_atoms"))
         self.geom = geom_loader(fn, coord_type=coord_type, **gkw)
         self.tr_projection = self.geom.tr_projection
         self.rigid_projection_info: Dict[str, Any] = {}
@@ -3122,8 +3125,11 @@ def cli(
                 # hess-family optimizer (RS-P-RFO default / RS-I-RFO / TRIM)
                 # Build the geometry and attach the configured MLIP calculator.
                 coord_type = geom_cfg.get("coord_type", GEOM_KW_DEFAULT["coord_type"])
-                from pdb2reaction.core.utils import validate_geometry_config
+                from pdb2reaction.core.utils import (
+                    reject_internal_coordinates_with_frozen_atoms, validate_geometry_config,
+                )
                 validate_geometry_config(geom_cfg)
+                reject_internal_coordinates_with_frozen_atoms(coord_type, geom_cfg.get("freeze_atoms"))
                 coord_kwargs = dict(geom_cfg)
                 coord_kwargs.pop("coord_type", None)
                 geometry = geom_loader(geom_input_path, coord_type=coord_type, **coord_kwargs)
@@ -3611,6 +3617,15 @@ def cli(
                             main_root,
                             reference_mode=flatten_reference_mode,
                             active_atoms=rigid_projection_info.get("active_atoms"),
+                            # The optimizer chose this mode in its own coordinates; the
+                            # Cartesian overlap can point to another one.
+                            primary_index=(
+                                None if geometry.coord_type == "cart"
+                                else _matching_optimizer_mode_index(
+                                    last_optimizer, freqs_cm,
+                                    rigid_projection_info, neg_freq_thresh_cm,
+                                )
+                            ),
                         )
                         if not did_flatten:
                             _flatten_skip_reason = (

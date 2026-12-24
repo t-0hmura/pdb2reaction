@@ -115,7 +115,7 @@ result_opt/
 | `-b, --backend` | text | `uma` | Backend (`uma`, `orb`, `mace`, `aimnet2`, `dft`) |
 | `--opt-mode` | `grad` / `hess` | `grad` | Optimizer: L-BFGS / RFO (`lbfgs` and `rfo` are aliases) |
 | `--hess-device` | `auto` / `cuda` / `cpu` | `auto` | Device for storing and using the Hessian in RFO and `--flatten`. `cpu` moves the evaluated matrix to CPU |
-| `--coord-type` | `cart` / `redund` / `dlc` / `tric` | `cart` | Optimization coordinates: Cartesian / redundant internal / delocalized internal (DLC) / translation-rotation internal (TRIC) |
+| `--coord-type` | `cart` / `redund` / `dlc` / `tric` | `cart` | Optimization coordinates: Cartesian / redundant internal / delocalized internal (DLC) / translation-rotation internal (TRIC). With frozen atoms, only `cart` |
 | `--thresh` | preset | `gau` | Convergence criteria (`gau_loose`, `gau`, `gau_tight`, `gau_vtight`, `baker`, `never`) |
 | `--max-cycles` | integer | `100000` | Maximum number of optimization cycles, shared with the `--flatten` rounds |
 | `--dump/--no-dump` | flag | `False` | Write the optimization trajectory `optimization_trj.xyz` |

@@ -826,6 +826,23 @@ def resolve_shared_optimizer_keys(
         )
 
 
+def reject_internal_coordinates_with_frozen_atoms(coord_type, freeze_atoms) -> None:
+    """Stop before a run whose coordinates do not hold the motion relative to frozen atoms.
+
+    The primitives that touch a frozen atom are left out of the internal coordinates,
+    so the forces along this motion would be missing from the convergence test.
+    """
+    kind = str(coord_type or "cart").lower()
+    n_frozen = 0 if freeze_atoms is None else len(freeze_atoms)
+    if kind != "cart" and n_frozen:
+        raise click.BadParameter(
+            f"'{kind}' cannot be used with frozen atoms, and {n_frozen} atoms are frozen "
+            "(the parents of link hydrogens are frozen automatically). "
+            "Use --coord-type cart (geom.coord_type: cart).",
+            param_hint="--coord-type",
+        )
+
+
 def validate_geometry_config(geom_cfg):
     """Reject coordinate settings that Cartesian geometry cannot accept."""
     if str(geom_cfg.get("coord_type", "cart")).lower() == "cart" and geom_cfg.get("coord_kwargs"):
@@ -3992,11 +4009,8 @@ def load_prepared_geometries(
 
         loaded.append((geom_path, freeze))
 
-    if coord_type == "dlc" and any(freeze for _, freeze in loaded):
-        # DLC leaves out coordinates of frozen atoms, and the motion relative to
-        # them is not comparable between images.
-        click.echo("[path] Frozen atoms are present; the path uses Cartesian coordinates instead of DLC.")
-        coord_type = "cart"
+    for _, freeze in loaded:
+        reject_internal_coordinates_with_frozen_atoms(coord_type, freeze)
     geoms: List[Any] = []
     for geom_path, freeze in loaded:
         g = geom_loader(geom_path, coord_type=coord_type, freeze_atoms=freeze)

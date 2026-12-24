@@ -123,7 +123,7 @@ max_cycles: 100000
 
 ```yaml
 geom:
- coord_type: cart # "cart"（デカルト座標）、"redund"（冗長内部座標）、"dlc"（非局在化内部座標）、"tric"（並進・回転を含む内部座標）。opt・tsopt・scan・scan2d・scan3d は 4 つとも、all・path-opt・path-search は cart と dlc のみ
+ coord_type: cart # "cart"（デカルト座標）、"redund"（冗長内部座標）、"dlc"（非局在化内部座標）、"tric"（並進・回転を含む内部座標）。opt・tsopt・scan・scan2d・scan3d は 4 つとも、all・path-opt・path-search は cart と dlc のみ。固定原子があるときは cart だけ
  freeze_atoms: [] # 1 始まりの固定原子のインデックス。--freeze-links が有効なとき（PDB/mmCIF 入力、または --ref-pdb つきの XYZ/GJF）、自動検出した cap 水素の親原子の番号も加える
 ```
 

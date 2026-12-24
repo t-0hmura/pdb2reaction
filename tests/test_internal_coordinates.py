@@ -1,4 +1,4 @@
-"""Internal coordinates with frozen atoms, after a rebuild, and along a path."""
+"""Internal coordinates after a rebuild, along a path, and with frozen atoms."""
 
 from __future__ import annotations
 
@@ -43,38 +43,6 @@ def _angle_cos(X, i, j, k):
     return u @ v / np.linalg.norm(u) / np.linalg.norm(v)
 
 
-@pytest.mark.parametrize("coord_type", ["dlc", "redund"])
-def test_coordinates_span_the_motion_relative_to_frozen_atoms(coord_type):
-    coords = np.concatenate([WATER, [0.0, 0.0, 6.0]])
-    geometry = Geometry(["O", "H", "H", "Ar"], coords, coord_type=coord_type, freeze_atoms=[3])
-    # Nine movable degrees of freedom: three internal and six relative to the frozen atom.
-    assert np.linalg.matrix_rank(geometry.internal.B[:, :9], tol=1e-6) == 9
-    coords = np.concatenate([coords, [0.0, 6.0, 0.0], [6.0, 0.0, 0.0]])
-    held = Geometry(["O", "H", "H", "Ar", "Ar", "Ar"], coords, coord_type=coord_type, freeze_atoms=[3, 4, 5])
-    assert np.linalg.matrix_rank(held.internal.B[:, :9], tol=1e-6) == 9
-    free = Geometry(["O", "H", "H"], WATER, coord_type=coord_type)
-    assert np.linalg.matrix_rank(free.internal.B, tol=1e-6) == 3
-
-
-@pytest.mark.parametrize("coord_type", ["cart", "dlc", "redund"])
-def test_optimization_with_a_frozen_atom_ends_without_forces(tmp_path, coord_type):
-    def energy(x):
-        X = x.reshape(-1, 3)
-        r = lambda i, j: np.linalg.norm(X[i] - X[j])  # noqa: E731
-        # Water with an O-Ar distance of 5 bohr as its minimum; Ar is frozen 6 bohr away.
-        return (0.25 * (r(0, 1) - 1.8) ** 2 + 0.25 * (r(0, 2) - 1.8) ** 2
-                + 0.1 * (_angle_cos(X, 1, 0, 2) + 0.25) ** 2 + 0.05 * (r(0, 3) - 5.0) ** 2)
-
-    coords = np.concatenate([WATER, [0.0, 0.0, 6.0]])
-    geometry = Geometry(["O", "H", "H", "Ar"], coords, coord_type=coord_type, freeze_atoms=[3])
-    geometry.set_calculator(Potential(energy))
-    optimizer = LBFGS(geometry, thresh="gau", max_cycles=300, out_dir=tmp_path)
-    optimizer.run()
-    assert optimizer.is_converged
-    assert np.abs(geometry.cart_forces[:9]).max() < 1e-3
-    assert np.linalg.norm(geometry.coords3d[0] - geometry.coords3d[3]) == pytest.approx(5.0, abs=0.05)
-
-
 @pytest.mark.parametrize("optimizer_class, options", [
     (RFOptimizer, dict(hessian_init="calc", trust_radius=0.1, trust_max=0.1, trust_min=1e-4, line_search=True)),
     (LBFGS, dict(max_step=0.3, line_search=True))])
@@ -112,3 +80,40 @@ def test_uphill_tangent_is_in_the_basis_of_the_image():
     tangent = ChainOfStates(images).get_tangent(1)
     reference = images[1] - images[0]
     assert tangent @ reference / np.linalg.norm(reference) > 0.99
+
+
+CALC = """
+import numpy as np
+from ase.calculators.calculator import Calculator, all_changes
+
+class Springs(Calculator):
+    implemented_properties = ["energy", "forces"]
+    def calculate(self, atoms=None, properties=("energy",), system_changes=all_changes):
+        super().calculate(atoms, properties, system_changes)
+        x = atoms.get_positions()
+        self.results = {"energy": 0.5 * float((x ** 2).sum()), "forces": -x}
+
+def get_calculator(**kwargs):
+    return Springs()
+"""
+
+
+@pytest.mark.parametrize("command", [
+    ["opt"], ["opt", "--opt-mode", "hess"], ["tsopt"], ["tsopt", "--opt-mode", "dimer"],
+    ["scan", "-s", "[(1,2,1.2)]"], ["path-opt"]])
+@pytest.mark.parametrize("kind", ["dlc", "redund"])
+def test_internal_coordinates_with_frozen_atoms_stop_before_the_calculation(tmp_path, command, kind):
+    from click.testing import CliRunner
+
+    from pdb2reaction.cli import cli
+
+    (tmp_path / "calc.py").write_text(CALC)
+    for name, shift in (("r.xyz", 0.0), ("p.xyz", 0.3)):
+        (tmp_path / name).write_text(f"3\n\nO 0 0 0\nH 0.95 0 0\nH -0.26 {0.9 + shift} 0\n")
+    (tmp_path / "c.yaml").write_text(f"geom:\n  coord_type: {kind}\n")
+    inputs = [str(tmp_path / "r.xyz")] + ([str(tmp_path / "p.xyz")] if command[0] == "path-opt" else [])
+    result = CliRunner().invoke(cli, [
+        *command, "-i", *inputs, "-q", "0", "-m", "1", "--freeze-atoms", "1", "--calc-file", str(tmp_path / "calc.py"),
+        "--config", str(tmp_path / "c.yaml"), "--out-dir", str(tmp_path / "out")])
+    assert result.exit_code != 0
+    assert f"'{kind}' cannot be used with frozen atoms, and 1 atoms are frozen" in result.output

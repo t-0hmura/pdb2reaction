@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 ### Breaking changes
 
 - With `--solvent` on an MLIP backend, the `--dft` single points of `all` now use the same solvent (SMD) unless `--dft-solvent` is given; they had been computed in the gas phase. If PySCF does not know the solvent name, the run stops before the calculation. `--dft-solvent none` keeps the gas phase.
+- `--coord-type dlc`, `redund` and `tric` now stop with an error when atoms are frozen, as the parents of link hydrogens are by default. The run could report convergence at a structure that is not a minimum.
 - `all --resume` and `--resume-segment` no longer accept an output directory of an earlier version, because its energies may not be comparable.
 
 ### Added
@@ -22,12 +23,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 Calculation:
 
 - GSM: wrong tangent of the climbing image when atoms are frozen.
-- DMF: frozen atoms of the inner images restrained to interpolated positions; atoms swapped when the end structures list them in a different order (now an error).
-- TS optimization: rotation of the whole structure followed when fewer than three atoms are frozen; `--flatten` skipped after a plateau stop with a reaction mode from the MEP.
-- Internal coordinates with frozen atoms: convergence reported at a structure that is not a minimum. Path optimization with frozen atoms now uses Cartesian coordinates.
+- DMF: frozen atoms of the inner images restrained to interpolated positions; atoms swapped when the end structures list the elements in a different order (now an error).
+- TS optimization: rotation of the whole structure followed when fewer than three atoms are frozen; `--flatten` skipped after a plateau stop with a reaction mode from the MEP; `--stop-plateau` ignored with `verify_saddle: false`.
 - Thermochemistry: linear molecules such as CO2 treated as nonlinear (up to 2.8 kcal/mol in the Gibbs energy). Atoms within 0.01 Å of one line now count as linear.
-- DFT: missing effective core potential with basis sets such as LANL2DZ and cc-pVTZ-PP, which gave meaningless energies.
-- `path-search` with three or more inputs: conformational changes counted across inputs, which could end the search too early.
+- DFT: missing effective core potential with basis sets such as LANL2DZ, cc-pVTZ-PP and, for Ce to Lu, def2, which gave meaningless energies. The run stops when PySCF has no potential for the basis set.
+- `path-search` with three or more inputs: conformational changes counted across inputs, which could end the search too early; first frame of each later pair missing in `mep_w_ref.pdb`.
 - Hessian-based `opt` with AnySolv: stop with an error.
 
 `all`:

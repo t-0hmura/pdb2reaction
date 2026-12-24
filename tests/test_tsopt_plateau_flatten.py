@@ -49,3 +49,21 @@ def test_flatten_runs_after_a_plateau_stop(tmp_path, monkeypatch, with_reference
     assert "starting RSIRFO flatten loop" in result.output, result.output
     assert "target mode sign never determined" not in result.output
     assert json.loads((tmp_path / "out" / "result.json").read_text())["n_imaginary_modes"] == 1
+
+
+@pytest.mark.parametrize("primary, moved_axis", [(None, 1), (0, 1), (1, 0)])
+def test_flatten_keeps_the_mode_that_the_optimizer_chose(monkeypatch, primary, moved_axis):
+    """Two imaginary modes, along x and y of one atom; the kept one must not move."""
+    import torch
+
+    from pdb2reaction.workflows import tsopt
+    from pysisyphus.Geometry import Geometry
+
+    geometry = Geometry(["H"], np.zeros(3))
+    monkeypatch.setattr(tsopt, "_calc_energy", lambda geom, *_a, **_k: -float(np.sum(geom.cart_coords ** 2)))
+    modes = torch.eye(3, dtype=torch.float64)
+    moved = tsopt._flatten_once_with_modes_for_geom(
+        geometry, np.array([1.0]), {}, np.array([-100.0, -50.0, 200.0]), modes, 5.0, 0.1, 0.0, 10, 0,
+        reference_mode=np.array([1.0, 0.0, 0.0]), primary_index=primary)
+    assert moved
+    assert np.flatnonzero(np.abs(geometry.cart_coords) > 1e-6).tolist() == [moved_axis]

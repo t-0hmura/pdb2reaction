@@ -99,14 +99,14 @@ n_imag が 1 でない場合や、モードが狙った反応の原子を動か�
 | 結果 | 試すこと |
 | --- | --- |
 | n_imag = 0 | 候補が鞍点から遠い状態です。経路探索や scan でよりよい候補を作ってください。`all` では `--refine-path` で再帰的な `path-search` を実行し、HEI を細かく求め直せます。増えた素過程のそれぞれに TS 最適化と IRC がかかるため、計算量は増えます |
-| n_imag ≥ 2 | 各モードの動きを確かめてください。計算資源が許せば、`--precision fp64` で最適化し直すことを推奨します。あるいは、虚振動を取り除く過程を加える `--flatten` を試すか、この候補で `--coord-type cart` / `dlc` を比べてください。HPC では、`--precision fp64` を使うことをお勧めします |
+| n_imag ≥ 2 | 各モードの動きを確かめてください。計算資源が許せば、`--precision fp64` で最適化し直すことを推奨します。あるいは、虚振動を取り除く過程を加える `--flatten` を試してください。HPC では、`--precision fp64` を使うことをお勧めします |
 | モードは 1 つだが動きが違う | どの原子が動くかを確かめ、狙った反応に近い候補から始めてください |
 
-例として、fp64 と DLC 座標で、flatten を有効にしてやり直す場合は次のようにします。
+例として、fp64 で、flatten を有効にしてやり直す場合は次のようにします。
 
 ```bash
 pdb2reaction tsopt -i ts_cand.pdb -q 0 -m 1 \
-    --precision fp64 --coord-type dlc --flatten --out-dir ./result_tsopt_retry
+    --precision fp64 --flatten --out-dir ./result_tsopt_retry
 ```
 
 別の対処は {ref}`TS が得られないとき <ja-ts-search-fails>` に、そのほかの失敗は [トラブルシューティング](troubleshooting.md) にあります。
@@ -162,7 +162,7 @@ result_tsopt/
 | `--dump-hess` | パス | `None` | final geometry の Hessian を `.npy` ファイルに保存（`freq`・`tsopt`・`irc` の `--read-hess` 用）。最後の Hessian を計算したときだけ書く |
 | `--precision` | `tf32` / `fp32` / `fp64` | バックエンドごと（`uma`: `fp32`、`orb`・`mace`: `fp64`） | バックエンドの精度。`mace` と `aimnet2` は `tf32` を、`aimnet2` は `fp64` を受け付けない（{ref}`MLIP バックエンド: 精度 <ja-precision-by-gpu-class>` を参照） |
 | `--compile/--no-compile` | フラグ | `False` | UMA・ORB のモデルを torch.compile する（`--hessian-calc-mode Analytical` ではしない）。最初の呼び出しは遅くなり、以降はわずかに速くなる |
-| `--coord-type` | `cart` / `redund` / `dlc` / `tric` | `cart` | 最適化に使う座標系：デカルト座標 / 冗長内部座標 / 非局在化内部座標（DLC）/ 並進・回転を含む内部座標（TRIC） |
+| `--coord-type` | `cart` / `redund` / `dlc` / `tric` | `cart` | 最適化に使う座標系：デカルト座標 / 冗長内部座標 / 非局在化内部座標（DLC）/ 並進・回転を含む内部座標（TRIC）。固定原子があるときは `cart` だけ |
 | `--config` | パス | `None` | コマンドラインのオプションより前に適用する YAML ファイル |
 | `--dump/--no-dump` | フラグ | `False` | 最適化の軌跡を書き出す |
 | `--out-json/--no-out-json` | フラグ | `False` | 結果の要約を `result.json` に出力（[JSON 出力の一覧](json-output.md)） |
