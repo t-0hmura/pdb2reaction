@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-## [0.11.0] — 2026-12-24
+## [0.11.0] — 2026-12-25
 
 ### Breaking changes
 
@@ -19,18 +19,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
-- Previously, the climbing image of GSM could take a wrong tangent when the model had frozen atoms. The tangent search now starts from the path direction and leaves the frozen atoms out.
-- Previously, TS optimization with RS-P-RFO, RS-I-RFO or TRIM could follow a rotation of the whole structure when fewer than three atoms were frozen, and end without an imaginary mode. The free rigid motions are now removed, as in `freq`.
-- Previously, DMF restrained the frozen atoms of the inner images to interpolated positions (up to 0.07 Å from the input in one model). They are now restrained to their positions in the end structures.
-- Previously, a linear molecule such as CO2 could be treated as nonlinear because of coordinate rounding or a slight bend after optimization, which changed its Gibbs energy by up to 2.8 kcal/mol. A molecule whose atoms lie within 0.01 Å of one line is now linear.
-- Previously, the MEP energy diagram could show wrong energies for the intermediates and the product when part of the path had no segment. It now shows the energies of the path structures.
-- Previously, `all --resume-segment` with another temperature, pressure or DFT setting could mix energies of different conditions in `rate_limiting_step` and the diagrams of all segments. It no longer does.
-- Previously, `all` stopped without the reason when a stage rejected an option. It now prints the reason.
-- Previously, in a PDB without the element column, hydrogens such as HO5' and 1HG2 and heme iron could be read as other elements, and a PDB whose atom count differed from its MASTER record stopped with an error. Both are now read correctly.
-- Previously, `extract` missed the +1 of an N terminus with hydrogens named H, H2 and H3, counted the charge of a residue that kept no atoms, and added two overlapping link hydrogens to AIB. These are fixed.
-- Previously, `extract` could swap atoms between mmCIF inputs when their names differ only after the fourth character. It now stops with an error.
-- Previously, `extract` kept the massless site of four-point waters. It is now left out.
-- Previously, Hessian-based `opt` with AnySolv could stop with an error. This is fixed.
+Calculation:
+
+- GSM: wrong tangent of the climbing image when atoms are frozen.
+- DMF: frozen atoms of the inner images restrained to interpolated positions; atoms swapped when the end structures list them in a different order (now an error).
+- TS optimization: rotation of the whole structure followed when fewer than three atoms are frozen; `--flatten` skipped after a plateau stop with a reaction mode from the MEP.
+- Internal coordinates with frozen atoms: convergence reported at a structure that is not a minimum. Path optimization with frozen atoms now uses Cartesian coordinates.
+- Thermochemistry: linear molecules such as CO2 treated as nonlinear (up to 2.8 kcal/mol in the Gibbs energy). Atoms within 0.01 Å of one line now count as linear.
+- DFT: missing effective core potential with basis sets such as LANL2DZ and cc-pVTZ-PP, which gave meaningless energies.
+- `path-search` with three or more inputs: conformational changes counted across inputs, which could end the search too early.
+- Hessian-based `opt` with AnySolv: stop with an error.
+
+`all`:
+
+- Energies of different conditions mixed after `--resume` with another `--solvent` (now an error) or `--resume-segment` with another temperature, pressure or DFT setting.
+- Barrier of zero with `irc.forward: false` or `irc.backward: false` (now an error).
+- Wrong intermediate and product energies in the MEP energy diagram, and values of one segment shown for the whole reaction in `summary.log`.
+- Two inputs with the same file name and no element column confused.
+- DFT grid level or solvent given only in `dft.pyscf` rejected.
+- Reason not printed when a stage rejects an option.
+
+Structures and charges:
+
+- Hydrogens such as HO5' and 1HG2 and heme iron read as other elements in a PDB without the element column.
+- Error for a PDB whose atom count differs from its MASTER record.
+- Charge of an N terminus with hydrogens named H, H2 and H3 (+1), of residues that keep no atoms or only their main chain (0), and of EU (+2; EU3 is +3).
+- `extract`: two overlapping link hydrogens on AIB, the massless site of four-point waters kept, and atoms swapped between mmCIF inputs whose names differ only after the fourth character (now an error).
 
 ## [0.10.3] — 2026-12-18
 
