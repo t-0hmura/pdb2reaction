@@ -141,6 +141,8 @@ def test_dft_yaml_nprocs_reports_a_click_validation_error() -> None:
 
 @pytest.mark.parametrize("basis, symbol, valence", [
     ("def2-svp", "Zn", 30), ("def2-tzvpd", "I", 25), ("ma-def2-tzvp", "I", 25), ("def2-mtzvp", "Ru", 16),
+    ("def2mtzvp", "Rb", 9), ("def2-svp", "Lu", 43), ("aug-cc-pvtz-pp", "I", 25), ("cc-pwcvtz-pp", "I", 25),
+    ("stuttgartrsc", "Zn", 20), ("ccecp-cc-pvdz", "I", 7), ("cc-pvtz", "Zn", 30),
     ("lanl2dz", "Zn", 12), ("LANL2DZ", "I", 7), ("cc-pvdz-pp", "Hg", 20), ("6-31g*", "Zn", 30), ("lanl2dz", "O", 8)])
 def test_each_basis_gets_the_ecp_it_was_made_for(basis, symbol, valence) -> None:
     gto = pytest.importorskip("pyscf.gto")
@@ -152,6 +154,15 @@ def test_each_basis_gets_the_ecp_it_was_made_for(basis, symbol, valence) -> None
     mol.spin = None
     mol.build()
     assert mol.nelectron == valence
+
+
+def test_a_valence_basis_without_a_known_ecp_stops() -> None:
+    pytest.importorskip("pyscf")
+    from pdb2reaction.core.dft_settings import automatic_ecp
+
+    with pytest.raises(click.BadParameter, match="effective core potential for I"):
+        automatic_ecp("pob-tzvp-rev2", ["C", "I"])
+    assert automatic_ecp("pob-tzvp-rev2", ["C", "Zn"]) is None
 
 
 def test_an_all_electron_basis_has_no_effective_ecp() -> None:
