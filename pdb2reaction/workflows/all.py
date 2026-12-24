@@ -9375,6 +9375,8 @@ def cli(
         summary["resumed_from_segment"] = int(resume_segment)
     else:
         summary.pop("resumed_from_segment", None)
+    if scan_diagnostics is None and resuming:
+        scan_diagnostics = (previous_root_summary or {}).get("scan")
     if scan_diagnostics is not None:
         summary["scan"] = scan_diagnostics
     path_optimizers.update(summary.get("path_optimizers", []))

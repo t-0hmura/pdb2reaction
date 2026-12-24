@@ -86,31 +86,13 @@ def _reject_redundant_backend_option(
         )
 
 
-def _def2_ecp_required(atoms, charge_by_symbol) -> bool:
-    """Return whether a def2 calculation contains an ECP-covered element.
-
-    Karlsruhe def2 ECPs start at Rb (Z=37). Passing the basis name through
-    PySCF's ``ecp=`` argument for an all-light-element system only emits one
-    misleading "ECP not found" warning per element.
-    """
-    for atom in atoms:
-        try:
-            symbol = atom[0] if isinstance(atom, (tuple, list)) else str(atom).split()[0]
-            if int(charge_by_symbol(str(symbol))) >= 37:
-                return True
-        except (IndexError, TypeError, ValueError):
-            continue
-    return False
-
-
 def _resolve_effective_ecp(
     requested_ecp: Any,
     configured_mol_ecp: Any,
     basis: str,
     atoms: Sequence[Any],
-    charge_by_symbol,
 ) -> Any:
-    """Resolve explicit, detailed-PySCF, and def2 automatic ECP ownership."""
+    """Resolve explicit, detailed-PySCF, and automatic ECP ownership."""
 
     if (
         requested_ecp is not None
@@ -123,12 +105,10 @@ def _resolve_effective_ecp(
     effective_ecp = requested_ecp
     if effective_ecp is None and configured_mol_ecp:
         effective_ecp = configured_mol_ecp
-    if (
-        effective_ecp is None
-        and basis.lower().startswith("def2")
-        and _def2_ecp_required(atoms, charge_by_symbol)
-    ):
-        effective_ecp = basis
+    if effective_ecp is None:
+        from pdb2reaction.core.dft_settings import automatic_ecp
+
+        effective_ecp = automatic_ecp(basis, [atom[0] for atom in atoms])
     return effective_ecp
 
 
@@ -946,7 +926,6 @@ def cli(
                 configured_mol_ecp,
                 basis,
                 atoms_list,
-                gto.charge,
             )
             _build_kw: Dict[str, Any] = dict(
                 atom=atoms_list,

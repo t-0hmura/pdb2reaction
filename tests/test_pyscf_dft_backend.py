@@ -427,9 +427,11 @@ def test_energy_only_dft_preserves_force_path_rounding(monkeypatch) -> None:
 def test_dft_retry_after_failed_geometry_invalidates_previous_result(monkeypatch):
     from pdb2reaction.backends import create_calculator
 
-    session = create_calculator(
+    # Keep the calculator: collecting it closes the session and empties its results.
+    calculator = create_calculator(
         backend="dft", dft_settings=_settings(save_scf_checkpoint=True),
-    ).session
+    )
+    session = calculator.session
     symbols = ["H", "H"]
     a = np.array([[0., 0., 0.], [0., 0., 0.74]])
     b = np.array([[0., 0., 0.], [0., 0., 0.85]])

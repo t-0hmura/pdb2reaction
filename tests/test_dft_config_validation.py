@@ -139,17 +139,19 @@ def test_dft_yaml_nprocs_reports_a_click_validation_error() -> None:
         resolve_dft_settings({"backend": "dft", "dft": {"nprocs": "many"}})
 
 
-def test_def2_ecp_is_only_auto_enabled_for_covered_elements() -> None:
-    from pdb2reaction.workflows.dft import _def2_ecp_required
+@pytest.mark.parametrize("basis, symbol, valence", [
+    ("def2-svp", "Zn", 30), ("def2-tzvpd", "I", 25), ("ma-def2-tzvp", "I", 25), ("def2-mtzvp", "Ru", 16),
+    ("lanl2dz", "Zn", 12), ("LANL2DZ", "I", 7), ("cc-pvdz-pp", "Hg", 20), ("6-31g*", "Zn", 30), ("lanl2dz", "O", 8)])
+def test_each_basis_gets_the_ecp_it_was_made_for(basis, symbol, valence) -> None:
+    gto = pytest.importorskip("pyscf.gto")
+    from pdb2reaction.core.dft_settings import automatic_ecp
 
-    atomic_numbers = {"H": 1, "C": 6, "O": 8, "Rb": 37, "I": 53}
-    charge = atomic_numbers.__getitem__
-
-    assert not _def2_ecp_required(
-        [("H", (0, 0, 0)), ("C", (0, 0, 1)), ("O", (0, 1, 0))],
-        charge,
-    )
-    assert _def2_ecp_required([("Rb", (0, 0, 0)), ("I", (0, 0, 3))], charge)
+    mol = gto.Mole()
+    mol.atom, mol.basis, mol.verbose = [(symbol, (0.0, 0.0, 0.0))], basis, 0
+    mol.ecp = automatic_ecp(basis, [symbol]) or {}
+    mol.spin = None
+    mol.build()
+    assert mol.nelectron == valence
 
 
 def test_detailed_pyscf_ecp_is_preserved_and_conflicts_fail_closed() -> None:
@@ -160,7 +162,6 @@ def test_detailed_pyscf_ecp_is_preserved_and_conflicts_fail_closed() -> None:
         {},
         "sto-3g",
         [("H", (0, 0, 0))],
-        lambda _symbol: 1,
     ) is None
 
     configured = {"I": "def2-tzvp"}
@@ -169,7 +170,6 @@ def test_detailed_pyscf_ecp_is_preserved_and_conflicts_fail_closed() -> None:
         configured,
         "def2-svp",
         [("I", (0, 0, 0))],
-        lambda _symbol: 53,
     )
     assert effective is configured
 
@@ -179,7 +179,6 @@ def test_detailed_pyscf_ecp_is_preserved_and_conflicts_fail_closed() -> None:
             configured,
             "def2-svp",
             [("I", (0, 0, 0))],
-            lambda _symbol: 53,
         )
 
 
