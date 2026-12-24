@@ -154,15 +154,15 @@ def test_each_basis_gets_the_ecp_it_was_made_for(basis, symbol, valence) -> None
     assert mol.nelectron == valence
 
 
-def test_detailed_pyscf_ecp_is_preserved_and_conflicts_fail_closed() -> None:
+def test_an_all_electron_basis_has_no_effective_ecp() -> None:
+    pytest.importorskip("pyscf")
     from pdb2reaction.workflows.dft import _resolve_effective_ecp
 
-    assert _resolve_effective_ecp(
-        None,
-        {},
-        "sto-3g",
-        [("H", (0, 0, 0))],
-    ) is None
+    assert _resolve_effective_ecp(None, {}, "sto-3g", [("H", (0, 0, 0))]) is None
+
+
+def test_detailed_pyscf_ecp_is_preserved_and_conflicts_fail_closed() -> None:
+    from pdb2reaction.workflows.dft import _resolve_effective_ecp
 
     configured = {"I": "def2-tzvp"}
     effective = _resolve_effective_ecp(
