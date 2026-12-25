@@ -39,7 +39,12 @@ from pysisyphus.optimizers.exceptions import OptimizationError, ZeroStepLength
 AtomKey = Tuple[str, str, str, str, str, str]
 
 # Local imports from the package
-from pdb2reaction.workflows.extract import _default_extract_outputs, extract_api
+from pdb2reaction.workflows.extract import (
+    _default_extract_outputs,
+    add_selection_options,
+    check_selection_options,
+    extract_api,
+)
 from pdb2reaction.workflows import path_search as _path_search
 from pdb2reaction.workflows import path_opt as _path_opt
 from pdb2reaction.workflows import tsopt as _tsopt
@@ -981,6 +986,7 @@ def _convert_scan_lists_to_model_indices(
     model_pdb: Path,
     *,
     one_based: bool = True,
+    selection: str = "radius",
 ) -> List[List[Tuple[Any, ...]]]:
     """
     Convert user-provided atom indices (based on the full input PDB) to model indices.
@@ -992,6 +998,11 @@ def _convert_scan_lists_to_model_indices(
     if not scan_lists_raw:
         return []
 
+    coverage_options = (
+        "--max-atoms or --selected-resn"
+        if selection == "rule"
+        else "--radius/--radius-het2het, --selected-resn, or set --no-exclude-backbone"
+    )
     full_atom_meta = load_pdb_atom_metadata(full_input_pdb)
     stages = _parse_scan_lists_literals(
         scan_lists_raw, atom_meta=full_atom_meta, one_based=one_based
@@ -1016,7 +1027,7 @@ def _convert_scan_lists_to_model_indices(
         raise click.BadParameter(
             f"--scan-lists #{stage_idx} tuple #{tuple_idx} ({side_label}) references atom index {idx_one_based} "
             f"(key {msg_key}) which is not present in the active site model after extraction. "
-            "Increase extraction coverage (e.g., --radius/--radius-het2het, --selected-resn, or set --no-exclude-backbone), "
+            f"Increase extraction coverage (e.g., {coverage_options}), "
             "or choose atoms that survive in the active site model."
         )
 
@@ -4349,6 +4360,8 @@ _ALL_PRIMARY_HELP_OPTIONS = frozenset(
         "--opt-mode",
         "--opt-mode-post",
         "--thresh",
+        "--selection",
+        "--max-atoms",
         "-r",
         "--radius",
         "--selected-resn",
@@ -4423,6 +4436,7 @@ _ALL_PRIMARY_HELP_OPTIONS = frozenset(
     help="Top-level output directory.",
 )
 # ===== Extractor knobs =====
+@add_selection_options
 @click.option(
     "-r",
     "--radius",
@@ -5145,6 +5159,9 @@ def cli(
     input_paths: Sequence[Path],
     center_spec: Optional[str],
     out_dir: Path,
+    selection: str,
+    max_atoms: int,
+    min_atoms: int,
     radius: float,
     radius_het2het: float,
     include_h2o: bool,
@@ -5328,6 +5345,7 @@ def cli(
     # echo still reported the value.
     if max_depth is not None and not refine_path:
         raise click.UsageError("--max-depth requires --refine-path.")
+    check_selection_options(ctx, selection, max_atoms, min_atoms)
 
     global _FREEZE_ATOMS_GLOBAL, _FREEZE_ATOMS_YAML
     from pdb2reaction.core.utils import (
@@ -6111,6 +6129,9 @@ def cli(
                     modified_residue=modified_residue or "",
                     ligand_charge=ligand_charge,
                     verbose=False,
+                    selection=selection,
+                    max_atoms=int(max_atoms),
+                    min_atoms=int(min_atoms),
                 )
             except click.ClickException:
                 raise
@@ -6131,6 +6152,7 @@ def cli(
                     one_based=(
                         True if scan_one_based is None else bool(scan_one_based)
                     ),
+                    selection=selection,
                 )
             _cs = _ex.get("charge_summary", {}) if isinstance(_ex, dict) else {}
             _q_total_raw = _cs.get("total_charge", None)
@@ -6446,6 +6468,9 @@ def cli(
                 modified_residue=modified_residue or "",
                 ligand_charge=ligand_charge,
                 verbose=True,  # extractor INFO now gated by the unified global -v level
+                selection=selection,
+                max_atoms=int(max_atoms),
+                min_atoms=int(min_atoms),
             )
         except Exception as e:
             raise click.ClickException(f"[all] Extractor failed: {e}")
@@ -6674,6 +6699,9 @@ def cli(
         "add_linkh": bool(add_linkh),
         "selected_resn": str(selected_resn or ""),
         "modified_residue": str(modified_residue or ""),
+        # Recorded for "rule" only, so that runs saved without these keys still resume.
+        **({"selection": selection, "max_atoms": int(max_atoms), "min_atoms": int(min_atoms)}
+           if selection == "rule" else {}),
         "ligand_charge": None if ligand_charge is None else str(ligand_charge),
         "freeze_links": bool(freeze_links_flag),
         "freeze_atoms": _freeze_atoms_for_log(),
@@ -8291,6 +8319,7 @@ def cli(
                 full_input_pdb,
                 scan_input_pdb,
                 one_based=scan_one_based_effective,
+                selection=selection,
             )
             _echo_detail(
                 "[all] Remapped --scan-lists indices from the full PDB to the active site model ordering."
