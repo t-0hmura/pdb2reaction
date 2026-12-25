@@ -28,6 +28,7 @@ from Bio.PDB import NeighborSearch
 from pysisyphus.constants import BOHR2ANG
 from pysisyphus.elem_data import COVALENT_RADII
 
+from pdb2reaction.io.bio_pdb import ResumedResidueBuilder
 from pdb2reaction.io.structure_formats import (
     CIF_SUFFIXES,
     CoordinateTemplate,
@@ -385,7 +386,7 @@ def cli(
     )
 
 
-class _ExtractStructureBuilder(PDB.StructureBuilder.StructureBuilder):
+class _ExtractStructureBuilder(ResumedResidueBuilder):
     """Use the PDB reader's element rules for blank element columns."""
 
     def init_atom(self, name, coord, b_factor, occupancy, altloc, fullname,

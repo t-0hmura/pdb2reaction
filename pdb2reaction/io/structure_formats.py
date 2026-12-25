@@ -84,6 +84,8 @@ class CoordinateTemplate:
     source_path: Path
     source_format: str
     reason: str
+    # The internal PDB has the input's chain IDs, so Bio.PDB lists it chain by chain.
+    keeps_chains: bool = False
 
     @property
     def natoms(self) -> int:
@@ -854,8 +856,8 @@ def pdb_real_field(value: float) -> str:
 
 def write_internal_pdb(
     records: Sequence[AtomSiteRecord], path: Path | str, *, keep_wrapped_ids: bool = False,
-) -> Sequence[AtomSiteRecord]:
-    """Write a safe internal PDB and return the records in output order."""
+) -> bool:
+    """Write a safe internal PDB in the order of the records; return whether it keeps the residue IDs."""
 
     path = Path(path)
     residue_order = list(dict.fromkeys(record.residue_key for record in records))
@@ -864,22 +866,11 @@ def write_internal_pdb(
             f"Structure has {len(residue_order)} residues; internal PDB bridge supports "
             f"at most {_MAX_RESIDUES:,}."
         )
-    residue_map = _wrapped_pdb_residue_ids(records) if keep_wrapped_ids else {}
-    if residue_map:
-        chain_rank = {}
-        for key in residue_order:
-            chain_rank.setdefault(residue_map[key][0], len(chain_rank))
-        residue_rank = {key: index for index, key in enumerate(residue_order)}
-        # Bio.PDB visits atoms grouped by chain and residue, even when the input
-        # revisits a chain. Keep the coordinate template in the same order.
-        records = sorted(records, key=lambda record: (
-            chain_rank[residue_map[record.residue_key][0]], residue_rank[record.residue_key],
-        ))
-    else:
-        residue_map = {
-            key: (chain, number, "")
-            for key, (chain, number) in zip(residue_order, _bridge_residue_ids(residue_order))
-        }
+    wrapped_ids = _wrapped_pdb_residue_ids(records) if keep_wrapped_ids else {}
+    residue_map = wrapped_ids or {
+        key: (chain, number, "")
+        for key, (chain, number) in zip(residue_order, _bridge_residue_ids(residue_order))
+    }
 
     internal_atom_names = _internal_atom_names(records)
     lines: list[str] = []
@@ -908,7 +899,7 @@ def write_internal_pdb(
         )
     lines.append("END\n")
     path.write_text("".join(lines), encoding="utf-8")
-    return records
+    return bool(wrapped_ids)
 
 
 def normalize_structure_to_pdb(
@@ -949,7 +940,7 @@ def normalize_structure_to_pdb(
         # Residues that reuse a number after other residues; the waters of one block do not count.
         runs = groupby(records, key=lambda record: record.residue_key[:-1])
         wrapped = any(next(run).residue_occurrence for _, run in runs)
-        records = write_internal_pdb(
+        keeps_chains = write_internal_pdb(
             records, internal, keep_wrapped_ids=source_format == "pdb" and wrapped,
         )
     except BaseException:
@@ -960,6 +951,7 @@ def normalize_structure_to_pdb(
         source_path=display_path,
         source_format=source_format,
         reason=reason,
+        keeps_chains=keeps_chains,
     )
     register_coordinate_template(internal, template)
     return internal, template, tmp_dir
@@ -969,6 +961,20 @@ def cleanup_normalized_structure(path: Path | str, tmp_dir: Optional[Path]) -> N
     unregister_coordinate_template(path)
     if tmp_dir is not None:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def records_in_biopython_order(template: CoordinateTemplate) -> list[AtomSiteRecord]:
+    """Return the records as Bio.PDB lists the internal PDB: chain by chain and residue by
+    residue, also when the file returns to an earlier chain or residue."""
+
+    chains: dict[str, int] = {}
+    residues: dict[tuple, int] = {}
+    ranks = []
+    for record in template.records:
+        chain = record.chain_id if template.keeps_chains else ""
+        residue = (record.residue_key, _biopython_pdb_residue_id(record)[1])
+        ranks.append((chains.setdefault(chain, len(chains)), residues.setdefault(residue, len(residues))))
+    return [template.records[index] for index in sorted(range(len(ranks)), key=ranks.__getitem__)]
 
 
 def attach_template_metadata(structure: Any, template: CoordinateTemplate) -> None:
@@ -981,16 +987,7 @@ def attach_template_metadata(structure: Any, template: CoordinateTemplate) -> No
             f"({template.natoms}) from {template.source_path}."
         )
     setattr(structure, "_p2r_coordinate_template", template)
-    # Bio.PDB lists the atoms residue by residue, also when the file gives some of them
-    # after other residues.
-    def residue_id(record: AtomSiteRecord) -> tuple:
-        return (record.residue_key, _biopython_pdb_residue_id(record)[1])
-
-    residue_rank: dict[tuple, int] = {}
-    for record in template.records:
-        residue_rank.setdefault(residue_id(record), len(residue_rank))
-    records = sorted(template.records, key=lambda record: residue_rank[residue_id(record)])
-    for atom, record in zip(atoms, records):
+    for atom, record in zip(atoms, records_in_biopython_order(template)):
         atom.xtra["p2r_atom_site"] = record
         residue = atom.get_parent()
         residue.xtra.setdefault("p2r_auth_chain", record.chain_id)

@@ -2592,8 +2592,9 @@ def _derive_charge_from_ligand_charge(
         return None
     try:
         from Bio import PDB
+        from pdb2reaction.io.bio_pdb import ResumedResidueBuilder
 
-        parser = PDB.PDBParser(QUIET=True)
+        parser = PDB.PDBParser(QUIET=True, structure_builder=ResumedResidueBuilder())
         complex_struct = parser.get_structure("complex", str(prepared.source_path))
         if prepared.structure_template is not None:
             attach_template_metadata(complex_struct, prepared.structure_template)

@@ -2309,3 +2309,122 @@ def test_waters_with_one_number_keep_the_atom_order_of_the_file(tmp_path):
                 if line.startswith(("ATOM  ", "HETATM"))] == [1.0, 2.0, 3.0, 4.0, 5.0]
     finally:
         prepared.cleanup()
+
+
+# Waters in file order: chain A, chain B, then chain A again with numbers that wrap.
+_REAPPEARING_CHAIN = [("A", 1, 0.0), ("B", 1, 4.0), ("A", 0, 9.0), ("A", 1, 15.0)]
+
+
+def _reappearing_chain_pdb(path, waters=_REAPPEARING_CHAIN, *, hydrogens_last=False, moved=None):
+    atoms = [(chain, number, name, [x + dx, dy, 0.0]) for chain, number, x in waters
+             for name, dx, dy in (("O", 0.0, 0.0), ("H1", 0.6, 0.76), ("H2", 0.6, -0.76))]
+    if moved:
+        atoms[moved[0] - 1][3][:] = moved[1]
+    if hydrogens_last:
+        atoms.sort(key=lambda atom: atom[2] != "O")
+    path.write_text("".join(
+        _audit_pdb_atom(i, f" {name:<3}", "HOH", chain, number, xyz, name[0])
+        for i, (chain, number, name, xyz) in enumerate(atoms, start=1)
+    ) + "END\n")
+    return path
+
+
+def _pdb_xyz(path):
+    return [tuple(float(line[k:k + 8]) for k in (30, 38, 46))
+            for line in Path(path).read_text().splitlines() if line.startswith(("ATOM  ", "HETATM"))]
+
+
+@pytest.mark.parametrize("hydrogens_last", [False, True])
+@pytest.mark.parametrize("waters", [_REAPPEARING_CHAIN, [("A", *water[1:]) for water in _REAPPEARING_CHAIN[1:]]],
+                         ids=["chain-reappears", "one-chain"])
+def test_wrapped_residue_numbers_keep_the_atom_order_of_the_file(tmp_path, waters, hydrogens_last):
+    from pdb2reaction.core.utils import prepare_input_structure
+    from pdb2reaction.workflows.extract import load_structure
+    from pdb2reaction.workflows.path_search import _merged_template
+
+    source = _reappearing_chain_pdb(tmp_path / "wrapped.pdb", waters, hydrogens_last=hydrogens_last)
+    prepared = prepare_input_structure(source)
+    try:
+        assert _pdb_xyz(prepared.geom_path) == _pdb_xyz(source)
+        assert [(r.x, r.y, r.z) for r in prepared.structure_template.records] == _pdb_xyz(source)
+        # The merged reference outputs are written by Bio.PDB.
+        merged = _merged_template([prepared.geom_path])
+        atoms = load_structure(str(source), "wrapped").get_atoms()
+        assert [(r.x, r.y, r.z) for r in merged.records] == [
+            pytest.approx(tuple(atom.coord), abs=1e-3) for atom in atoms]
+    finally:
+        prepared.cleanup()
+    # Bio.PDB groups the atoms by chain and residue; each still has its own record.
+    for atom in load_structure(str(source), "wrapped").get_atoms():
+        record = atom.xtra["p2r_atom_site"]
+        assert (record.x, record.y, record.z) == pytest.approx(tuple(atom.coord), abs=1e-3)
+        assert record.atom_name == atom.get_name()
+
+
+def test_freeze_atoms_and_outputs_use_the_atom_order_of_a_wrapped_pdb(tmp_path):
+    from click.testing import CliRunner
+    from pdb2reaction.cli import cli as root_cli
+
+    source = _reappearing_chain_pdb(tmp_path / "wrapped.pdb")
+    calculator = tmp_path / "shift.py"
+    calculator.write_text(  # pulls every atom 0.1 Å along x
+        "from ase.calculators.calculator import Calculator, all_changes\n"
+        "class Shift(Calculator):\n"
+        "    implemented_properties = ['energy', 'forces']\n"
+        "    start = None\n"
+        "    def calculate(self, atoms=None, properties=('energy',), system_changes=all_changes):\n"
+        "        super().calculate(atoms, properties, system_changes)\n"
+        "        if self.start is None:\n"
+        "            self.start = atoms.positions.copy()\n"
+        "        d = atoms.positions - self.start - [0.1, 0, 0]\n"
+        "        self.results = {'energy': 5 * (d ** 2).sum(), 'forces': -10 * d}\n"
+        "def get_calculator(**kwargs):\n"
+        "    return Shift()\n"
+    )
+    out = tmp_path / "opt"
+    result = CliRunner().invoke(root_cli, [
+        "opt", "-i", str(source), "-q", "0", "--calc-file", str(calculator),
+        "--freeze-atoms", "4,5,6", "--out-dir", str(out)])
+    assert result.exit_code == 0, result.output
+    moved = np.array(_pdb_xyz(out / "final_geometry.pdb")) - _pdb_xyz(source)
+    assert np.allclose(moved[3:6], 0.0, atol=2e-3)
+    assert np.allclose(np.delete(moved, (3, 4, 5), axis=0), [0.1, 0.0, 0.0], atol=1e-2)
+
+
+def test_bond_changes_pair_a_wrapped_pdb_with_one_numbered_without_repeats(tmp_path):
+    from click.testing import CliRunner
+    from pdb2reaction.cli import cli as root_cli
+
+    # Atom 5 (H1 of the chain B water) moves from O4 to O7.
+    reactant = _reappearing_chain_pdb(tmp_path / "R.pdb")
+    plain = [("A", 1, 0.0), ("B", 1, 4.0), ("A", 2, 9.0), ("A", 3, 15.0)]
+    products = [_reappearing_chain_pdb(tmp_path / f"P{i}.pdb", waters, moved=(5, (8.1, 0.3, 0.0)))
+                for i, waters in enumerate((_REAPPEARING_CHAIN, plain))]
+    for product in products:
+        result = CliRunner().invoke(root_cli, ["bond-summary", "-i", str(reactant), str(product)])
+        assert result.exit_code == 0, result.output
+        assert "H5-O7 : 4.465 Å --> 0.949 Å" in result.output
+        assert "O4-H5 : 0.968 Å --> 4.111 Å" in result.output
+
+
+@pytest.mark.parametrize("suffix", ["pdb", "cif"])
+def test_hydrogens_of_a_ligand_listed_after_other_residues_stay_in_the_model(tmp_path, suffix):
+    from pdb2reaction.workflows.extract import extract_api
+
+    rows = [("C1", "LIG", 200, 0.0, 0.0), ("O1", "LIG", 200, 1.4, 0.0), ("O", "HOH", 301, 3.6, 0.0),
+            ("O", "HOH", 302, 60.0, 0.0), ("H1", "LIG", 200, -0.6, 0.9), ("H2", "LIG", 200, -0.6, -0.9),
+            ("H1", "HOH", 301, 4.2, 0.7), ("H1", "HOH", 302, 60.6, 0.7)]
+    source = tmp_path / f"in.{suffix}"
+    if suffix == "cif":
+        _audit_cif(source, [("HETATM", name[0], name, resname, "A", number, x, y, 0, 0)
+                            for name, resname, number, x, y in rows])
+    else:
+        source.write_text("".join(
+            _audit_pdb_atom(i, f" {name:<3}", resname, "A", number, (x, y, 0), name[0])
+            for i, (name, resname, number, x, y) in enumerate(rows, start=1)) + "END\n")
+    output = tmp_path / "model.pdb"
+    summary = extract_api([str(source)], "LIG", [str(output)], radius=3.0, ligand_charge="LIG:-3")["charge_summary"]
+    model = [(line[17:20], line[12:16].strip()) for line in output.read_text().splitlines()
+             if line.startswith(("ATOM  ", "HETATM"))]
+    assert model == [("LIG", "C1"), ("LIG", "O1"), ("LIG", "H1"), ("LIG", "H2"), ("HOH", "O"), ("HOH", "H1")]
+    assert summary["total_charge"] == -3

@@ -6,7 +6,7 @@ from pdb2reaction.core.plotting import add_plot_option, plot_enabled
 
 from pdb2reaction.cli.completion import completion_guard, record_completion
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Callable
 
@@ -103,10 +103,12 @@ from pdb2reaction.io.summary import (
 )
 from pdb2reaction.io.trj2fig import run_trj2fig
 from pdb2reaction.io.path_mode_cache import write_path_mode_cache
+from pdb2reaction.io.bio_pdb import ResumedResidueBuilder
 from pdb2reaction.io.structure_formats import (
     attach_template_metadata,
     atom_site_from_biopython_atom,
     coordinate_template_for,
+    records_in_biopython_order,
     register_output_template_and_write_cif,
     residue_auth_identity,
 )
@@ -1691,7 +1693,7 @@ def _load_structures_and_chain_align(ref_paths: Sequence[Path]) -> Tuple[List[PD
     """
     Load all full templates and rigidly chain‑align them into the coordinate frame of the first template.
     """
-    parser = PDBParser(QUIET=True)
+    parser = PDBParser(QUIET=True, structure_builder=ResumedResidueBuilder())
     structs: List[PDB.Structure.Structure] = []
     for i, path in enumerate(ref_paths):
         structure = parser.get_structure(f"ref{i:02d}", str(path))
@@ -1731,7 +1733,7 @@ def _model_keys_from_pdb(model_pdb: Path) -> List[Tuple[str, str, str, str, str]
     """
     Return atom identity keys for a model PDB file.
     """
-    parser = PDBParser(QUIET=True)
+    parser = PDBParser(QUIET=True, structure_builder=ResumedResidueBuilder())
     st = parser.get_structure("model", str(model_pdb))
     template = coordinate_template_for(model_pdb)
     if template is not None:
@@ -1759,6 +1761,15 @@ def _coordinate_template_for_refs(
         if template is not None:
             return template
     return None
+
+
+def _merged_template(ref_pdbs: Sequence[Path], preferred_index: int = 0):
+    """The reference template in the atom order of the merged PDB files, which Bio.PDB writes."""
+
+    template = _coordinate_template_for_refs(ref_pdbs, preferred_index)
+    if template is None:
+        return None
+    return replace(template, records=tuple(records_in_biopython_order(template)))
 
 
 def _write_model_block(structure: PDB.Structure.Structure,
@@ -2009,7 +2020,7 @@ def _merge_final_and_write(final_images: List[Any],
     click.echo(f"[merge] Wrote concatenated full-system trajectory → '{final_path}'")
     final_cif = register_output_template_and_write_cif(
         final_path,
-        _coordinate_template_for_refs(ref_pdbs),
+        _merged_template(ref_pdbs),
     )
     if final_cif is not None:
         click.echo(f"[merge] Wrote concatenated full-system mmCIF → '{final_cif}'")
@@ -2060,7 +2071,7 @@ def _merge_final_and_write(final_images: List[Any],
             click.echo(f"[merge] Wrote per-segment merged trajectory → '{out_seg}'")
             seg_cif = register_output_template_and_write_cif(
                 out_seg,
-                _coordinate_template_for_refs(ref_pdbs, pi),
+                _merged_template(ref_pdbs, pi),
             )
             if seg_cif is not None:
                 click.echo(f"[merge] Wrote per-segment merged mmCIF → '{seg_cif}'")
@@ -2096,7 +2107,7 @@ def _merge_final_and_write(final_images: List[Any],
                 click.echo(f"[merge] Wrote merged HEI for segment → '{out_hei}'")
                 hei_cif = register_output_template_and_write_cif(
                     out_hei,
-                    _coordinate_template_for_refs(ref_pdbs, pi),
+                    _merged_template(ref_pdbs, pi),
                 )
                 if hei_cif is not None:
                     click.echo(f"[merge] Wrote merged HEI mmCIF → '{hei_cif}'")
