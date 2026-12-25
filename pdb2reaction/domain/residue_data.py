@@ -146,6 +146,9 @@ ION: Dict[str, int] = {
 
 WATER_RES = {"HOH", "WAT", "H2O", "DOD", "TIP", "TIP3", "SOL"}
 PROLINE_RESNAMES = frozenset({"PRO", "HYP", "DPR"})
+# End caps of a peptide chain. --selection rule counts all their atoms as main chain and
+# keeps the whole cap when a peptide unit reaches it.
+CAP_RESNAMES = frozenset({"ACE", "NME", "NHE"})
 
 # Type for cross-structure residue identity (chain, hetflag, resseq, icode, resname, occurrence)
 ResidueKey = Tuple[str, str, str, str, str, int]

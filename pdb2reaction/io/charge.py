@@ -209,6 +209,7 @@ def compute_charge_summary(structure,
                            keep_ncap_ids: Set[Tuple] | None = None,
                            keep_ccap_ids: Set[Tuple] | None = None,
                            *,
+                           neutral_ids: Set[Tuple] | None = None,
                            amino_acids: Mapping[str, int] = AMINO_ACIDS) -> Dict[str, Any]:
     """
     Compute model charge summary.
@@ -221,6 +222,8 @@ def compute_charge_summary(structure,
         Residues included in the model.
     substrate_ids : set[tuple]
         Residues designated as substrate.
+    neutral_ids : set[tuple] | None
+        Amino acids of which the model keeps only the main chain; their side-chain charge is not counted.
     ligand_charge : float | str | dict[str,float] | None
         - float: total charge to assign across **unknown residues** (preferring unknown substrate).
         - str  : numeric string (total) or mapping like 'GPP:-3,SAM:1' (per‑resname).
@@ -238,6 +241,7 @@ def compute_charge_summary(structure,
     """
     keep_ncap_ids = keep_ncap_ids or set()
     keep_ccap_ids = keep_ccap_ids or set()
+    neutral_ids = neutral_ids or set()
     terminal_corrections: List[Tuple[str, Any, int]] = []
 
     per_map: Dict[Tuple, float] = {}
@@ -259,11 +263,13 @@ def compute_charge_summary(structure,
             q = 0.0
         elif rn in amino_acids:
             q = float(amino_acids[rn])
-            if q == AMINO_ACIDS.get(rn) and rn not in {"NTER", "CTER"} and (
-                {a.get_name() for a in res} <= _MAIN_CHAIN_ATOMS
+            if rn not in {"NTER", "CTER"} and (
+                fid in neutral_ids
+                or (q == AMINO_ACIDS.get(rn) and {a.get_name() for a in res} <= _MAIN_CHAIN_ATOMS)
             ):
                 q = 0.0  # main-chain piece without its charged side chain (pdb2pocket models)
-            if rn in {"HIS", "HID", "HIE"} and q == 0 and {"HD1", "HE2"} <= {a.get_name() for a in res}:
+            if (rn in {"HIS", "HID", "HIE"} and q == 0 and fid not in neutral_ids
+                    and {"HD1", "HE2"} <= {a.get_name() for a in res}):
                 _echo_warning(
                     "[extract] %s has HD1 and HE2; counted 0 by its name (HIP counts +1).",
                     _fmt_res_id(res),
