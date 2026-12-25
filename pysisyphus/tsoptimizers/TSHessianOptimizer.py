@@ -1674,15 +1674,20 @@ class TSHessianOptimizer(HessianOptimizer):
         quasi-Newton update. Without free rigid motions H itself is returned.
         """
         geometry = self.geometry
-        if geometry.internal or geometry.coord_type not in ("cart", "cartesian"):
+        internal = geometry.internal
+        if internal:
+            # Internal coordinates hold rigid motions only relative to frozen atoms.
+            if not internal.hybrid_for_frozen:
+                return H
+        elif geometry.coord_type not in ("cart", "cartesian"):
             return H
         n_atoms = len(geometry.atoms)
         dofs = np.arange(3 * n_atoms)
-        if self.using_active_dofs:
+        if self.using_active_dofs and not internal:
             dofs = np.asarray(self.active_dof_indices, dtype=int).reshape(-1)
         if (
             dofs.size == 0
-            or dofs.size != H.shape[0]
+            or (dofs.size != H.shape[0] and not internal)
             or np.unique(dofs).size != dofs.size
             or dofs.min() < 0
             or dofs.max() >= 3 * n_atoms
@@ -1699,7 +1704,13 @@ class TSHessianOptimizer(HessianOptimizer):
         )
         if basis.shape[1] == 0:
             return H
-        basis = basis[torch.as_tensor(dofs)]
+        if internal:
+            columns = np.asarray(internal.B).dot(np.asarray(basis))
+            if columns.shape[0] != H.shape[0]:
+                return H
+            basis = torch.from_numpy(np.linalg.qr(columns)[0])
+        else:
+            basis = basis[torch.as_tensor(dofs)]
         if isinstance(H, torch.Tensor):
             return project_hessian_inplace(H.clone(), basis)
         projected = np.array(H, copy=True)
