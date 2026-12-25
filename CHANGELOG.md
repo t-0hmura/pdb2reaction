@@ -26,9 +26,9 @@ Calculation:
 - TS optimization: rotation of the whole structure followed when fewer than three atoms are frozen; `--flatten` skipped after a plateau stop with a reaction mode from the MEP; `--stop-plateau` ignored with `verify_saddle: false`.
 - Internal coordinates (`--coord-type dlc`, `redund` and `tric`) with frozen atoms: false convergence at structures that are not minima, or a stop with an error. The coordinates now include the Cartesian coordinates of the movable atoms (HDLC), and convergence is also checked on their Cartesian forces.
 - `--coord-type tric`: undefined rotational coordinates for linear fragments.
-- `path-opt` and `path-search` with `--coord-type dlc`: coordinates of end structures with different bonds mixed, which could report a converged path with a wrong barrier.
+- `path-opt` and `path-search` with `--coord-type dlc`: coordinates mixed between end structures with different bonds, which could produce a converged path with an incorrect barrier.
 - Thermochemistry: linear molecules such as CO2 treated as nonlinear, which changed their Gibbs energy. Molecules with all atoms within 0.01 Å of a single line are now treated as linear.
-- DFT: missing effective core potentials with basis sets such as LANL2DZ, cc-pVTZ-PP and def2 (Ce to Lu), which produced meaningless energies. The run now stops when PySCF has no potential for such a basis set.
+- DFT: missing effective core potentials (ECPs) with basis sets such as LANL2DZ, cc-pVTZ-PP and def2 (Ce to Lu), which produced meaningless energies. The matching ECPs are now applied, and the run stops when PySCF lacks the required ECP.
 - `path-search` with three or more inputs: conformational changes counted across inputs, which could end the search too early; first frame of each later pair missing in `mep_w_ref.pdb`.
 - Hessian-based `opt` with AnySolv: stop with an error.
 
