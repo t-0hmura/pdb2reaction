@@ -958,7 +958,16 @@ def attach_template_metadata(structure: Any, template: CoordinateTemplate) -> No
             f"({template.natoms}) from {template.source_path}."
         )
     setattr(structure, "_p2r_coordinate_template", template)
-    for atom, record in zip(atoms, template.records):
+    # Bio.PDB lists the atoms residue by residue, also when the file gives some of them
+    # after other residues.
+    def residue_id(record: AtomSiteRecord) -> tuple:
+        return (record.residue_key, _biopython_pdb_residue_id(record)[1])
+
+    residue_rank: dict[tuple, int] = {}
+    for record in template.records:
+        residue_rank.setdefault(residue_id(record), len(residue_rank))
+    records = sorted(template.records, key=lambda record: residue_rank[residue_id(record)])
+    for atom, record in zip(atoms, records):
         atom.xtra["p2r_atom_site"] = record
         residue = atom.get_parent()
         residue.xtra.setdefault("p2r_auth_chain", record.chain_id)
