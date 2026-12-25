@@ -614,6 +614,13 @@ python assert_release_result.py hessian-dump test86_dimer --hessian-file test86_
 pdb2reaction irc -i test86_dimer/final_geometry.pdb -q 0 --read-hess test86_dimer/ts_hessian.npy --max-cycles 2 --out-json --out-dir test86_irc > test86_irc.out 2>&1
 python assert_release_result.py hessian-read test86_irc >> test86_irc.out 2>&1
 
+# test87: internal coordinates with frozen atoms, optimized to convergence, and a path with them.
+for test87_type in dlc redund; do
+  pdb2reaction opt -i r.pdb -q -1 --opt-mode hess --coord-type "$test87_type" --freeze-atoms 1,3 --max-cycles 300 --thresh gau_loose --out-dir "test87_opt_$test87_type" > "test87_opt_$test87_type.out" 2>&1
+  python check_frozen_atoms.py r.pdb "test87_opt_$test87_type/final_geometry.pdb" 1,3 test87 >> "test87_opt_$test87_type.out" 2>&1
+done
+python run_limited.py pdb2reaction path-opt -i r.pdb p.pdb -q -1 --coord-type dlc --freeze-atoms 1,3 --max-nodes 5 --max-cycles-gsm 10 --no-preopt --out-dir test87_path_dlc > test87_path_dlc.out 2>&1
+
 # Numerical analytical-vs-FD agreement for every backend installed in the
 # default strict environment. MACE/AIMNet2 use this same required wrapper in
 # their dependency-isolated cluster environments.
