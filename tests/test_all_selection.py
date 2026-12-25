@@ -121,3 +121,11 @@ def test_recorded_settings_of_the_radius_selection_keep_their_keys(tmp_path, mon
 
     assert _resume(tmp_path, monkeypatch, ["--selection", "rule"]).exit_code != 0
     assert _resume(tmp_path, monkeypatch, ["--selection", "radius"]).exit_code == 0
+
+
+@pytest.mark.parametrize("extra", [["--dry-run"], []], ids=["dry-run", "run"])
+def test_all_reports_centers_above_the_atom_limit_as_a_usage_error(tmp_path, monkeypatch, extra):
+    result = _run(tmp_path, monkeypatch, ["--tsopt", "--selection", "rule", "--max", "1", *extra])
+    assert result.exit_code == 2
+    assert result.output.splitlines()[-1] == (
+        "Error: The centers and --selected-resn alone give 2 atoms, more than --max-atoms 1.")

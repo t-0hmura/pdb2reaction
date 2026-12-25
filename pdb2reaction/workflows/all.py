@@ -40,6 +40,7 @@ AtomKey = Tuple[str, str, str, str, str, str]
 
 # Local imports from the package
 from pdb2reaction.workflows.extract import (
+    AtomLimitError,
     _default_extract_outputs,
     add_selection_options,
     check_selection_options,
@@ -6135,6 +6136,8 @@ def cli(
                 )
             except click.ClickException:
                 raise
+            except AtomLimitError as e:
+                raise click.UsageError(str(e))
             except Exception as e:
                 raise click.ClickException(f"[all] --dry-run extract pre-check failed: {e}")
             _raise_if_uncapped_boundaries(_ex)
@@ -6472,6 +6475,8 @@ def cli(
                 max_atoms=int(max_atoms),
                 min_atoms=int(min_atoms),
             )
+        except AtomLimitError as e:
+            raise click.UsageError(str(e))
         except Exception as e:
             raise click.ClickException(f"[all] Extractor failed: {e}")
 
