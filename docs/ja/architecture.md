@@ -262,7 +262,7 @@ CI が求めるマーカーは次の 3 つです:
 | マーカー | ルール | 実装のファイル |
 |---|---|---|
 | 4 | gpu4pyscf `rks_lowmem` を使う条件（閉殻・GPU・低メモリ）の guard | `pdb2reaction/core/dft_settings.py` |
-| 5 | def2 系の基底への ECP の自動追加（auto-ECP injection） | `pdb2reaction/workflows/dft.py` |
+| 5 | 基底に対応する ECP の自動設定 | `pdb2reaction/workflows/dft.py` |
 | 7 | Dimer の flatten ループでの active Hessian ブロックの Bofill 更新（`_bofill_update_active`）。advanced indexing は in-place の `+=` ではなく代入で書く。オプティマイザ自体の Bofill 更新は `pysisyphus/optimizers/hessian_updates.py` にある | `pdb2reaction/workflows/tsopt.py` |
 
 これらのいずれかを編集するには、コミットメッセージの先頭の `[CHEMISTRY-RULE:N]`、メンテナの承認、該当する回帰テスト、記録を残した定期の数値ベンチマークが必要です。`CONTRIBUTING.md` §4.1 と §5 を参照してください。

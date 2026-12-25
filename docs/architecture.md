@@ -270,7 +270,7 @@ CI requires these three markers:
 | marker | rule | host file |
 |---|---|---|
 | 4 | gpu4pyscf `rks_lowmem` closed-shell/GPU/lowmem guard | `pdb2reaction/core/dft_settings.py` |
-| 5 | def2 family auto-ECP injection | `pdb2reaction/workflows/dft.py` |
+| 5 | Automatic ECP of the basis set | `pdb2reaction/workflows/dft.py` |
 | 7 | Bofill update of the active Hessian block in the Dimer flatten loop (`_bofill_update_active`), written as an advanced-indexing assignment, not in-place `+=`; the optimizers' own Bofill update is in `pysisyphus/optimizers/hessian_updates.py` | `pdb2reaction/workflows/tsopt.py` |
 
 Editing any of these requires the `[CHEMISTRY-RULE:N]` commit prefix, maintainer

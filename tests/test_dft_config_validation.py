@@ -143,7 +143,9 @@ def test_dft_yaml_nprocs_reports_a_click_validation_error() -> None:
     ("def2-svp", "Zn", 30), ("def2-tzvpd", "I", 25), ("ma-def2-tzvp", "I", 25), ("def2-mtzvp", "Ru", 16),
     ("def2mtzvp", "Rb", 9), ("def2-svp", "Lu", 43), ("aug-cc-pvtz-pp", "I", 25), ("cc-pwcvtz-pp", "I", 25),
     ("stuttgartrsc", "Zn", 20), ("ccecp-cc-pvdz", "I", 7), ("cc-pvtz", "Zn", 30),
-    ("lanl2dz", "Zn", 12), ("LANL2DZ", "I", 7), ("cc-pvdz-pp", "Hg", 20), ("6-31g*", "Zn", 30), ("lanl2dz", "O", 8)])
+    ("lanl2dz", "Zn", 12), ("LANL2DZ", "I", 7), ("cc-pvdz-pp", "Hg", 20), ("6-31g*", "Zn", 30), ("lanl2dz", "O", 8),
+    ("ccECP-He-cc-pVDZ", "Cl", 15), ("ccecp-reg-cc-pvdz", "Li", 3), ("ccecp28-cc-pvdz", "In", 21),
+    ("ccecp36-cc-pvdz", "Sr", 2), ("bfd-vdz", "O", 6), ("unc-def2-svp", "I", 25)])
 def test_each_basis_gets_the_ecp_it_was_made_for(basis, symbol, valence) -> None:
     gto = pytest.importorskip("pyscf.gto")
     from pdb2reaction.core.dft_settings import automatic_ecp
@@ -162,6 +164,8 @@ def test_a_valence_basis_without_a_known_ecp_stops() -> None:
 
     with pytest.raises(click.BadParameter, match="effective core potential for I"):
         automatic_ecp("pob-tzvp-rev2", ["C", "I"])
+    with pytest.raises(click.BadParameter, match="effective core potential for Cu"):
+        automatic_ecp("cc-pvdz-pp-nr", ["Cu"])
     assert automatic_ecp("pob-tzvp-rev2", ["C", "Zn"]) is None
 
 
