@@ -10,42 +10,42 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Breaking changes
 
-- With `--solvent` on an MLIP backend, the `--dft` single points of `all` now use the same solvent (SMD) unless `--dft-solvent` is given; they had been computed in the gas phase. If PySCF does not know the solvent name, the run stops before the calculation. `--dft-solvent none` keeps the gas phase.
-- `all --resume` and `--resume-segment` no longer accept an output directory of an earlier version, because its energies may not be comparable.
+- With `--solvent` on an MLIP backend, the `--dft` single-point calculations of `all` now use the same solvent (SMD) by default instead of the gas phase. `--dft-solvent` selects another solvent, and `--dft-solvent none` keeps the gas phase. If PySCF does not recognize the solvent name, the run stops before the calculation.
+- `all --resume` and `--resume-segment` no longer accept output directories from earlier versions, because energies may not be comparable.
 
 ### Added
 
-- The MLIP weights can now be read from shared directories named by the environment variable `PDB2REACTION_MODEL_DIR` (several joined with `:`). For UMA, ORB, MACE and AIMNet2, a model whose downloaded file is in `<dir>/<backend>/` or `<dir>/` is loaded from there, with no download and, for UMA, no Hugging Face login; other models are downloaded as before. The run prints `[backend] Using local weights: <path>`, and the model name in the output does not change.
+- MLIP weights can now be loaded from shared directories listed in the environment variable `PDB2REACTION_MODEL_DIR` (`:`-separated). For UMA, ORB, MACE and AIMNet2, a downloaded model file in `<dir>/<backend>/` or `<dir>/` is loaded from there, without a download or, for UMA, a Hugging Face login; other models are downloaded as before. The run prints `[backend] Using local weights: <path>`, and the model name in the output does not change.
 
 ### Fixed
 
 Calculation:
 
-- GSM: wrong tangent of the climbing image when atoms are frozen.
-- DMF: frozen atoms of the inner images restrained to their positions in the initial path instead of the end structures; atoms swapped when the end structures list the elements in a different order (now an error).
+- GSM: incorrect climbing-image tangent when atoms are frozen.
+- DMF: frozen atoms of the intermediate images restrained to their positions in the initial path instead of the end structures; atoms swapped when the end structures list the elements in different orders (now an error).
 - TS optimization: rotation of the whole structure followed when fewer than three atoms are frozen; `--flatten` skipped after a plateau stop with a reaction mode from the MEP; `--stop-plateau` ignored with `verify_saddle: false`.
-- Internal coordinates (`--coord-type dlc`, `redund` and `tric`) with frozen atoms: convergence reported at a structure that is not a minimum, or a stop with an error. The coordinates now include the Cartesian ones of the movable atoms (HDLC), and the convergence test reads the Cartesian forces.
-- `--coord-type tric`: undefined rotation of linear fragments.
-- Thermochemistry: linear molecules such as CO2 treated as nonlinear, which changed their Gibbs energy. Atoms within 0.01 Å of one line now count as linear.
-- DFT: missing effective core potential with basis sets such as LANL2DZ, cc-pVTZ-PP and, for Ce to Lu, def2, which gave meaningless energies. The run stops when PySCF has no potential for the basis set.
+- Internal coordinates (`--coord-type dlc`, `redund` and `tric`) with frozen atoms: false convergence at structures that are not minima, or a stop with an error. The coordinates now include the Cartesian coordinates of the movable atoms (HDLC), and convergence is also checked on their Cartesian forces.
+- `--coord-type tric`: undefined rotational coordinates for linear fragments.
+- Thermochemistry: linear molecules such as CO2 treated as nonlinear, which changed their Gibbs energy. Molecules with all atoms within 0.01 Å of a single line are now treated as linear.
+- DFT: missing effective core potentials with basis sets such as LANL2DZ, cc-pVTZ-PP and def2 (Ce to Lu), which produced meaningless energies. The run now stops when PySCF has no potential for the basis set.
 - `path-search` with three or more inputs: conformational changes counted across inputs, which could end the search too early; first frame of each later pair missing in `mep_w_ref.pdb`.
 - Hessian-based `opt` with AnySolv: stop with an error.
 
 `all`:
 
 - Energies of different conditions mixed after `--resume` with another `--solvent` (now an error) or `--resume-segment` with another temperature, pressure or DFT setting.
-- Barrier of zero with `--tsopt` and `irc.forward: false` or `irc.backward: false` (now an error).
-- Wrong intermediate and product energies in the MEP energy diagram, and values of one segment shown for the whole reaction in `summary.log`.
+- Zero barrier with `--tsopt` and `irc.forward: false` or `irc.backward: false` (now an error).
+- Incorrect intermediate and product energies in the MEP energy diagram, and values of one segment reported for the full reaction in `summary.log`.
 - Two inputs with the same file name and no element column confused.
 - DFT grid level or solvent given only in `dft.pyscf` rejected.
 - Reason not printed when a stage rejects an option.
 
 Structures and charges:
 
-- Hydrogens such as HO5' and 1HG2 and heme iron read as other elements in a PDB without the element column.
-- Error for a PDB whose atom count differs from its MASTER record.
-- Charge of an N terminus with hydrogens named H, H2 and H3 (+1), of residues that keep no atoms or only their main chain (0), and of EU (+2; EU3 is +3).
-- `extract`: two overlapping link hydrogens on AIB, the massless site of four-point waters kept, and atoms swapped between mmCIF inputs whose names differ only after the fourth character (now an error).
+- Heme iron and hydrogens such as `HO5'` and `1HG2` read as other elements in PDB files without an element column.
+- Error for PDB files whose atom count differs from the `MASTER` record.
+- Incorrect charge of N termini with hydrogens `H`, `H2` and `H3` (now +1), of residues that keep no atoms or only their main chain (now 0), and of `EU` (now +2; `EU3` is +3).
+- `extract`: two overlapping link hydrogens on `AIB`; massless site of four-point waters kept; atoms swapped between mmCIF inputs whose names differ only after the fourth character (now an error).
 
 ## [0.10.3] — 2026-12-18
 

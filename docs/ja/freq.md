@@ -50,7 +50,7 @@ pdb2reaction freq -i ts_or_min.pdb -q 0 -m 1 \
 2. **Hessian 評価モード**:
 `--hessian-calc-mode` で `FiniteDifference`（有限差分、デフォルト）または `Analytical`（解析的）を選択します。
 3. **熱化学（QRRHO）**:
-振動数に、低振動数のエントロピーを補正する QRRHO 法をローター閾値 100 cm⁻¹ で適用し、ギブズ自由エネルギー補正 `G_corr` を求めます。ギブズエネルギー G は E + `G_corr`（E は電子エネルギー）で、正の振動数による振動の項のほか、構造全体の並進と回転の項を常に含めます。端末の熱化学の要約では、`Gibbs Free Energy Correction (G_corr)` と `Gibbs Free Energy (G = E + G_corr)` の行に、`G_corr` と G が Hartree 単位で出ます。`--dump` では `thermoanalysis.yaml` に、`--out-json` では `result.json` の `thermochemistry` にも書き出し、G の欄は `sum_EE_and_thermal_free_energy_ha` です。点群と回転対称数は構造から自動で判定し、回転対称数は YAML の `thermo.symmetry_number` で上書きできます。すべての原子が 1 本の直線から 0.01 Å 以内にある分子は、直線分子として扱います。
+低振動数のエントロピーを補正する QRRHO 法（ローター閾値 100 cm⁻¹）を振動数に適用し、ギブズ自由エネルギー補正 `G_corr` を求めます。ギブズエネルギー G は E + `G_corr`（E は電子エネルギー）で、正の振動数による振動項のほか、構造全体の並進・回転項を常に含みます。端末に表示される熱化学の要約では、`Gibbs Free Energy Correction (G_corr)` と `Gibbs Free Energy (G = E + G_corr)` の行に、`G_corr` と G が Hartree 単位で出力されます。`--dump` 指定時は `thermoanalysis.yaml` に、`--out-json` 指定時は `result.json` の `thermochemistry` にも書き出されます（G の項目名は `sum_EE_and_thermal_free_energy_ha`）。点群と回転対称数は構造から自動判定され、回転対称数は YAML の `thermo.symmetry_number` で上書きできます。すべての原子が 1 本の直線から 0.01 Å 以内にある分子は、直線分子として扱います。
 4. **振動モードの書き出し**:
 虚振動側または低振動数側から順に、`--max-write` の本数まで原子振動アニメーションを出力します。
 
