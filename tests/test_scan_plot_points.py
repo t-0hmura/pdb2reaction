@@ -87,7 +87,7 @@ def _run_grid_scan(tmp_path, monkeypatch, command, scan_lists, *, converged=True
     module = scan2d if command == "scan2d" else scan3d
     monkeypatch.setattr(module, "create_calculator", lambda **kwargs: _ConstantScanCalculator())
     monkeypatch.setattr(module, "make_sopt_optimizer", _restraint_reaching_optimizer(converged))
-    monkeypatch.setattr(scan2d, "write_plotly_image", lambda *args, **kwargs: None)
+    monkeypatch.setattr(scan2d, "write_figure", lambda *args, **kwargs: None)
     structure = tmp_path / "system.pdb"
     _write_structure(structure, 4 if command == "scan2d" else 6)
     out_dir = tmp_path / "out"

@@ -46,7 +46,7 @@ dependencies = [
     "pyyaml",
     "click",
     "plotly>=6.1.1",
-    "kaleido",
+    "matplotlib>=3.7",
 
     # pysisyphus dependencies (bundled)
     "autograd",
@@ -107,6 +107,7 @@ ci = [
     "sympy",
     "scikit-learn",
     "pandas",
+    "matplotlib",
     "plotly",
     "ipywidgets",
     "pytest",

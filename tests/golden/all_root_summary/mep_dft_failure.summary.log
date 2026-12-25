@@ -137,18 +137,20 @@ Multiplicity (2S+1): 1
   out/
   ├─ segments/
   │  └─ seg_01/
+  │     ├─ freq/  # Vibrational modes and thermochemistry of R, TS and P
   │     ├─ irc/
   │     │  ├─ finished_irc_trj.xyz
   │     │  └─ irc_plot.png
+  │     ├─ structures/  # R/TS/P as XYZ and PDB, and the IRC ends before optimization (*_irc)
   │     ├─ ts/
   │     │  ├─ final_geometry.pdb
   │     │  ├─ final_geometry.xyz
   │     │  └─ result.json
   │     ├─ energy_diagram_G_MLIP.png
   │     ├─ energy_diagram_MLIP.png
-  │     ├─ product.pdb
-  │     ├─ reactant.pdb
-  │     └─ ts.pdb
+  │     ├─ seg_01_product.pdb
+  │     ├─ seg_01_reactant.pdb
+  │     └─ seg_01_ts.pdb
   ├─ energy_diagram_G_MLIP_all.png  # MLIP Gibbs R–TS–P (all segments)
   ├─ energy_diagram_MEP.png  # Compressed MEP diagram
   ├─ energy_diagram_MLIP_all.png  # MLIP R–TS–P energies (all segments)

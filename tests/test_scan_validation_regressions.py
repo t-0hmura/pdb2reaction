@@ -258,7 +258,7 @@ def test_scan2d_png_export_failure_is_a_note(tmp_path, monkeypatch) -> None:
 
     monkeypatch.setattr(scan2d, "create_calculator", lambda **kwargs: _ConstantScanCalculator())
     monkeypatch.setattr(scan2d, "make_sopt_optimizer", _restraint_reaching_optimizer)
-    monkeypatch.setattr(scan2d, "write_plotly_image", _no_png)
+    monkeypatch.setattr(scan2d, "write_figure", _no_png)
     structure = tmp_path / "system.pdb"
     structure.write_text(
         "HETATM    1  C1  LIG A   1       0.000   0.000   0.000  1.00  0.00           C\n"
@@ -310,7 +310,7 @@ def test_scan3d_html_is_responsive_and_scan2d_keeps_its_fixed_size_and_native_pr
     workflow = scan2d if command == "scan2d" else scan3d
     monkeypatch.setattr(workflow, "create_calculator", lambda **kwargs: _ConstantScanCalculator())
     monkeypatch.setattr(workflow, "make_sopt_optimizer", _restraint_reaching_optimizer)
-    monkeypatch.setattr(scan2d, "write_plotly_image", lambda *args, **kwargs: None)
+    monkeypatch.setattr(scan2d, "write_figure", lambda *args, **kwargs: None)
     structure = tmp_path / "system.pdb"
     structure.write_text(
         "".join(

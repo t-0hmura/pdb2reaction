@@ -562,14 +562,10 @@ def test_energy_diagram_metadata_does_not_claim_failed_png(
 ) -> None:
     from pdb2reaction.workflows import all as all_workflow
 
-    class FailingFigure:
-        def update_layout(self, **kwargs) -> None:
-            pass
-
-    monkeypatch.setattr(all_workflow, "build_energy_diagram", lambda **kwargs: FailingFigure())
+    monkeypatch.setattr(all_workflow, "build_energy_diagram", lambda **kwargs: object())
     monkeypatch.setattr(
         all_workflow,
-        "write_plotly_image",
+        "write_figure",
         lambda *args, **kwargs: (_ for _ in ()).throw(
             RuntimeError("renderer unavailable")
         ),

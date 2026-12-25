@@ -56,7 +56,7 @@ jobs:
           pip install click pyyaml 'numpy>=2.0,<2.5' biopython scipy 'ase>=3.26.0' \
             autograd dask distributed h5py fabric jinja2 joblib \
             matplotlib natsort psutil rmsd sympy scikit-learn \
-            pandas tabulate 'plotly>=6.1.1' ipywidgets 'pymsym>=0.3.5,<0.4' pytest pytest-cov
+            pandas tabulate 'plotly>=6.1.1' matplotlib ipywidgets 'pymsym>=0.3.5,<0.4' pytest pytest-cov
 
       - name: Run unit tests (CPU-only, no GPU)
         timeout-minutes: 60
@@ -85,7 +85,7 @@ jobs:
           pip install click pyyaml 'numpy>=2.0,<2.5' biopython scipy 'ase>=3.26.0' \
             autograd dask distributed h5py fabric jinja2 joblib \
             matplotlib natsort psutil rmsd sympy scikit-learn \
-            pandas tabulate 'plotly>=6.1.1' ipywidgets 'pymsym>=0.3.5,<0.4' pytest pytest-cov
+            pandas tabulate 'plotly>=6.1.1' matplotlib ipywidgets 'pymsym>=0.3.5,<0.4' pytest pytest-cov
           python -m pip install "pyscf==${PYSCF_VERSION}"
 
       - name: Run the CPU test suite with PySCF

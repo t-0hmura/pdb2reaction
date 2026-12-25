@@ -393,7 +393,7 @@ class PipelineStubs:
         monkeypatch.setattr(all_workflow, "create_calculator", self.calculator)
         monkeypatch.setattr(all_workflow, "_optimize_endpoint_geom", self.optimize_endpoint)
         monkeypatch.setattr(
-            all_workflow, "write_plotly_image",
+            all_workflow, "write_figure",
             lambda _fig, png, **_kw: Path(png).write_bytes(b"PNG"),
         )
 

@@ -150,8 +150,9 @@
   "segments/seg_01/irc/finished_irc_trj.xyz",
   "segments/seg_01/irc/irc_plot.png",
   "segments/seg_01/irc/result.json",
-  "segments/seg_01/product.pdb",
-  "segments/seg_01/reactant.pdb",
+  "segments/seg_01/seg_01_product.pdb",
+  "segments/seg_01/seg_01_reactant.pdb",
+  "segments/seg_01/seg_01_ts.pdb",
   "segments/seg_01/structures/product.pdb",
   "segments/seg_01/structures/product.xyz",
   "segments/seg_01/structures/product_irc.pdb",
@@ -162,7 +163,6 @@
   "segments/seg_01/structures/reactant_irc.xyz",
   "segments/seg_01/structures/ts.pdb",
   "segments/seg_01/structures/ts.xyz",
-  "segments/seg_01/ts.pdb",
   "segments/seg_01/ts/final_geometry.pdb",
   "segments/seg_01/ts/final_geometry.xyz",
   "segments/seg_01/ts/result.json",
@@ -283,16 +283,16 @@
    "<TMP>/out/segments/seg_01/energy_diagram_MLIP.png"
   ],
   [
-   "output.public.segments/seg_01/reactant.pdb",
-   "<TMP>/out/segments/seg_01/reactant.pdb"
+   "output.public.segments/seg_01/seg_01_reactant.pdb",
+   "<TMP>/out/segments/seg_01/seg_01_reactant.pdb"
   ],
   [
-   "output.public.segments/seg_01/ts.pdb",
-   "<TMP>/out/segments/seg_01/ts.pdb"
+   "output.public.segments/seg_01/seg_01_ts.pdb",
+   "<TMP>/out/segments/seg_01/seg_01_ts.pdb"
   ],
   [
-   "output.public.segments/seg_01/product.pdb",
-   "<TMP>/out/segments/seg_01/product.pdb"
+   "output.public.segments/seg_01/seg_01_product.pdb",
+   "<TMP>/out/segments/seg_01/seg_01_product.pdb"
   ],
   [
    "output.public.segments/seg_01/energy_diagram_G_MLIP.png",

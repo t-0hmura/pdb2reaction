@@ -68,11 +68,12 @@ from pdb2reaction.core.defaults import (
 )
 DEFAULT_COORD_TYPE = GEOM_KW_DEFAULT["coord_type"]
 from pdb2reaction.io.trj2fig import build_figure, run_trj2fig, transform_series
-from pdb2reaction.io.plotly_image import write_plotly_image
+from pdb2reaction.io.static_figure import write_figure
 from pdb2reaction.io.path_mode_cache import load_path_mode_cache, write_path_mode_cache
 from pdb2reaction.io.summary import (
     emit_method_citations,
     format_endpoint_connectivity_warning,
+    format_ts_check_warnings,
     format_result_warning,
     method_references,
     write_summary_log,
@@ -451,14 +452,18 @@ def _emit_final_summary(
                     ),
                     narrative=True,
                 )
+        for line in format_ts_check_warnings(summary.get("post_segments")):
+            _echo(line, narrative=True)
         rls = summary.get("rate_limiting_step")
         if isinstance(rls, dict):
             barrier = rls.get("barrier_kcal")
             seg_idx = rls.get("segment")
             method = rls.get("method", "?")
             if barrier is not None:
+                no_ts = method == "MEP" and bool(summary_config.get("tsopt"))
                 _echo(
-                    f"Highest local barrier: {float(barrier):.2f} kcal/mol (segment {seg_idx}, method {method})",
+                    f"Highest local barrier: {float(barrier):.2f} kcal/mol (segment {seg_idx}, method {method}"
+                    + ("; estimate from the path, no TS was obtained)" if no_ts else ")"),
                     narrative=True,
                 )
         n_reactive = summary.get("n_segments_reactive")
@@ -1414,7 +1419,7 @@ def _copy_structures_to_seg_dir(
         src = Path(src_xyz)
         if not src.exists():
             continue
-        dst_name = name_map.get(key, key.lower())
+        dst_name = f"{seg_dir.name}_{name_map.get(key, key.lower())}"
 
         if input_suffix in {".pdb", ".cif", ".mmcif"}:
             src_pdb = src.with_suffix(".pdb")
@@ -2595,10 +2600,9 @@ def _write_segment_energy_diagram(
             ylabel=ylabel,
             baseline=True,
             showgrid=False,
+            title=title_note,
         )
-        if title_note:
-            fig.update_layout(title=title_note)
-        image_written = write_plotly_image(fig, png, scale=2) is not None
+        image_written = write_figure(fig, png) is not None
         if image_written:
             _echo(f"[diagram] Wrote energy diagram → {png.name}")
     except Exception as e:
@@ -2677,7 +2681,7 @@ def _merge_irc_trajectories_to_single_plot(
             return
         values, ylabel, _ = transform_series(energies, "init", "kcal", False)
         ensure_dir(out_png.parent)
-        if write_plotly_image(build_figure(values, ylabel, False), out_png, scale=2) is not None:
+        if write_figure(build_figure(values, ylabel, False), out_png) is not None:
             _echo(f"[irc_all] Wrote aggregated IRC plot → {out_png}")
     except Exception as exc:
         _echo(f"[irc_all] WARNING: failed to plot aggregate IRC energies: {exc}", err=True)

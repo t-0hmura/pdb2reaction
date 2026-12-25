@@ -138,6 +138,7 @@ Multiplicity (2S+1): 1
   │     │  ├─ finished_irc.pdb
   │     │  ├─ finished_irc_trj.xyz
   │     │  └─ irc_plot.png
+  │     ├─ structures/  # R/TS/P as XYZ and PDB, and the IRC ends before optimization (*_irc)
   │     ├─ ts/
   │     │  ├─ final_geometry.pdb
   │     │  ├─ final_geometry.xyz
@@ -146,9 +147,9 @@ Multiplicity (2S+1): 1
   │     ├─ energy_diagram_G_DFT_plus_MLIP.png
   │     ├─ energy_diagram_G_MLIP.png
   │     ├─ energy_diagram_MLIP.png
-  │     ├─ product.pdb
-  │     ├─ reactant.pdb
-  │     └─ ts.pdb
+  │     ├─ seg_01_product.pdb
+  │     ├─ seg_01_reactant.pdb
+  │     └─ seg_01_ts.pdb
   ├─ energy_diagram_DFT_all.png  # DFT R–TS–P (all segments)
   ├─ energy_diagram_G_DFT_plus_MLIP_all.png  # DFT//MLIP Gibbs R–TS–P (all segments)
   ├─ energy_diagram_G_MLIP_all.png  # MLIP Gibbs R–TS–P (all segments)

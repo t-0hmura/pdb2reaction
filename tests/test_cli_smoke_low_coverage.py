@@ -532,20 +532,21 @@ def test_trj2fig_json_preserves_same_named_outputs(tmp_path: Path) -> None:
     assert payload["files"] == {"same.csv": str(second)}
 
 
-def test_trj2fig_static_export_uses_current_plotly_api(
+def test_trj2fig_writes_a_static_figure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     captured: dict[str, object] = {}
 
-    def _capture(_figure, path, **kwargs):
+    def _capture(figure, path, **kwargs):
+        captured["figure"] = figure
         captured["path"] = path
         captured["kwargs"] = kwargs
 
-    monkeypatch.setattr(trj2fig, "write_plotly_image", _capture)
+    monkeypatch.setattr(trj2fig, "write_figure", _capture)
     output = tmp_path / "profile.png"
-    trj2fig.save_outputs([output], object(), [0.0], [0.0], "kcal", True)
+    trj2fig.save_outputs([output], lambda kind: kind, [0.0], [0.0], "kcal", True)
 
-    assert captured == {"path": output, "kwargs": {"scale": 2}}
+    assert captured == {"figure": "image", "path": output, "kwargs": {}}
 
 
 def test_energy_diagram_smoke(tmp_path: Path, monkeypatch) -> None:
@@ -563,7 +564,7 @@ def test_energy_diagram_smoke(tmp_path: Path, monkeypatch) -> None:
     )
     monkeypatch.setattr(
         energy_diagram,
-        "write_plotly_image",
+        "write_figure",
         lambda figure, path, **kwargs: figure.write_image(path, **kwargs),
     )
 

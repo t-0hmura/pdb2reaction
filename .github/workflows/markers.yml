@@ -36,6 +36,6 @@ jobs:
           pip install click pyyaml numpy biopython scipy ase \
             autograd dask distributed h5py fabric jinja2 joblib \
             matplotlib natsort psutil rmsd sympy scikit-learn \
-            pandas tabulate plotly
+            pandas tabulate plotly matplotlib
       - name: Run --help / --help-advanced registry drift check
         run: python .github/scripts/check_help_registry.py

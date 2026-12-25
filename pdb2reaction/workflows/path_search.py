@@ -62,7 +62,7 @@ from pdb2reaction.workflows._path_yaml_helpers import (
     apply_single_opt_yaml_layer,
     check_single_opt_yaml_conflicts,
 )
-from pdb2reaction.io.plotly_image import write_plotly_image
+from pdb2reaction.io.static_figure import write_figure
 from pdb2reaction.core.utils import (
     as_list,
     collect_option_values,
@@ -3288,11 +3288,11 @@ def cli(
                 ylabel="ΔE (kcal/mol)",
                 baseline=True,
                 showgrid=False,
+                title=title_note,
             )
-            fig.update_layout(title=title_note)
 
             try:
-                if write_plotly_image(fig, png_path, scale=2) is not None:
+                if write_figure(fig, png_path) is not None:
                     diagram_payload["image"] = str(png_path)
                     emit(f"[diagram] Wrote energy diagram (PNG) → '{png_path}'", detail=True)
             except Exception as e:
