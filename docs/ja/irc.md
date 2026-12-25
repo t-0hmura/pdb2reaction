@@ -64,7 +64,7 @@ pdb2reaction irc -i ts.pdb -q 0 -m 1 --step-size 0.05 --never-stop \
 ## 処理の仕組みと計算仕様
 
 1. **出発の方向**: TS で Hessian を計算するか `--read-hess` のファイルから読み、剛体運動を [`freq`](freq.md#固定境界での剛体モード) と同じように除いてから、`--root` 番目の固有ベクトル（`0` が最小の固有値）を反応モードとします。そのモードが虚振動でなければ、エラーで止まります。
-2. **EulerPC による積分**: 各分岐（順方向、次に逆方向）は TS から始まります。各ステップでは、質量加重の最急降下方向に沿って Euler 予測子で進みます。予測子の勾配は、Bofill 式で更新する現在の Hessian を使った 2 次の Taylor 展開で見積もります。続いて、DWI（距離加重補間）面の上で、改良型の Bulirsch–Stoer 法による修正子をかけます。分岐は、TS の近くを離れた後に RMS 勾配が 1 × 10⁻³ hartree/bohr を、勾配の最大成分が 3 × 10⁻³ hartree/bohr を下回ったとき、エネルギーが上がったとき、1 ステップのエネルギー変化が 1 × 10⁻⁶ hartree 以下になったとき、または `--max-cycles` に達したときに止まります。
+2. **EulerPC による積分**: 各分岐（順方向、次に逆方向）は TS から始まります。各ステップでは、質量加重の最急降下方向に沿って Euler 予測子で進みます。予測子の勾配は、Bofill 式で更新する現在の Hessian を使った 2 次の Taylor 展開で見積もります。続いて、DWI（距離加重補間）面の上で、改良型の Bulirsch–Stoer 法による修正子をかけます。分岐は、TS の近くを離れた後に RMS 勾配が 1 × 10⁻³ hartree/bohr を、勾配の最大成分が 3 × 10⁻³ hartree/bohr を下回ったとき、エネルギーが上がったとき、1 ステップのエネルギー変化が 1 × 10⁻⁶ hartree 以下になったとき、または `--max-cycles` に達したときに止まります。平らな面（勾配が 2 つの閾値を下回るか、エネルギー変化が 1 × 10⁻⁶ hartree 以下）で予測子がステップ長に届かないときも止まり、`result.json` の `forward_integration_stop_reason` / `backward_integration_stop_reason` に記録します。
 3. **経路の書き出し**: 各分岐、TS を通る経路全体、その経路の両端の構造を書き出します。PDB/mmCIF の入力では、軌跡を PDB にも変換します。
 
 ---
@@ -76,7 +76,7 @@ IRC が収束しなくても、端点を `opt` で最適化して狙った R と
 | 確かめること | 見る場所 |
 | --- | --- |
 | 出発点が TS か | 端末の `Transition vector is mode 0 with wavenumber … cm⁻¹.` の行の波数が負 |
-| 各分岐の止まり方 | `result.json` の `forward_integration_converged` / `backward_integration_converged`。勾配が 2 つの閾値を下回ったときは `true`、エネルギーで止まったときやサイクルの上限では `false` |
+| 各分岐の止まり方 | `result.json` の `forward_integration_converged` / `backward_integration_converged`。勾配が 2 つの閾値を下回ったときは `true`、エネルギーや予測子で止まったとき、サイクルの上限では `false` |
 | 経路に沿って変わる結合 | `result.json` の `bond_changes`（`finished_first` から `finished_last` への `formed` と `broken`） |
 | どちらの端が R でどちらが P か | `finished_first.xyz` と `finished_last.xyz` を [`opt`](opt.md) で最適化し、意図した R と P と比べる。first / last の順では決まらない |
 
@@ -144,7 +144,7 @@ result_irc/
 ## 使用上の注意点
 
 * **すぐ止まる分岐**: 分岐が 3 フレーム以下で終わると、端末に `[irc] IRC stopped after only a few frames in …` の警告が出ます。ステップが大きすぎると EulerPC が不安定になることがあるので、先に例 4 を試してください。
-* **`--never-stop` でも止まる場合**: `--never-stop` を付けても、数値的な失敗や外部からの中断では止まります。軌跡を確かめて端点を最適化し、その先の経路が役に立つときだけ `--max-cycles` を増やしてください。
+* **`--never-stop` でも止まる場合**: `--never-stop` を付けても、平らな面で予測子がステップ長に届かないとき、数値的な失敗、外部からの中断では止まります。軌跡を確かめて端点を最適化し、その先の経路が役に立つときだけ `--max-cycles` を増やしてください。
 * **`--root` は 0 から数える**: TS 最適化が成功すると、反応モードの虚振動が 1 つ出るので、n_imag = 1 の TS では `--root 0`（ただ 1 つの負の固有値）のままにしてください。`1`、`2` などは、反応モードより固有値の小さい（より負の）疑似モードがあると分かっているときだけ使います。
 * **変えられない設定**: YAML の `geom.coord_type` と `calc.return_partial_hessian` にかかわらず、`irc` は Cartesian 座標と、動ける原子だけの Hessian を使います。
 * **`--read-hess` のファイル**: [`freq`](freq.md) と同じ `.npy` ファイルです。`irc.hessian_init: calc`（デフォルト）が必要です。ファイルを使ったときは、`result.json` の `rigid_projection.hessian_source` が `"file"` になります。
