@@ -1196,8 +1196,8 @@ def test_all_segment_copy_emits_cif_for_bridge_input(tmp_path: Path) -> None:
             ".cif",
             manifest=manifest,
         )
-        out_pdb = seg_dir / "reactant.pdb"
-        out_cif = seg_dir / "reactant.cif"
+        out_pdb = seg_dir / "seg_01_reactant.pdb"
+        out_cif = seg_dir / "seg_01_reactant.cif"
         assert out_pdb.exists()
         assert out_cif.exists()
         data = MMCIF2Dict(str(out_cif))
