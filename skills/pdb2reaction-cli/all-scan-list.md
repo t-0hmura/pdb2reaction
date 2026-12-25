@@ -74,7 +74,7 @@ Read the console, `summary.json`, and the endpoints as in
 [all.md](all.md#judge-success). For the scan itself:
 
 - **Stages**: open `_work/scan/stage_NN/scan_trj.xyz` and check that the coordinates change as intended; `_work/scan/stage_NN/result.*` is the restrained end of each stage. `summary.json["scan"]` holds the scan status and `stages`; the full record is `_work/scan/result.json`, read as in [scan.md](scan.md#judge-success).
-- **MEP and R/TS/P**: the MEP of each segment is `_work/path_opt/mep_seg_NN_trj.xyz` (`_work/path_search/` with `--refine-path`). With `--tsopt`, `segments/seg_NN/{reactant,ts,product}.*` are the R/TS/P of each processed segment.
+- **MEP and R/TS/P**: the MEP of each segment is `_work/path_opt/mep_seg_NN_trj.xyz` (`_work/path_search/` with `--refine-path`). With `--tsopt`, `segments/seg_NN/seg_NN_{reactant,ts,product}.*` are the R/TS/P of each processed segment.
 
 ## Pitfalls and recovery
 

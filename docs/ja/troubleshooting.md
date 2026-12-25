@@ -36,14 +36,13 @@
 | `ORB backend requires orb-models and torch`（AIMNet2 / MACE も同様） | バックエンドの追加パッケージを入れてください：ORB は別の環境に `pip uninstall fairchem-core && pip install orb-models`。MACE も別の環境に入れます | {ref}`インストール / 環境の問題 <ja-installation-environment-problems>` |
 | CUDA / GPU の実行時エラー | GPU、PyTorch のビルド、ドライバをまとめて確かめてください | {ref}`インストール / 環境の問題 <ja-installation-environment-problems>` |
 | `Missing system prerequisite: C compiler (gcc).` または `C++ compiler (g++).` | `module load` などでシステムの gcc と CUDA を読み込むか、`conda install -c conda-forge cuda-nvcc` を実行して環境を再度 activate してください | {ref}`システムの前提パッケージ <ja-system-prerequisites>` |
-| 図の出力に失敗する（`Missing system prerequisite: Chrome for PNG export.`） | `plotly_get_chrome -y` を実行し、続けて Chrome が使うライブラリを入れてください | {ref}`システムの前提パッケージ <ja-system-prerequisites>` |
 
 ## 実行前チェックリスト
 
 長い計算を実行する前に、次を確かめてください。
 
 - デフォルトの UMA バックエンドのために、このマシンで Hugging Face にログインできている。または、その重みがあるディレクトリを `PDB2REACTION_MODEL_DIR` に設定している。
-- `PATH` 上にコンパイラがある（GPU での UMA には `gcc`。CPU でモデルをコンパイルするときは `g++`）。PNG の図が要るときは Chrome のライブラリも入っている: {ref}`システムの前提パッケージ <ja-system-prerequisites>`。
+- `PATH` 上にコンパイラがある（GPU での UMA には `gcc`。CPU でモデルをコンパイルするときは `g++`）: {ref}`システムの前提パッケージ <ja-system-prerequisites>`。
 - 入力の PDB/mmCIF に**水素**と**元素記号**が入っている。
 - 複数の PDB を与える場合、**同じ原子が同じ順序**で並んでいる。
 
@@ -124,7 +123,6 @@
 | `torch.cuda.is_available()` が `False`、またはインポート時に CUDA の実行時エラー | PyTorch のビルドが計算ノードの GPU・ドライバに合っていない | `nvidia-smi`、`python -m torch.utils.collect_env`、`python -m pip check` で、割り当てられた GPU、入っている wheel、ドライバを確かめてください。真偽値だけでは原因は分かりません。`nvidia-smi` が示す `CUDA Version` はドライバが扱える最も新しい CUDA です。それ以下の CUDA の wheel（`cu126`、`cu130`、`cu132`）を入れてください。ローカルの CUDA toolkit は要りません |
 | `--mep-mode dmf` が `DMF mode (--mep-mode dmf) requires ase, cyipopt, and pydmf>=1.2` で止まる、または `No module named 'dmf'` | `cyipopt` が無い | {ref}`詳細なインストール手順 <ja-step-by-step-installation>` の手順 2〜3 のとおり、cyipopt と PyTorch を conda-forge から入れて環境を作ってください。`pydmf` は `pdb2reaction` と一緒に入ります |
 | `Missing system prerequisite: C compiler (gcc).`、`C++ compiler (g++).` または `CUDA build tools.`（PyTorch のエラー `Failed to find C compiler`、`No working C++ compiler found`） | `PATH` 上にコンパイラが無い、または CUDA のヘッダーや `ptxas` が無い。GPU での UMA と、UMA・ORB のモデルのコンパイルでは、実行時にこれらの道具が必要です | `module load` などでシステムの gcc と CUDA を読み込むか、`conda install -c conda-forge cuda-nvcc` を実行して環境を再度 activate してから、再実行してください |
-| 図の出力に失敗する（`Missing system prerequisite: Chrome for PNG export.`） | ヘッドレス Chrome が入っていない、または Chrome が使う OS のライブラリが無い | `plotly_get_chrome -y` を一度実行し、続けて {ref}`システムの前提パッケージ <ja-system-prerequisites>` のライブラリを入れてください |
 
 ### DMF が IPOPT 内で極端に遅い
 

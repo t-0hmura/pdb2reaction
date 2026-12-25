@@ -79,7 +79,7 @@ pdb2reaction/ [GH: t-0hmura/pdb2reaction]
 │ │
 │ ├── io/ # === L4b Infra (I/O) ===
 │ │ ├── summary.py summary.log writer
-│ │ ├── energy_diagram.py Plotly diagram
+│ │ ├── energy_diagram.py energy diagram
 │ │ ├── trj2fig.py trajectory → PNG / JPEG / SVG / PDF / HTML / CSV
 │ │ ├── pdb_fix.py altloc resolution
 │ │ ├── altloc.py altloc の識別と選択の helper
@@ -93,7 +93,7 @@ pdb2reaction/ [GH: t-0hmura/pdb2reaction]
 │   ├── logging.py -v / --verbose の配線
 │   ├── utils.py PDB / XYZ / plot helpers
 │   ├── output.py / result_commit.py output と result の管理
-│   ├── prerequisites.py コンパイラや Chrome のライブラリが無いときの案内
+│   ├── prerequisites.py コンパイラが無いときの案内
 │   ├── compile_policy.py UMA と ORB の --compile の解決
 │   └── pes_composition.py エネルギー成分の合成
 │
@@ -212,7 +212,7 @@ pdb2reaction myaction                 ──► pdb2reaction/cli/app.py
 | 関心事 | ファイル |
 |---|---|
 | `summary.log` の書き出し | `pdb2reaction/io/summary.py` |
-| Plotly によるエネルギー図 | `pdb2reaction/io/energy_diagram.py` |
+| エネルギー図 | `pdb2reaction/io/energy_diagram.py` |
 | 軌跡 → PNG / JPEG / SVG / PDF / HTML / CSV | `pdb2reaction/io/trj2fig.py` |
 | PDB の altloc の解決 | `pdb2reaction/io/pdb_fix.py` |
 | altloc の識別と一貫した選択 | `pdb2reaction/io/altloc.py` |
@@ -228,7 +228,7 @@ pdb2reaction myaction                 ──► pdb2reaction/cli/app.py
 | PDB / XYZ / 作図の補助関数 | `pdb2reaction/core/utils.py` |
 | `-v` / `--verbose LEVEL` のログ設定 | `pdb2reaction/core/logging.py` |
 | 出力と結果の ownership を扱う補助関数 | `pdb2reaction/core/output.py`、`pdb2reaction/core/result_commit.py` |
-| コンパイラや Chrome のライブラリが無いときの案内 | `pdb2reaction/core/prerequisites.py` |
+| コンパイラが無いときの案内 | `pdb2reaction/core/prerequisites.py` |
 | UMA と ORB の `--compile` の解決 | `pdb2reaction/core/compile_policy.py` |
 | エネルギー成分の合成 | `pdb2reaction/core/pes_composition.py` |
 

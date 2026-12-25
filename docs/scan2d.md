@@ -156,7 +156,7 @@ See the [generated CLI reference](reference/commands/scan2d.md) for every option
 * **Reference row**: the row with `i = j = -1` and `is_preopt = true` holds the starting structure. It stays in the table but is never a grid point, a baseline, or a plotted point.
 * **Baseline**: `--baseline min` (default) puts zero at the lowest usable point; `--baseline first` puts it at point `(i, j) = (0, 0)`, or at the lowest usable point when `(0, 0)` is not usable.
 * **Too few usable points**: with fewer than three usable points, or with all of them on one line, only the plots are skipped. The run prints `[plot] NOTE: Plots skipped: …` and exits with status 0. With no usable point it prints `[plot] No finite data for plotting.` and exits with status 1.
-* **PNG export**: the PNG is written with Plotly and Kaleido. If the export fails, the run prints `[plot] NOTE: PNG export skipped: …`, still writes the HTML surface, and leaves the PNG out of `result.json`.
+* **PNG export**: if the export fails, the run prints `[plot] NOTE: PNG export skipped: …`, still writes the HTML surface, and leaves the PNG out of `result.json`.
 
 ---
 

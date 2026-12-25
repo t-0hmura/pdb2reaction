@@ -21,7 +21,7 @@ MLIP で妥当な経路が見つかったら、その TS をそのまま DFT で
 
 ### 1. 小さなモデルで MLIP の探索を行う
 
-DFT で扱える大きさのモデルで MLIP の探索を行います。出てくる TS の `result_mlip/segments/seg_01/ts.pdb` を例 2 の入力にします。`seg_01` は最初の反応セグメントです。セグメントが複数あるときは、精密化したい段のものを選んでください。
+DFT で扱える大きさのモデルで MLIP の探索を行います。出てくる TS の `result_mlip/segments/seg_01/seg_01_ts.pdb` を例 2 の入力にします。`seg_01` は最初の反応セグメントです。セグメントが複数あるときは、精密化したい段のものを選んでください。
 
 ```bash
 pdb2reaction all -i 1.R.pdb 3.P.pdb -c 'SAM,GPP,MG' -l 'SAM:1,GPP:-3' \
@@ -35,7 +35,7 @@ pdb2reaction all -i 1.R.pdb 3.P.pdb -c 'SAM,GPP,MG' -l 'SAM:1,GPP:-3' \
 例 1 の TS を 1 つだけ入力にすると、TS-only モードになります。DFT 用の[追加パッケージ](#使用上の注意点)が要ります。
 
 ```bash
-pdb2reaction all -i result_mlip/segments/seg_01/ts.pdb -l 'SAM:1,GPP:-3' \
+pdb2reaction all -i result_mlip/segments/seg_01/seg_01_ts.pdb -l 'SAM:1,GPP:-3' \
     --tsopt --thermo -b dft -o ./result_dft
 ```
 
@@ -83,7 +83,7 @@ DFT で最適化できるのは、多くても 300 原子程度までです。�
 
 - **DFT 用の追加パッケージ**：PyTorch の wheel が `cu130`・`cu132` なら `pip install "pdb2reaction[dft]"`、`cu126` なら `pip install "pdb2reaction[dft-cuda12]"` で入れてください。GPU が無いときは `--dft-engine cpu` を付けてください。
 - **電荷**：残基を除くと全体の電荷が変わります。DFT で計算する前に、例 1 の端末の出力の `Total active site model charge` を確かめてください。
-- **キャップ水素**：`ts.pdb` にはモデルのキャップ水素（`LKH`/`HL`）が残っているので、DFT の計算でも MLIP のときと同じく、その親原子が固定されます。
+- **キャップ水素**：`seg_01_ts.pdb` にはモデルのキャップ水素（`LKH`/`HL`）が残っているので、DFT の計算でも MLIP のときと同じく、その親原子が固定されます。
 - **組み合わせ**：`-b dft` と `--dft` は一緒に使えず、実行の始めにエラーで止まります。`-b dft` の計算の後に DFT の一点計算を足すときは、別のジョブで `pdb2reaction sp -b dft` か `pdb2reaction dft` を実行してください。`--dft` と `--thermo` には `--tsopt` が必要です。
 - **図のファイル名とキーの名前**：`-b dft` でも、図のファイル名は `energy_diagram_MLIP.png` と `energy_diagram_G_MLIP.png`（`--thermo` のとき）、`summary.json` のブロックの名前は `mlip` と `gibbs_mlip` のままです。中身は DFT の値で、図の題には DFT と出ます。
 - **メモリとスレッド数**：`-b dft` と `--dft` は、[`pdb2reaction dft`](dft.md#主な-cli-オプション) と同じ低メモリモード・`--dft-nprocs`・`--dft-memory` を使います。GPU のメモリが足りないときはモデルを削り、`--dft` でメモリが足りないときは `--dft` を外して `pdb2reaction dft` を別に実行してください。

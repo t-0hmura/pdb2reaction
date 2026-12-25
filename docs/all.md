@@ -118,7 +118,7 @@ Read the outcome in three places:
 * **`summary.json`**: `scientific_status` holds `success`, `partial`, or `failed`, and `scientific_status_reasons` holds the [reasons](json-output.md#execution-and-requested-stage-completion). n_imag of each TS is `post_segments[].tsopt.n_imaginary_modes`.
   * **Barriers in `summary.json`**: with `--tsopt`, the barrier of each segment is `post_segments[].mlip.barrier_kcal` (MLIP energy of the optimized TS minus R). With `--thermo` and `--dft`, `barrier_kcal` is also under `gibbs_mlip`, `dft`, and `gibbs_dft_mlip`. `segments[].barrier_kcal` is the local peak energy minus its nearest preceding basin energy on the MEP before TS optimization, or TS − R in TS-only mode.
 
-`success` means that every requested stage converged; with `--tsopt`, it also means that every TS has n_imag = 1. Whether the endpoints are the intended R and P is for you to check: compare the bond changes in section [2] of `summary.log` and the structures `segments/seg_NN/reactant.*` and `product.*` with the R and P you intended. If n_imag ≠ 1 or the endpoints are not the intended ones, see {ref}`When the TS search fails <ts-search-fails>`.
+`success` means that every requested stage converged; with `--tsopt`, it also means that every TS has n_imag = 1. Whether the endpoints are the intended R and P is for you to check: compare the bond changes in section [2] of `summary.log` and the structures `segments/seg_NN/seg_NN_reactant.*` and `seg_NN_product.*` with the R and P you intended. If n_imag ≠ 1 or the endpoints are not the intended ones, see {ref}`When the TS search fails <ts-search-fails>`.
 
 If the MEP between two inputs has no internal local peak, `all` builds no segment for that pair (no barrier, no TS optimization), prints "HEI is at an endpoint", and the result is `partial` or `failed` with reason `endpoint_hei`. Check the inputs or add an intermediate.
 
@@ -156,7 +156,7 @@ result_all/
    └─ path_opt/                 # MEP search and hei_seg_NN.* (path_search/ with --refine-path)
 ```
 
-* **Structures to report**: use `segments/seg_NN/reactant.*`, `ts.*`, and `product.*`. The subdirectories of `seg_NN/` hold the files of each stage.
+* **Structures to report**: use `segments/seg_NN/seg_NN_reactant.*`, `seg_NN_ts.*`, and `seg_NN_product.*`. The subdirectories of `seg_NN/` hold the files of each stage.
 * **TS-only mode**: there is no MEP search, so the MEP files and `_work/path_opt/` are absent; R, TS, and P go to `segments/seg_01/`.
 
 The energy diagrams are named by method:

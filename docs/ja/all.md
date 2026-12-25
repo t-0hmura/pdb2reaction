@@ -118,7 +118,7 @@ TS 最適化が成功すると、反応モードの虚振動が 1 つ出ます�
 * **`summary.json`**: `scientific_status` には `success`・`partial`・`failed` のいずれかが、`scientific_status_reasons` にはその[理由](json-output.md#実行の完了と指定した段の完了)が入ります。各 TS の n_imag は `post_segments[].tsopt.n_imaginary_modes` です。
   * **`summary.json` の障壁**: `--tsopt` のとき、各セグメントの障壁は `post_segments[].mlip.barrier_kcal` で、最適化した TS と R の MLIP のエネルギー差です。`--thermo` と `--dft` のときは、`barrier_kcal` が `gibbs_mlip`・`dft`・`gibbs_dft_mlip` の下にもあります。`segments[].barrier_kcal` は TS 最適化の前の MEP 上の局所ピークと、その直前の局所極小（basin）のエネルギー差です。TS-only モードでは TS − R です。
 
-`success` は、指定した段がすべて収束したことを示し、`--tsopt` のときはすべての TS が n_imag = 1 であることも意味します。端点が狙った R と P かは自分で確かめてください。`summary.log` の [2] の結合の変化と、`segments/seg_NN/reactant.*`・`product.*` の構造を、狙った R と P と比べます。n_imag が 1 でないときや、端点が狙いと違うときは {ref}`TS が得られないとき <ja-ts-search-fails>` を参照してください。
+`success` は、指定した段がすべて収束したことを示し、`--tsopt` のときはすべての TS が n_imag = 1 であることも意味します。端点が狙った R と P かは自分で確かめてください。`summary.log` の [2] の結合の変化と、`segments/seg_NN/seg_NN_reactant.*`・`seg_NN_product.*` の構造を、狙った R と P と比べます。n_imag が 1 でないときや、端点が狙いと違うときは {ref}`TS が得られないとき <ja-ts-search-fails>` を参照してください。
 
 2 つの入力間の MEP に内部の局所ピークがない場合、`all` はその区間を作らず（障壁も TS 最適化も出しません）、`HEI is at an endpoint` と表示します。結果は理由 `endpoint_hei` の `partial` か `failed` になります。入力を見直すか中間体を加えてください。
 
@@ -156,7 +156,7 @@ result_all/
    └─ path_opt/                 # MEP 探索と hei_seg_NN.*（--refine-path のときは path_search/）
 ```
 
-* **報告に使う構造**: `segments/seg_NN/reactant.*`・`ts.*`・`product.*` を使ってください。`seg_NN/` の下の各ディレクトリには、各段の計算のファイルが入っています。
+* **報告に使う構造**: `segments/seg_NN/seg_NN_reactant.*`・`seg_NN_ts.*`・`seg_NN_product.*` を使ってください。`seg_NN/` の下の各ディレクトリには、各段の計算のファイルが入っています。
 * **TS-only モード**: MEP 探索が無いので、MEP のファイルと `_work/path_opt/` はありません。R・TS・P は `segments/seg_01/` に入ります。
 
 エネルギー図のファイル名は手法を表します。

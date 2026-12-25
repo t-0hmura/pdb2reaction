@@ -1,6 +1,6 @@
 ---
 name: pdb2reaction-install
-description: "Install and environment setup for pdb2reaction: the core package, MLIP backends (UMA, ORB, MACE, AIMNet2), the optional DFT calculator (PySCF, GPU4PySCF), the xTB implicit-solvent correction, CUDA and PyTorch pairing, aarch64 limits, and probing an unknown compute environment (scheduler, GPU, CUDA, conda, modules). SKILL.md gives the install order, backend choice, verification commands, a custom ASE calculator via --calc-file, and a failure-to-fix table; backends.md holds the per-backend steps and the environment probes. TRIGGER on pip or conda install, ImportError, CUDA or driver mismatch, GPU not detected, Hugging Face authentication, MACE dependency conflicts, a `Missing system prerequisite:` message (compiler, Chrome libraries), or when the compute environment is unknown. SKIP when pdb2reaction already imports cleanly and the question is about running subcommands (pdb2reaction-cli) or writing job scripts (pdb2reaction-hpc)."
+description: "Install and environment setup for pdb2reaction: the core package, MLIP backends (UMA, ORB, MACE, AIMNet2), the optional DFT calculator (PySCF, GPU4PySCF), the xTB implicit-solvent correction, CUDA and PyTorch pairing, aarch64 limits, and probing an unknown compute environment (scheduler, GPU, CUDA, conda, modules). SKILL.md gives the install order, backend choice, verification commands, a custom ASE calculator via --calc-file, and a failure-to-fix table; backends.md holds the per-backend steps and the environment probes. TRIGGER on pip or conda install, ImportError, CUDA or driver mismatch, GPU not detected, Hugging Face authentication, MACE dependency conflicts, a `Missing system prerequisite:` message (compiler), or when the compute environment is unknown. SKIP when pdb2reaction already imports cleanly and the question is about running subcommands (pdb2reaction-cli) or writing job scripts (pdb2reaction-hpc)."
 ---
 
 # Install pdb2reaction
@@ -25,8 +25,7 @@ when `pdb2reaction --version` prints the version and the smoke check in
    newest CUDA the driver supports; choose a wheel at or below it (`cu126`,
    `cu130`, or `cu132`). `cu130` is the recommended choice. Details are in
    [CUDA and PyTorch](backends.md#cuda-and-pytorch).
-4. Install pdb2reaction and headless Chrome for Plotly image export (PNG, JPEG,
-   SVG, PDF). The bundled `pysisyphus` and `thermoanalysis` come with it; do not
+4. Install pdb2reaction. The bundled `pysisyphus` and `thermoanalysis` come with it; do not
    install them separately.
 5. Accept the UMA license on Hugging Face and log in, or set `PDB2REACTION_MODEL_DIR`
    to a shared directory that holds the weights (see [UMA](backends.md#uma)).
@@ -40,7 +39,6 @@ conda create -n <YOUR_ENV> -c conda-forge python=3.12 -y
 conda activate <YOUR_ENV>
 pip install 'torch==2.13.0' --index-url https://download.pytorch.org/whl/cu130
 pip install pdb2reaction                           # UMA via fairchem-core
-plotly_get_chrome -y                               # headless Chrome; needs network
 hf auth login                                      # Read token; once per machine (shared by all envs)
 pip install 'pdb2reaction[aimnet,dft]'       # optional extras
 ```
@@ -65,8 +63,8 @@ Install ORB and MACE directly in separate environments (see [Choose a backend](#
 
 ## System packages
 
-`pip install pdb2reaction` does not install a compiler or the libraries of Chrome, and a bare
-container or cluster node often lacks both. On a GPU, UMA compiles code at run
+`pip install pdb2reaction` does not install a compiler, and a bare
+container or cluster node often lacks one. On a GPU, UMA compiles code at run
 time for speed and needs a C compiler (`gcc`) even without `--compile`; with
 `--compile`, UMA and ORB need a C compiler on a GPU and a C++ compiler (`g++`) on a CPU.
 Use the existing compiler; check with
@@ -82,29 +80,7 @@ conda activate <YOUR_ENV>
 
 Then rerun the command.
 
-Image export (PNG, JPEG, SVG, PDF) needs the operating-system libraries of the Chrome that
-`plotly_get_chrome -y` downloads. On HPC, ask the administrator for missing Chrome libraries.
-The Chrome libraries are, for Ubuntu/Debian (Ubuntu 22.04 and
-Debian 12: `libasound2` instead of `libasound2t64`):
-
-```bash
-sudo apt-get update
-sudo apt-get install -y ca-certificates fonts-liberation libasound2t64 libatk-bridge2.0-0 \
-  libatk1.0-0 libatspi2.0-0 libcairo2 libcups2 libcurl4 libdbus-1-3 libexpat1 libgbm1 \
-  libglib2.0-0 libgtk-3-0 libnspr4 libnss3 libpango-1.0-0 libudev1 libvulkan1 libx11-6 libxcb1 \
-  libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 wget xdg-utils
-```
-
-and for Rocky/RHEL:
-
-```bash
-sudo dnf install -y alsa-lib at-spi2-atk at-spi2-core atk ca-certificates cairo cups-libs \
-  dbus-libs expat glib2 gtk3 libX11 libXcomposite libXdamage libXext libXfixes libXrandr \
-  libgcc liberation-fonts libxcb libxkbcommon mesa-libgbm nspr nss nss-util pango systemd-libs \
-  vulkan-loader wget xdg-utils
-```
-
-A missing package stops the command with a `Missing system prerequisite:` message
+A missing compiler or CUDA stops the command with a `Missing system prerequisite:` message
 that lists the same commands. Docs: [System prerequisites](../../docs/installation.md#system-prerequisites).
 
 ## Choose a backend
@@ -188,7 +164,6 @@ installed. An `ImportError` points to that backend's section in
 | `gpu4pyscf` import fails on aarch64 | The PyPI wheel is x86_64 only | Build GPU4PySCF from source or run with `--dft-engine cpu` |
 | `DMF mode (--mep-mode dmf) requires ase, cyipopt, and pydmf>=1.2` or `No module named 'dmf'` | `cyipopt` missing, or `pydmf` lacks its GPU part | Recreate the env with `cyipopt` and PyTorch from conda-forge ([Install order](#install-order)); if the import still fails, `pip install 'pydmf[torch]'` |
 | `Missing system prerequisite: C compiler (gcc).` or `C++ compiler (g++).`; a PyTorch error `Failed to find C compiler` or `No working C++ compiler found` | No compiler on `PATH`; UMA on a GPU, and UMA and ORB with `--compile`, compile code at run time for speed | Load gcc and CUDA (`module load`) or install `cuda-nvcc`: [System packages](#system-packages) |
-| Plot export fails (`Missing system prerequisite: Chrome for PNG export.`), or `path-search` / `all` finish without the diagram PNG | No headless Chrome for Plotly, or an operating-system library it needs is missing | `plotly_get_chrome -y`, then the libraries in [System packages](#system-packages) |
 | `RuntimeError: CUDA out of memory` during `freq` | Hessian too large for VRAM | Keep the default `FiniteDifference` Hessian, use a smaller model with `--backend-model`, or a larger GPU ([freq](../pdb2reaction-cli/freq.md)) |
 
 ## When the environment is unknown

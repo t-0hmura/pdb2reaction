@@ -1,6 +1,6 @@
 # Reading pdb2reaction outputs
 
-`pdb2reaction all` writes `summary.log` (for people) and `summary.json` (for scripts) at the top of `--out-dir`. The console prints `Scientific status: success` under the last `====== Pipeline summary ======` when `summary.json["scientific_status"]` is `"success"`. With `--tsopt`, check `[Imaginary modes] n=1 (...)` for each TS and confirm the intended R and P in `segments/seg_NN/{reactant,ts,product}.*`.
+`pdb2reaction all` writes `summary.log` (for people) and `summary.json` (for scripts) at the top of `--out-dir`. The console prints `Scientific status: success` under the last `====== Pipeline summary ======` when `summary.json["scientific_status"]` is `"success"`. With `--tsopt`, check `[Imaginary modes] n=1 (...)` for each TS and confirm the intended R and P in `segments/seg_NN/seg_NN_{reactant,ts,product}.*`.
 
 Standalone commands write a smaller `result.json` (with `--out-json`); its keys are on each command page in [pdb2reaction-cli](../pdb2reaction-cli/SKILL.md), not here.
 
@@ -77,7 +77,7 @@ These block names never change with the backend: `mlip`, `gibbs_mlip`, `dft`, an
 
 ## R/TS/P paths
 
-- Report `segments/seg_NN/{reactant,ts,product}.*`: the optimized TS, and the IRC ends after endpoint optimization.
+- Report `segments/seg_NN/seg_NN_{reactant,ts,product}.*`: the optimized TS, and the IRC ends after endpoint optimization.
 - `segments/seg_NN/` exists only for reactive segments, and NN is `segments[].index`, so after `--refine-path` the list can start at `seg_02` or skip numbers. List `segments/` or read `post_segments[].index` instead of assuming `seg_01`, take the barrier TS from the segment in `rate_limiting_step.segment` (not `post_segments[0]`), and copy R, TS, and P of one segment together.
 - In Endpoint and Scan-list modes, the IRC ends are matched to the MEP's left and right states by bond pattern, then RMSD.
 - In TS-only mode, the higher-energy IRC end is named the reactant (the left end on an exact tie). The names do not indicate the chemical direction of the reaction; `endpoint_assignment` records `chemical_direction_known: false`. The barrier from P is `barrier_kcal − delta_kcal`.

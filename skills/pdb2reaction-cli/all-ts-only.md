@@ -48,7 +48,7 @@ Mode rules: [all.md](all.md#pick-the-mode).
 - **TS**: a successful TS optimization gives one imaginary mode along the reaction coordinate. `post_segments[0].tsopt.n_imaginary_modes` should be 1 and `.imaginary_frequencies_cm` gives its wavenumber; play `segments/seg_01/ts/vib/imag_*_trj.xyz` to see that the mode moves the bonds that form or break. If the TS optimization stops unconverged, the run stops before IRC and keeps the TS files in `segments/seg_01/ts/`; n_imag is computed after a `--stop-plateau` stop but not at the cycle limit.
 - **Status**: `success` requires a converged TS and endpoint optimizations, one imaginary mode, and the requested outputs. IRC convergence is diagnostic. For `partial` or `failed`, read `scientific_status_reasons`.
 - **Mode**: `summary.log` shows `Pipeline mode` as `TS-only`.
-- **Endpoints**: open `segments/seg_01/irc/finished_irc_trj.xyz` and `segments/seg_01/reactant.*` and `product.*`, and read `segments[0].bond_changes`. Even if the IRC does not converge, the result is usable when the endpoint optimizations reach the intended R and P.
+- **Endpoints**: open `segments/seg_01/irc/finished_irc_trj.xyz` and `segments/seg_01/seg_01_reactant.*` and `seg_01_product.*`, and read `segments[0].bond_changes`. Even if the IRC does not converge, the result is usable when the endpoint optimizations reach the intended R and P.
 - **R and P names**: with no MEP, the higher-energy IRC end is named the reactant (on an exact tie, the left end). The names and the barrier follow this energy order, not a known chemical direction; `post_segments[0].endpoint_assignment` records the rule with `chemical_direction_known: false`. The barrier from P is `barrier_kcal − delta_kcal`. Compare both ends with the intended states before reporting a forward barrier.
 - **Energies**: `post_segments[0].mlip.barrier_kcal` and `.delta_kcal` (same values in `segments[0]`); `gibbs_mlip` (`--thermo`) and `dft` (`--dft`) carry the same keys.
 
@@ -88,7 +88,7 @@ pdb2reaction freq  -i result_tsopt/final_geometry.xyz --ref-pdb "$REF" -q "$TOTA
 ## Outputs
 
 `summary.json` and `summary.log` sit at the top of `--out-dir`. Cite
-`segments/seg_01/reactant.*`, `ts.*`, and `product.*` (in the input format);
+`segments/seg_01/seg_01_reactant.*`, `seg_01_ts.*`, and `seg_01_product.*` (in the input format);
 `seg_01/structures/` holds working copies.
 `seg_01/` also has `ts/` (`final_geometry.*`, `vib/imag_*_trj.xyz`,
 `optimization_trj.xyz` with `--dump`), `irc/{forward,backward,finished}_irc_trj.xyz`,

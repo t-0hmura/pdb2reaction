@@ -82,8 +82,8 @@ Standalone IRC has no endpoint references. `endpoint_energy_orientation` and
 `bond_changes_direction` are both `finished_first_to_finished_last`, not
 chemical R → P.
 
-`all` writes optimized, oriented `segments/seg_NN/reactant.*`, `ts.*`, and
-`product.*`. `all --opt-mode-post grad` switches both its TS optimization (to
+`all` writes optimized, oriented `segments/seg_NN/seg_NN_reactant.*`, `seg_NN_ts.*`, and
+`seg_NN_product.*`. `all --opt-mode-post grad` switches both its TS optimization (to
 Dimer) and its endpoint optimization (to L-BFGS) from the default `hess`.
 
 ## Bond changes

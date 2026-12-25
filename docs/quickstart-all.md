@@ -52,15 +52,15 @@ result_all/
         └── summary.json         # MEP search results
 ```
 
-The minimal command stops after the MEP search and does not create `segments/`. With `--tsopt`, each reactive segment gets `segments/seg_NN/` with the R/TS/P structures (`reactant.pdb`, `ts.pdb`, `product.pdb`), `ts/`, and `irc/`; `--thermo` also adds `freq/`.
+The minimal command stops after the MEP search and does not create `segments/`. With `--tsopt`, each reactive segment gets `segments/seg_NN/` with the R/TS/P structures (`seg_NN_reactant.pdb`, `seg_NN_ts.pdb`, `seg_NN_product.pdb`), `ts/`, and `irc/`; `--thermo` also adds `freq/`.
 
 ## Checking the result
 
 1. **Completion**: `scientific_status` is `success` when every requested stage converged; otherwise it is `partial` or `failed`, with the [reasons](json-output.md#execution-and-requested-stage-completion) in `scientific_status_reasons`. With `--tsopt`, two checks are left for you: that the imaginary mode moves the bonds that form or break, and that the endpoints are the intended R and P.
-2. **TS candidate**: open `_work/path_opt/hei_seg_01.pdb`, the HEI of the first segment. With `--tsopt`, also open the optimized TS, `segments/seg_01/ts.pdb`.
+2. **TS candidate**: open `_work/path_opt/hei_seg_01.pdb`, the HEI of the first segment. With `--tsopt`, also open the optimized TS, `segments/seg_01/seg_01_ts.pdb`.
 3. **Energy profile**: `energy_diagram_MEP.png` should show a clear barrier between R and P.
 4. **TS (with `--tsopt`)**: a successful TS optimization gives one imaginary mode along the reaction coordinate. The console then prints `[Imaginary modes] n=1 (...)`, and `summary.json` records the count in `post_segments[].tsopt.n_imaginary_modes`. Open `segments/seg_01/ts/vib/imag_*_trj.xyz` in a viewer and check that the mode moves the bonds that form or break.
-5. **Endpoints (with `--tsopt`)**: open `segments/seg_01/irc/finished_irc_trj.xyz` and the optimized endpoints `segments/seg_01/reactant.pdb` and `product.pdb`, and check that they are the intended R and P. Even if the IRC does not converge, the result is usable when the endpoint optimizations reach the intended R and P.
+5. **Endpoints (with `--tsopt`)**: open `segments/seg_01/irc/finished_irc_trj.xyz` and the optimized endpoints `segments/seg_01/seg_01_reactant.pdb` and `seg_01_product.pdb`, and check that they are the intended R and P. Even if the IRC does not converge, the result is usable when the endpoint optimizations reach the intended R and P.
 
 For how `all` judges each stage, see [Reading the run status](all.md#reading-the-run-status).
 

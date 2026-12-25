@@ -54,9 +54,9 @@ result_ts_only/
 ├── summary.json                    # 結果（scientific_status を含む）
 └── segments/
     └── seg_01/
-        ├── reactant.pdb            # R/TS/P の構造（XYZ 入力では .xyz、GJF 入力では .gjf）
-        ├── ts.pdb
-        ├── product.pdb
+        ├── seg_01_reactant.pdb     # R/TS/P の構造（XYZ 入力では .xyz、GJF 入力では .gjf）
+        ├── seg_01_ts.pdb
+        ├── seg_01_product.pdb
         ├── energy_diagram_MLIP.png # R–TS–P のエネルギー図（--thermo で energy_diagram_G_MLIP.png も）
         ├── ts/
         │   ├── final_geometry.{xyz,pdb}
@@ -74,7 +74,7 @@ result_ts_only/
 
 1. **完了状況**: `scientific_status` には、指定した段がすべて収束すると `success`、そうでなければ `partial` か `failed` が入り、[理由](json-output.md#実行の完了と指定した段の完了)は `scientific_status_reasons` に出ます。虚振動のモードが、できる結合と切れる結合を動かしているか、端点が狙った R と P か、の 2 点は自分で確かめてください。
 2. **TS のモード**: TS 最適化が成功すると、反応モードの虚振動が 1 つ出ます。このとき端末に `[Imaginary modes] n=1 (...)` と出て、`summary.json` の `post_segments[0].tsopt.n_imaginary_modes` に本数が記録されます。`segments/seg_01/ts/vib/imag_*_trj.xyz` をビューアで開き、できる結合と切れる結合に沿って原子が動くかを確認してください。
-3. **端点**: `segments/seg_01/irc/finished_irc_trj.xyz` と R/TS/P の構造 `reactant.pdb`・`ts.pdb`・`product.pdb` を開き、`segments[0].bond_changes` を読みます。端点は狙った R と P のはずです。IRC が収束しなくても、端点の最適化で狙った R と P に着けば、その結果は使えます。
+3. **端点**: `segments/seg_01/irc/finished_irc_trj.xyz` と R/TS/P の構造 `seg_01_reactant.pdb`・`seg_01_ts.pdb`・`seg_01_product.pdb` を開き、`segments[0].bond_changes` を読みます。端点は狙った R と P のはずです。IRC が収束しなくても、端点の最適化で狙った R と P に着けば、その結果は使えます。
 4. **端点の振動数**: `--thermo` のとき、`segments/seg_01/freq/{R,TS,P}/frequencies_cm-1.txt` に符号つきの全振動数が出ます。R と P には −5.00 cm⁻¹ より小さい値（虚振動）が無いはずです。
 
 | 結果 | 次に試すこと |

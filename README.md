@@ -46,15 +46,14 @@ Without `-c`, the input structures are used as they are; set the total charge wi
 
 ## Installation
 
-Requirements: Linux, Python 3.12 (recommended) or 3.13, and an NVIDIA GPU with the official PyTorch 2.13 CUDA wheel for your driver (`cu130` recommended). UMA on a GPU and model compilation need a compiler, and image export needs Chrome's OS libraries: see [System prerequisites](docs/installation.md#system-prerequisites).
+Requirements: Linux, Python 3.12 (recommended) or 3.13, and an NVIDIA GPU with the official PyTorch 2.13 CUDA wheel for your driver (`cu130` recommended). UMA on a GPU and model compilation need a compiler: see [System prerequisites](docs/installation.md#system-prerequisites).
 
 ```bash
 # 1. CUDA-enabled PyTorch (choose the official 2.13 wheel for your driver/GPU)
 pip install 'torch==2.13.0' --index-url https://download.pytorch.org/whl/cu130
 
-# 2. Install pdb2reaction and headless Chrome (for image export of plots: PNG, JPEG, SVG, PDF)
+# 2. Install pdb2reaction
 pip install pdb2reaction
-plotly_get_chrome -y
 
 # 3. Authenticate Hugging Face once (only required for the default UMA backend)
 #    Accept the FAIR Chemistry License v1 at https://huggingface.co/facebook/UMA, then:
@@ -71,7 +70,7 @@ hf auth login                               # interactive
 
 The ORB (`-b orb`) and MACE (`-b mace`) backends do not install into the same environment as UMA; create a dedicated environment as described in [docs/installation.md](docs/installation.md).
 
-CUDA module loads, alternative-backend recipes, DMF/`cyipopt` setup, Plotly Chromium, and HPC job-script templates: [docs/installation.md](docs/installation.md) and [docs/hpc-example.md](docs/hpc-example.md).
+CUDA module loads, alternative-backend recipes, DMF/`cyipopt` setup, and HPC job-script templates: [docs/installation.md](docs/installation.md) and [docs/hpc-example.md](docs/hpc-example.md).
 
 ## Quick Examples
 
@@ -117,7 +116,7 @@ Each calculation command writes to its own directory, `./result_<command>/` by d
 
 An `all` run writes the main outputs of the stages it runs to `./result_all/`:
 
-- `segments/seg_NN/{reactant,ts,product}.*` — the canonical R / TS / P structures to cite
+- `segments/seg_NN/seg_NN_{reactant,ts,product}.*` — the canonical R / TS / P structures to cite
 - `mep_trj.xyz` (plus `mep_trj.pdb` when topology is available and `mep_trj.cif` for mmCIF input or very large PDB) — the merged reaction path in Endpoint and Scan-list modes
 - `energy_diagram_MEP.png` — MEP energy diagram
 - `summary.log` / `summary.json`

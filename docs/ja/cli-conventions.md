@@ -267,7 +267,7 @@ pdb2reaction all -i r.pdb p.pdb -q -1 --config my_settings.yaml --out-dir result
 
 ## 図の出力
 
-`all`・`scan`・`scan2d`・`scan3d`・`path-opt`・`path-search`・`irc`は、デフォルト（`--plot`）で図を出力します。画像がいらない場合は`--no-plot`を付けてください。PNG・HTMLなどの図とChromeによる画像生成を省き、CSV・構造・JSONなどの数値出力は残します。`all`の指定は子処理にも伝わります。描画専用の`trj2fig`・`energy-diagram`にこのフラグはありません。
+`all`・`scan`・`scan2d`・`scan3d`・`path-opt`・`path-search`・`irc`は、デフォルト（`--plot`）で図を出力します。画像がいらない場合は`--no-plot`を付けてください。PNG・HTMLなどの図を省き、CSV・構造・JSONなどの数値出力は残します。`all`の指定は子処理にも伝わります。描画専用の`trj2fig`・`energy-diagram`にこのフラグはありません。
 
 ## 関連ドキュメント
 

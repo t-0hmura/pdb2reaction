@@ -13,7 +13,7 @@ values with the verified charge (or `-l 'RES:Q,...'` for PDB/mmCIF) and set
 
 | sub | role | minimal command | primary output | page |
 |---|---|---|---|---|
-| `all` | Extraction, MEP or staged scan, then TS/IRC, freq, DFT as requested | `pdb2reaction all -i 1.R.pdb 3.P.pdb -q 0 -m 1 --tsopt --thermo -o out` | `out/summary.json`, `out/segments/seg_NN/{reactant,ts,product}.*` | [all.md](all.md), [Endpoint mode](all-endpoint-mep.md), [Scan-list mode](all-scan-list.md), [TS-only mode](all-ts-only.md) |
+| `all` | Extraction, MEP or staged scan, then TS/IRC, freq, DFT as requested | `pdb2reaction all -i 1.R.pdb 3.P.pdb -q 0 -m 1 --tsopt --thermo -o out` | `out/summary.json`, `out/segments/seg_NN/seg_NN_{reactant,ts,product}.*` | [all.md](all.md), [Endpoint mode](all-endpoint-mep.md), [Scan-list mode](all-scan-list.md), [TS-only mode](all-ts-only.md) |
 | `extract` | Active-site cluster cut | `pdb2reaction extract -i raw.pdb -c 'SAM,GPP' -l 'SAM:1,GPP:-3' -r 2.6 -o cluster.pdb` | `cluster.pdb` (`-o` is a file path, not a directory) | [extract.md](extract.md) |
 | `path-opt` | Single-pass MEP between two structures | `pdb2reaction path-opt -i 1.R.pdb 3.P.pdb -q 0 -m 1 -o out` | `out/final_geometries_trj.xyz`, `out/hei.xyz` | [path.md](path.md) |
 | `path-search` | Recursive MEP split at bond changes | `pdb2reaction path-search -i 1.R.pdb 3.P.pdb -q 0 -m 1 -o out` | `out/mep_trj.xyz`, `out/hei_seg_NN.xyz`, `out/summary.json` | [path.md](path.md) |

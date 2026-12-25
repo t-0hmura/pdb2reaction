@@ -9,7 +9,7 @@ get DFT//MLIP energies. `-b dft` is different: it makes DFT the calculator of
 another command (`sp`, `opt`, `tsopt`, `irc`, `freq`, scan and path commands,
 `all`), and those iterative runs reuse the last converged density. To refine
 an MLIP TS of a model with a frozen boundary, run
-[TS-only mode](all-ts-only.md) with `-b dft` on `segments/seg_NN/ts.pdb`: its
+[TS-only mode](all-ts-only.md) with `-b dft` on `segments/seg_NN/seg_NN_ts.pdb`: its
 cap records keep the boundary frozen, so the frequencies and thermochemistry
 stay a PHVA of the movable atoms. If you take the structure to another QM code
 instead, first check that its frequency analysis also leaves out the frozen
@@ -18,7 +18,7 @@ atoms; otherwise its n_imag and Gibbs corrections are not comparable.
 ## Minimal run
 
 ```bash
-pdb2reaction dft -i seg_01/ts.pdb -l 'SAM:1,GPP:-3' \
+pdb2reaction dft -i seg_01/seg_01_ts.pdb -l 'SAM:1,GPP:-3' \
     --func-basis 'wb97m-v/def2-tzvpd' --dft-engine gpu --out-json
 ```
 
@@ -74,7 +74,7 @@ print(d["used_gpu"], d["used_lowmem"])  # lowmem is False for open shell, CPU, o
 ## DFT//MLIP on R, TS, and P
 
 After `all --tsopt`, the structures to feed `dft` are
-`<out_dir>/segments/seg_NN/{reactant,ts,product}.*`, in the input format
+`<out_dir>/segments/seg_NN/seg_NN_{reactant,ts,product}.*`, in the input format
 (`.pdb` for PDB and mmCIF input, plus `.cif` for mmCIF input). With
 `result_mep` as the output directory of `all`:
 

@@ -120,7 +120,7 @@ it as a step of the mechanism.
 result_path_search/
 ├─ mep_trj.xyz                       # whole stitched MEP
 ├─ mep_trj.pdb                       # PDB/mmCIF input or --ref-pdb
-├─ mep_plot.png, energy_diagram_MEP.png  # both PNGs need Kaleido
+├─ mep_plot.png, energy_diagram_MEP.png
 ├─ summary.json, summary.log
 ├─ mep_seg_NN_trj.xyz, hei_seg_NN.xyz  # reactive segment NN and its HEI
 ├─ mep_w_ref*.pdb                    # --write-ref-merge with --ref-full-pdb
@@ -162,7 +162,7 @@ the two numbers differ. Working-directory names carry the tags `_mep`,
   intermediates you did not give; validate each one. A segment is not
   guaranteed to be one elementary step or to contain exactly one TS.
 - `path-search` writes no optimized TS; `all --tsopt` writes it as
-  `segments/seg_NN/ts.*` (in the input format).
+  `segments/seg_NN/seg_NN_ts.*` (in the input format).
 
 ## Next step
 

@@ -12,19 +12,15 @@
 # 1) Python 3.12 の環境を作成してアクティブ化（例は conda。venv などでもよい）
 # 2) CUDA 対応の PyTorch ビルドをインストール
 # 3) pdb2reaction をインストール
-# 4) Plotly の静的画像の書き出し（PNG・JPEG・SVG・PDF）用のヘッドレス Chrome をインストール
-#    Chromium のバイナリをダウンロード（インターネット接続が必要）
 
 conda create -n p2r -c conda-forge python=3.12
 conda activate p2r
 
 pip install 'torch==2.13.0' --index-url https://download.pytorch.org/whl/cu130  # 推奨。cu126 / cu132 なら末尾を置き換え
 pip install pdb2reaction
-
-plotly_get_chrome -y
 ```
 
-GPU での UMA とモデルのコンパイルにはコンパイラが、画像（PNG・JPEG・SVG・PDF）の出力には Chrome のライブラリが要ります。足りないときは先に入れてください: {ref}`システムの前提パッケージ <ja-system-prerequisites>`。
+GPU での UMA とモデルのコンパイルにはコンパイラが要ります。無いときは先に入れてください: {ref}`システムの前提パッケージ <ja-system-prerequisites>`。
 
 最後に、UMA モデルをダウンロードできるように **Hugging Face Hub** にログインします。無料の HF アカウントと読み取り専用トークンが要り、UMA モデルのページでライセンスへの同意が要ることもあります:
 
@@ -47,7 +43,6 @@ conda create -n p2r -c conda-forge python=3.12 \
   cyipopt xtb "pytorch=2.13.0=cuda130*"
 conda activate p2r
 pip install pdb2reaction
-plotly_get_chrome -y
 ```
 
 `nvidia-smi` の `CUDA Version` が 13.0 より小さいときは、`cuda130` を `cuda129` に置き換えてください。ORB・AIMNet2・MACE・DFT の導入は {ref}`詳細なインストール手順 <ja-step-by-step-installation>` の手順 7 を参照してください。
@@ -57,31 +52,11 @@ AnySolvを使う場合は`pip install 'pdb2reaction[anysolv]'`で任意依存を
 (ja-system-prerequisites)=
 ## システムの前提パッケージ
 
-`pip install pdb2reaction` では、コンパイラと Chrome が使うライブラリは入りません。ワークステーションには通常ありますが、最小構成のコンテナや素のクラスターノードにはないことが多いです。
+`pip install pdb2reaction` では、コンパイラは入りません。ワークステーションには通常ありますが、最小構成のコンテナや素のクラスターノードにはないことが多いです。
 
 - **コンパイラ:** GPU で UMA を使うときと、GPU でモデルをコンパイルするときは、C コンパイラ（`gcc`）が必要です。CPU でのモデルのコンパイルには C++ コンパイラ（`g++`）が必要です。
-- **Chrome 用のライブラリ:** PNG・JPEG・SVG・PDF の図（`energy-diagram`、`trj2fig`、`all` の図）はヘッドレス Chrome で描きます。`plotly_get_chrome -y` でダウンロードした Chrome は、下の OS のライブラリを読み込みます。
 
-Ubuntu/Debian（Ubuntu 22.04 と Debian 12 では `libasound2t64` の代わりに `libasound2` と書きます。root なら `sudo` は不要）:
-
-```bash
-sudo apt-get update
-sudo apt-get install -y ca-certificates fonts-liberation libasound2t64 libatk-bridge2.0-0 \
-  libatk1.0-0 libatspi2.0-0 libcairo2 libcups2 libcurl4 libdbus-1-3 libexpat1 libgbm1 \
-  libglib2.0-0 libgtk-3-0 libnspr4 libnss3 libpango-1.0-0 libudev1 libvulkan1 libx11-6 libxcb1 \
-  libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 wget xdg-utils
-```
-
-Rocky/RHEL:
-
-```bash
-sudo dnf install -y alsa-lib at-spi2-atk at-spi2-core atk ca-certificates cairo cups-libs \
-  dbus-libs expat glib2 gtk3 libX11 libXcomposite libXdamage libXext libXfixes libXrandr \
-  libgcc liberation-fonts libxcb libxkbcommon mesa-libgbm nspr nss nss-util pango systemd-libs \
-  vulkan-loader wget xdg-utils
-```
-
-既存のコンパイラを使います。gcc や CUDA が無い場合は、システムのものを読み込んでください（HPC では `module load` など）。システムに C コンパイラや CUDA が無い場合や使わない場合は、`conda install -c conda-forge cuda-nvcc` で両方を環境に入れられます（入れた後に環境を再度 activate してください）。HPC で Chrome のライブラリが足りない場合は管理者に依頼してください。
+既存のコンパイラを使います。gcc や CUDA が無い場合は、システムのものを読み込んでください（HPC では `module load` など）。システムに C コンパイラや CUDA が無い場合や使わない場合は、`conda install -c conda-forge cuda-nvcc` で両方を環境に入れられます（入れた後に環境を再度 activate してください）。
 
 コンパイラや CUDA が足りないときは、`pdb2reaction` が止まり、`Missing system prerequisite:` に続けてこの 2 つの方法を表示します。
 
@@ -124,14 +99,13 @@ sudo dnf install -y alsa-lib at-spi2-atk at-spi2-core atk ca-certificates cairo 
 
     PyTorch 2.13.0 の公式 wheel には `cu126`、`cu132`、`cpu` もあります。[PyTorch の版の対応表](https://pytorch.org/get-started/previous-versions/) を参照してください。
 
-5. **`pdb2reaction` 本体と可視化用 Chrome をインストール**
+5. **`pdb2reaction` 本体をインストール**
 
     ```bash
     pip install pdb2reaction
-    plotly_get_chrome -y
     ```
 
-    GPU での UMA とモデルのコンパイルに必要なコンパイラと、Chrome が使うライブラリはシステムのパッケージです: {ref}`システムの前提パッケージ <ja-system-prerequisites>` を参照してください。
+    コンパイラはシステムのパッケージです: {ref}`システムの前提パッケージ <ja-system-prerequisites>` を参照してください。
 
     aarch64 では、UMA が `fairchem-core` を通して読み込む `warp-lang` 1.18.0 の wheel が glibc 2.35 を必要とし、それより古いシステム（`ldd --version` で確認できます）では import が `GLIBC_2.35' not found` で止まります。その場合は `warp-lang==1.17.0` をインストールしてください。
 

@@ -21,7 +21,7 @@ The MLIP pathway search is the main tool; DFT is an add-on that checks the TS ca
 
 ### 1. Search on a small model with MLIP
 
-Run the MLIP search on a model small enough for DFT. The TS it writes, `result_mlip/segments/seg_01/ts.pdb`, is the input of example 2. `seg_01` is the first reaction segment; if there are several, pick the one for the step you want to refine.
+Run the MLIP search on a model small enough for DFT. The TS it writes, `result_mlip/segments/seg_01/seg_01_ts.pdb`, is the input of example 2. `seg_01` is the first reaction segment; if there are several, pick the one for the step you want to refine.
 
 ```bash
 pdb2reaction all -i 1.R.pdb 3.P.pdb -c 'SAM,GPP,MG' -l 'SAM:1,GPP:-3' \
@@ -35,7 +35,7 @@ pdb2reaction all -i 1.R.pdb 3.P.pdb -c 'SAM,GPP,MG' -l 'SAM:1,GPP:-3' \
 Pass the TS from example 1 as the only input, which selects TS-only mode; this needs the [DFT extra](#notes).
 
 ```bash
-pdb2reaction all -i result_mlip/segments/seg_01/ts.pdb -l 'SAM:1,GPP:-3' \
+pdb2reaction all -i result_mlip/segments/seg_01/seg_01_ts.pdb -l 'SAM:1,GPP:-3' \
     --tsopt --thermo -b dft -o ./result_dft
 ```
 
@@ -83,7 +83,7 @@ The other DFT options are listed in the [`all` reference](reference/commands/all
 
 - **DFT extra**: install it with `pip install "pdb2reaction[dft]"` for the `cu130` or `cu132` PyTorch wheel, or with `pip install "pdb2reaction[dft-cuda12]"` for `cu126`. Without a GPU, add `--dft-engine cpu`.
 - **Charge**: removing residues changes the total charge. Check `Total active site model charge` in the console output of example 1 before the DFT run.
-- **Cap hydrogens**: `ts.pdb` keeps the cap hydrogens (`LKH`/`HL`) of the model, so their parent atoms stay frozen in the DFT run as in the MLIP run.
+- **Cap hydrogens**: `seg_01_ts.pdb` keeps the cap hydrogens (`LKH`/`HL`) of the model, so their parent atoms stay frozen in the DFT run as in the MLIP run.
 - **Combinations**: `-b dft` and `--dft` cannot be used together, and the run stops with an error at startup. To add DFT single points after a `-b dft` run, run `pdb2reaction sp -b dft` or `pdb2reaction dft` as a separate job. `--dft` and `--thermo` require `--tsopt`.
 - **File and key names**: with `-b dft`, the diagrams keep the file names `energy_diagram_MLIP.png` and `energy_diagram_G_MLIP.png` (with `--thermo`), and the `summary.json` blocks keep the names `mlip` and `gibbs_mlip`. Both hold the DFT values, and the plot title shows DFT.
 - **Memory and threads**: `-b dft` and `--dft` use the same low-memory mode, `--dft-nprocs`, and `--dft-memory` as [`pdb2reaction dft`](dft.md#main-options). If GPU memory runs out, trim the model; if `--dft` runs out of memory, drop `--dft` and run `pdb2reaction dft` separately.

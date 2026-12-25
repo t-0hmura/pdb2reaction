@@ -12,19 +12,15 @@
 # 1) Create and activate a Python 3.12 environment (conda here; venv also works)
 # 2) Install a CUDA-enabled PyTorch build
 # 3) Install pdb2reaction
-# 4) Install headless Chrome for Plotly static image export (PNG, JPEG, SVG, PDF)
-#    Downloads a Chromium binary; requires internet access.
 
 conda create -n p2r -c conda-forge python=3.12
 conda activate p2r
 
 pip install 'torch==2.13.0' --index-url https://download.pytorch.org/whl/cu130  # recommended; for cu126 / cu132, change the end
 pip install pdb2reaction
-
-plotly_get_chrome -y
 ```
 
-UMA on a GPU and model compilation need a compiler, and image export (PNG, JPEG, SVG, PDF) needs Chrome's libraries. Install them first if they are missing: {ref}`System prerequisites <system-prerequisites>`.
+UMA on a GPU and model compilation need a compiler. Install it first if it is missing: {ref}`System prerequisites <system-prerequisites>`.
 
 Finally, log in to **Hugging Face Hub** so that UMA models can be downloaded. This needs a free HF account with a read-only token, and you may need to accept the license on the UMA model page:
 
@@ -47,7 +43,6 @@ conda create -n p2r -c conda-forge python=3.12 \
   cyipopt xtb "pytorch=2.13.0=cuda130*"
 conda activate p2r
 pip install pdb2reaction
-plotly_get_chrome -y
 ```
 
 If the `CUDA Version` of `nvidia-smi` is below 13.0, replace `cuda130` with `cuda129`. ORB, AIMNet2, MACE, and DFT are installed in step 7 of {ref}`Step-by-step installation <step-by-step-installation>`.
@@ -57,31 +52,11 @@ Install the optional dependency with `pip install 'pdb2reaction[anysolv]'` to us
 (system-prerequisites)=
 ## System prerequisites
 
-`pip install pdb2reaction` does not install a compiler or the libraries Chrome needs. A workstation usually has them; a minimal container or a bare cluster node often does not.
+`pip install pdb2reaction` does not install a compiler. A workstation usually has one; a minimal container or a bare cluster node often does not.
 
 - **Compilers.** UMA on a GPU and model compilation on a GPU need a C compiler (`gcc`). Model compilation on a CPU needs a C++ compiler (`g++`).
-- **Libraries for Chrome.** PNG, JPEG, SVG and PDF figures (`energy-diagram`, `trj2fig`, and the diagrams of `all`) are drawn by headless Chrome, which `plotly_get_chrome -y` downloads. Chrome loads the operating-system libraries below.
 
-Ubuntu/Debian (on Ubuntu 22.04 and Debian 12, write `libasound2` instead of `libasound2t64`; drop `sudo` if you are root):
-
-```bash
-sudo apt-get update
-sudo apt-get install -y ca-certificates fonts-liberation libasound2t64 libatk-bridge2.0-0 \
-  libatk1.0-0 libatspi2.0-0 libcairo2 libcups2 libcurl4 libdbus-1-3 libexpat1 libgbm1 \
-  libglib2.0-0 libgtk-3-0 libnspr4 libnss3 libpango-1.0-0 libudev1 libvulkan1 libx11-6 libxcb1 \
-  libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 wget xdg-utils
-```
-
-Rocky/RHEL:
-
-```bash
-sudo dnf install -y alsa-lib at-spi2-atk at-spi2-core atk ca-certificates cairo cups-libs \
-  dbus-libs expat glib2 gtk3 libX11 libXcomposite libXdamage libXext libXfixes libXrandr \
-  libgcc liberation-fonts libxcb libxkbcommon mesa-libgbm nspr nss nss-util pango systemd-libs \
-  vulkan-loader wget xdg-utils
-```
-
-Use the existing compiler. If gcc or CUDA is missing, load them from the system (on HPC, for example with `module load`). If the system has no C compiler or CUDA, or you do not want to use them, `conda install -c conda-forge cuda-nvcc` installs both into the environment; reactivate the environment afterwards. On HPC, ask the administrator for any missing Chrome libraries.
+Use the existing compiler. If gcc or CUDA is missing, load them from the system (on HPC, for example with `module load`). If the system has no C compiler or CUDA, or you do not want to use them, `conda install -c conda-forge cuda-nvcc` installs both into the environment; reactivate the environment afterwards.
 
 If a compiler or CUDA is missing, `pdb2reaction` stops and prints `Missing system prerequisite:` followed by these two options.
 
@@ -127,14 +102,13 @@ If you prefer to build the environment piece by piece:
     The official 2.13.0 matrix also provides `cu126`, `cu132`, and `cpu`.
     See [PyTorch's version matrix](https://pytorch.org/get-started/previous-versions/).
 
-5. **Install `pdb2reaction` itself and Chrome for visualization**
+5. **Install `pdb2reaction` itself**
 
     ```bash
     pip install pdb2reaction
-    plotly_get_chrome -y
     ```
 
-    The compilers for UMA and model compilation and the libraries Chrome needs are system packages: see {ref}`System prerequisites <system-prerequisites>`.
+    The compilers are system packages: see {ref}`System prerequisites <system-prerequisites>`.
 
     On aarch64, the `warp-lang` 1.18.0 wheel, which UMA loads through `fairchem-core`, needs glibc 2.35 and stops the import with `GLIBC_2.35' not found` on older systems (`ldd --version`); there, install `warp-lang==1.17.0`.
 

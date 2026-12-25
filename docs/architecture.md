@@ -87,7 +87,7 @@ pdb2reaction/ [GH: t-0hmura/pdb2reaction]
 │ │
 │ ├── io/ # === L4b Infra (I/O) ===
 │ │ ├── summary.py summary.log writer
-│ │ ├── energy_diagram.py Plotly diagram
+│ │ ├── energy_diagram.py energy diagram
 │ │ ├── trj2fig.py trajectory → PNG / JPEG / SVG / PDF / HTML / CSV
 │ │ ├── pdb_fix.py altloc resolution
 │ │ ├── altloc.py altloc identity/selection helpers
@@ -101,7 +101,7 @@ pdb2reaction/ [GH: t-0hmura/pdb2reaction]
 │   ├── logging.py -v / --verbose wiring
 │   ├── utils.py PDB / XYZ / plot helpers
 │   ├── output.py / result_commit.py output/result ownership
-│   ├── prerequisites.py guidance for a missing compiler or Chrome library
+│   ├── prerequisites.py guidance for a missing compiler
 │   ├── compile_policy.py --compile resolution for UMA and ORB
 │   └── pes_composition.py energy-component composition
 │
@@ -220,7 +220,7 @@ To add a backend, follow recipe 3.2 "Add an MLIP backend" in `CONTRIBUTING.md`.
 | concern | file |
 |---|---|
 | `summary.log` writer | `pdb2reaction/io/summary.py` |
-| Plotly energy diagram | `pdb2reaction/io/energy_diagram.py` |
+| Energy diagram | `pdb2reaction/io/energy_diagram.py` |
 | Trajectory → PNG / JPEG / SVG / PDF / HTML / CSV | `pdb2reaction/io/trj2fig.py` |
 | PDB altloc resolution | `pdb2reaction/io/pdb_fix.py` |
 | Altloc identity and coherent selection | `pdb2reaction/io/altloc.py` |
@@ -236,7 +236,7 @@ To add a backend, follow recipe 3.2 "Add an MLIP backend" in `CONTRIBUTING.md`.
 | PDB / XYZ / plot helpers | `pdb2reaction/core/utils.py` |
 | `-v` / `--verbose LEVEL` logging wiring | `pdb2reaction/core/logging.py` |
 | Output/result ownership helpers | `pdb2reaction/core/output.py`, `pdb2reaction/core/result_commit.py` |
-| Guidance for a missing compiler or Chrome library | `pdb2reaction/core/prerequisites.py` |
+| Guidance for a missing compiler | `pdb2reaction/core/prerequisites.py` |
 | `--compile` resolution for UMA and ORB | `pdb2reaction/core/compile_policy.py` |
 | Energy-component composition | `pdb2reaction/core/pes_composition.py` |
 
