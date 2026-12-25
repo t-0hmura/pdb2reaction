@@ -159,12 +159,33 @@ def _float_or(value: str, default: float) -> float:
         return default
 
 
+def _water_molecules(block: list[AtomSiteRecord]) -> list[list[AtomSiteRecord]]:
+    """Split consecutive waters that share one residue number, at each repeat of the first atom name.
+
+    Other residues, and waters whose atoms are not listed molecule by molecule, stay one block.
+    """
+    names = [(record.atom_name, record.altloc) for record in block]
+    starts = [index for index, name in enumerate(names) if name == names[0]]
+    pieces = [slice(start, end) for start, end in zip(starts, [*starts[1:], len(block)])]
+    if block[0].resname.upper() not in WATER_RES or any(
+        len(set(names[piece])) < len(names[piece]) for piece in pieces
+    ):
+        return [block]
+    return [block[piece] for piece in pieces]
+
+
 def _separate_repeated_residues(records: list[AtomSiteRecord]) -> list[AtomSiteRecord]:
-    """Separate a repeated residue after numbering wraps while keeping appended atoms."""
+    """Separate waters that share one number, and a repeated residue after numbering wraps,
+    while keeping appended atoms."""
     seen: dict[_ResidueKey, tuple[int, set[tuple[str, str]]]] = {}
     numbered = []
-    for key, records_in_block in groupby(records, key=lambda record: record.residue_key):
-        block = list(records_in_block)
+    blocks = (
+        block
+        for _, group in groupby(records, key=lambda r: (r.residue_key, r.resname.upper() in WATER_RES))
+        for block in _water_molecules(list(group))
+    )
+    for block in blocks:
+        key = block[0].residue_key
         names = {(record.atom_name, record.altloc) for record in block}
         occurrence, previous_names = seen.get(key, (0, set()))
         if names & previous_names:
@@ -925,9 +946,11 @@ def normalize_structure_to_pdb(
     tmp_dir = Path(tempfile.mkdtemp(prefix="p2r_structure_"))
     internal = tmp_dir / f"{source.stem}.pdb"
     try:
+        # Residues that reuse a number after other residues; the waters of one block do not count.
+        runs = groupby(records, key=lambda record: record.residue_key[:-1])
+        wrapped = any(next(run).residue_occurrence for _, run in runs)
         records = write_internal_pdb(
-            records, internal,
-            keep_wrapped_ids=source_format == "pdb" and any(record.residue_occurrence for record in records),
+            records, internal, keep_wrapped_ids=source_format == "pdb" and wrapped,
         )
     except BaseException:
         shutil.rmtree(tmp_dir, ignore_errors=True)
