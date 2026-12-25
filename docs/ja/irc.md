@@ -64,7 +64,7 @@ pdb2reaction irc -i ts.pdb -q 0 -m 1 --step-size 0.05 --never-stop \
 ## 処理の仕組みと計算仕様
 
 1. **出発の方向**: TS で Hessian を計算するか `--read-hess` のファイルから読み、剛体運動を [`freq`](freq.md#固定境界での剛体モード) と同じように除いてから、`--root` 番目の固有ベクトル（`0` が最小の固有値）を反応モードとします。そのモードが虚振動でなければ、エラーで止まります。
-2. **EulerPC による積分**: 各分岐（順方向、次に逆方向）は TS から始まります。各ステップでは、質量加重の最急降下方向に沿って Euler 予測子で進みます。予測子の勾配は、Bofill 式で更新する現在の Hessian を使った 2 次の Taylor 展開で見積もります。続いて、DWI（距離加重補間）面の上で、改良型の Bulirsch–Stoer 法による修正子をかけます。分岐は、TS の近くを離れた後に RMS 勾配が 1 × 10⁻³ hartree/bohr を下回ったとき、エネルギーが上がったとき、1 ステップのエネルギー変化が 1 × 10⁻⁶ hartree 以下になったとき、または `--max-cycles` に達したときに止まります。
+2. **EulerPC による積分**: 各分岐（順方向、次に逆方向）は TS から始まります。各ステップでは、質量加重の最急降下方向に沿って Euler 予測子で進みます。予測子の勾配は、Bofill 式で更新する現在の Hessian を使った 2 次の Taylor 展開で見積もります。続いて、DWI（距離加重補間）面の上で、改良型の Bulirsch–Stoer 法による修正子をかけます。分岐は、TS の近くを離れた後に RMS 勾配が 1 × 10⁻³ hartree/bohr を、勾配の最大成分が 3 × 10⁻³ hartree/bohr を下回ったとき、エネルギーが上がったとき、1 ステップのエネルギー変化が 1 × 10⁻⁶ hartree 以下になったとき、または `--max-cycles` に達したときに止まります。
 3. **経路の書き出し**: 各分岐、TS を通る経路全体、その経路の両端の構造を書き出します。PDB/mmCIF の入力では、軌跡を PDB にも変換します。
 
 ---
@@ -76,7 +76,7 @@ IRC が収束しなくても、端点を `opt` で最適化して狙った R と
 | 確かめること | 見る場所 |
 | --- | --- |
 | 出発点が TS か | 端末の `Transition vector is mode 0 with wavenumber … cm⁻¹.` の行の波数が負 |
-| 各分岐の止まり方 | `result.json` の `forward_integration_converged` / `backward_integration_converged`。RMS 勾配が閾値を下回ったときは `true`、エネルギーで止まったときやサイクルの上限では `false` |
+| 各分岐の止まり方 | `result.json` の `forward_integration_converged` / `backward_integration_converged`。勾配が 2 つの閾値を下回ったときは `true`、エネルギーで止まったときやサイクルの上限では `false` |
 | 経路に沿って変わる結合 | `result.json` の `bond_changes`（`finished_first` から `finished_last` への `formed` と `broken`） |
 | どちらの端が R でどちらが P か | `finished_first.xyz` と `finished_last.xyz` を [`opt`](opt.md) で最適化し、意図した R と P と比べる。first / last の順では決まらない |
 

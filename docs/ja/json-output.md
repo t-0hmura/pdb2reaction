@@ -205,7 +205,7 @@ IRC は `execution_status` と `scientific_status` に加え、方向ごとの�
 | `energy_last_hartree` | float | `finished_last` のエネルギー |
 | `endpoint_energy_orientation` | string | `"finished_first_to_finished_last"` |
 | `forward_requested` / `backward_requested` | bool | 各方向を要求したか |
-| `forward_integration_converged` / `backward_integration_converged` | bool \| null | RMS 勾配の停止条件を満たして止まったか。診断専用で、`--never-stop` はこの判定を迂回するため常に `false`。`*_downhill_departure_valid` と合わせて見ると、その分岐が TS からエネルギーの下がる向きに離れ、かつこの判定を満たしたかを確かめられる |
+| `forward_integration_converged` / `backward_integration_converged` | bool \| null | 勾配の停止条件を満たして止まったか。診断専用で、`--never-stop` はこの判定を迂回するため常に `false`。`*_downhill_departure_valid` と合わせて見ると、その分岐が TS からエネルギーの下がる向きに離れ、かつこの判定を満たしたかを確かめられる |
 | `forward_downhill_departure_valid` / `backward_downhill_departure_valid` | bool \| null | TS からエネルギーの下がる向きに離れたことを確認できたか |
 | `forward_integration_stop_reason` / `backward_integration_stop_reason` | string \| null | 数値の積分が失敗したときだけ入る理由 |
 | `forward_energy_increased` | bool \| null | 前方の最終ステップで `irc.energy_increase_thresh`（デフォルト `0` Hartree、上昇はすべて対象）を超えてエネルギーが上昇したか |

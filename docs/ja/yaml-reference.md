@@ -534,7 +534,7 @@ irc:
  displ: energy # Displacement construction method
  displ_energy: 0.001 # Energy-based displacement scaling
  displ_length: 0.1 # Length-based displacement fallback
- rms_grad_thresh: 0.001 # RMS gradient convergence threshold
+ rms_grad_thresh: 0.001 # RMS 勾配の収束閾値。最大成分の閾値はこの値の 3 倍
  hard_rms_grad_thresh: null # Hard RMS gradient stop
  energy_thresh: 0.000001 # Energy change threshold
  imag_below: 0.0 # 出発の mode（root）の ν がこの値以下のときだけ IRC を始める（cm⁻¹）

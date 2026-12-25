@@ -97,8 +97,9 @@ class IRC:
             Step length along the transition vector. Used only with
             'displ: length'.
         rms_grad_thresh : float, default=1e-3,
-            Convergence is signalled when to root mean square of the unweighted
-            gradient is less than or equal to this value
+            Convergence is signalled when the root mean square of the unweighted
+            gradient is less than or equal to this value and its largest
+            component is less than or equal to three times this value.
         energy_thresh : float, default=1e-6,
             Signal convergence when the energy difference between two points
             is equal to or less than 'energy_thresh'.
@@ -244,11 +245,28 @@ class IRC:
             this_energy - last_energy > self.energy_increase_thresh
         )
 
+    @property
+    def max_grad_thresh(self):
+        # Up to nine active components never exceed three times their RMS, so
+        # this only acts on larger systems.
+        return 3.0 * self.rms_grad_thresh
+
+    def _gradient_below_thresh(self, rms_grad):
+        """Test the RMS and the largest component of the active gradient.
+
+        Atoms at rest lower the RMS but not the largest component, so the RMS
+        alone can pass on a steep part of the path of a large system.
+        """
+        return bool(
+            rms_grad <= self.rms_grad_thresh
+            and np.abs(self.active_gradient()).max() <= self.max_grad_thresh
+        )
+
     def _gradient_converged(self, rms_grad):
         return (
             not self.never_stop
             and self.past_inflection
-            and rms_grad <= self.rms_grad_thresh
+            and self._gradient_below_thresh(rms_grad)
         )
 
     def _hard_gradient_stop(self, rms_grad):
@@ -922,7 +940,7 @@ class IRC:
             if self.never_stop and not break_msg:
                 gradient_converged = (
                     self.past_inflection
-                    and rms_grad <= self.rms_grad_thresh
+                    and self._gradient_below_thresh(rms_grad)
                 )
                 hard_gradient_stop = (
                     self.hard_rms_grad_thresh is not None
@@ -935,7 +953,7 @@ class IRC:
                 ):
                     self._never_stop_gradient_notice_shown = True
                     self.table.print(
-                        "RMS gradient threshold reached; continuing because "
+                        "Gradient thresholds reached; continuing because "
                         "never_stop=True."
                     )
                 if (
@@ -1073,12 +1091,13 @@ class IRC:
             return
         threshs = [
             f"\t     rms(|gradient|) <= {self.rms_grad_thresh:.6f} E_h a_0⁻¹",
+            f"\t     max(|gradient|) <= {self.max_grad_thresh:.6f} E_h a_0⁻¹",
             f"\t             Δenergy <= {self.energy_thresh:.6f} E_h",
         ]
         # Drop hard rms grad item
         if self.hard_rms_grad_thresh is not None:
             threshs.insert(
-                1,
+                2,
                 f"\thard rms(|gradient|) <= {self.hard_rms_grad_thresh:.6f} E_h a_0⁻¹",
             )
         print(
