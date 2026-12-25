@@ -6477,7 +6477,8 @@ def cli(
 
         for model_index in range(1, len(model_outputs) + 1):
             manifest.claim_one(f"extract.model.{model_index:02d}")
-        _persist_run_manifest(manifest, out_dir)
+        if not resuming:  # the saved manifest stays until the resume is accepted
+            _persist_run_manifest(manifest, out_dir)
 
         _echo("[all] Active site model files:")
         for op in model_outputs:

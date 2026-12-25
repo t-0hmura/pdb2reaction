@@ -473,3 +473,22 @@ def test_all_uses_terminal_scan_seeds_independently_of_middle_steps(tmp_path, mo
     else:
         assert dispatched == ["scan"]
         assert "terminal seed handoff reached" not in result.output
+
+
+def test_refused_resume_leaves_the_saved_run_usable(tmp_path, monkeypatch):
+    # With -c, all extracts the models before it compares the settings with the saved run.
+    def run(*extra):
+        return invoke(tmp_path, monkeypatch, Scenario("resume", (0, 2), ["-c", "MOL", "--tsopt", *extra]))
+
+    first = run()
+    assert first.exit_code == 0, first.output
+    manifest = first.out / "_work" / "_run_manifest.json"
+    saved = manifest.read_bytes()
+
+    refused = run("--resume-segment", "1", "-r", "5.0")
+    assert refused.exit_code == 2
+    assert "path_request changed" in refused.output
+    assert manifest.read_bytes() == saved
+
+    resumed = run("--resume-segment", "1")
+    assert resumed.exit_code == 0, resumed.output
