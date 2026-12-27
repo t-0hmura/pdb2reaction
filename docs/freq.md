@@ -50,7 +50,7 @@ With `--freeze-links` (on by default), `freq` finds the cap hydrogens that `extr
 2. **Hessian mode**:
 `--hessian-calc-mode` selects `FiniteDifference` (finite differences, the default) or `Analytical`.
 3. **Thermochemistry (QRRHO)**:
-The QRRHO model, which corrects low-frequency entropy (100 cm⁻¹ rotor cutoff), computes the Gibbs free-energy correction `G_corr` from the frequencies. The Gibbs free energy G = E + `G_corr` (where E is the electronic energy) always includes the translational and rotational terms of the whole structure alongside the vibrational terms from positive frequencies. The point group and rotational symmetry number are detected from the structure (overridable via YAML `thermo.symmetry_number`), and any molecule with all atoms within 0.01 Å of a single line is treated as linear. The console summary prints `G_corr` and G in Hartree on the `Gibbs Free Energy Correction (G_corr)` and `Gibbs Free Energy (G = E + G_corr)` lines; `--dump` also writes them to `thermoanalysis.yaml`, and `--out-json` writes them under `thermochemistry` in `result.json` (with G stored as `sum_EE_and_thermal_free_energy_ha`).
+The QRRHO model, which corrects low-frequency entropy (100 cm⁻¹ rotor cutoff), computes the Gibbs free-energy correction `G_corr` from the frequencies. The Gibbs free energy G = E + `G_corr` (where E is the electronic energy) always includes the translational and rotational terms of the whole structure alongside the vibrational terms. The point group and rotational symmetry number are detected from the structure (overridable via YAML `thermo.symmetry_number`), and any molecule with all atoms within 0.01 Å of a single line is treated as linear. The console summary prints `G_corr` and G in Hartree on the `Gibbs Free Energy Correction (G_corr)` and `Gibbs Free Energy (G = E + G_corr)` lines; `--dump` also writes them to `thermoanalysis.yaml`, and `--out-json` writes them under `thermochemistry` in `result.json` (with G stored as `sum_EE_and_thermal_free_energy_ha`).
 4. **Writing the modes**:
 Up to `--max-write` mode animations are written, starting from the imaginary or lowest modes.
 
@@ -71,7 +71,7 @@ How `frequencies_cm-1.txt` and the JSON record treat each case:
 | **Imaginary modes** | Negative values (ν < 0 cm⁻¹) | An imaginary mode is listed as a negative frequency. |
 | **Imaginary threshold** | ν < −5.00 cm⁻¹ | Such a mode counts as imaginary (n_imag; the JSON field is `n_imaginary`). The cutoff is YAML `freq.zero_cutoff_cm` (default `5.0`). |
 | **Tiny negative modes** | −5.00 ≤ ν < 0 cm⁻¹ | Small negative modes from numerical noise do not count toward n_imag. `n_negative_modes` counts every negative frequency, including these. |
-| **Thermochemistry** | No inversion, no floor | Imaginary modes are not flipped and small positive modes are not raised. QRRHO uses only the positive modes, so imaginary modes are left out of ZPE and G. |
+| **Thermochemistry** | \|ν\| from −5 cm⁻¹ | A weak negative mode (−5 cm⁻¹ or above) enters ZPE and G with its absolute value, because its sign is within the noise. Imaginary modes below −5 cm⁻¹ are left out of ZPE and G, and small positive modes are not raised. |
 
 ---
 

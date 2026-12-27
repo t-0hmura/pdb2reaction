@@ -197,7 +197,7 @@ UMA and ORB models are compiled only with `--compile` or `calc.compile_model: tr
 
 ## Solvent corrections
 
-For MLIP backends, `--solvent NAME` adds an implicit-solvent correction. xTB ALPB is the default when a solvent is supplied. AnySolv, a machine-learning solvation model reported to be fast and accurate, is also available. The MoE model requires a separate access request and setup. `--solvent none` (the default) disables the correction. The DFT backend and the `dft` command use native PySCF PCM/SMD.
+For MLIP backends, `--solvent NAME` adds an implicit-solvent correction. xTB ALPB is the default when a solvent is supplied. AnySolv, a machine-learning solvation model reported to be fast and accurate, is also available. The MoE model requires a separate access request and setup. `--solvent none` (the default) disables the correction. `aimnet2-pd` already includes THF, so `--solvent` with it is an error. The DFT backend and the `dft` command use native PySCF PCM/SMD.
 
 ### xTB solvent correction
 

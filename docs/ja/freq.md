@@ -50,7 +50,7 @@ pdb2reaction freq -i ts_or_min.pdb -q 0 -m 1 \
 2. **Hessian 評価モード**:
 `--hessian-calc-mode` で `FiniteDifference`（有限差分、デフォルト）または `Analytical`（解析的）を選択します。
 3. **熱化学（QRRHO）**:
-低振動数のエントロピーを補正する QRRHO 法（ローター閾値 100 cm⁻¹）を振動数に適用し、ギブズ自由エネルギー補正 `G_corr` を求めます。ギブズエネルギー G は E + `G_corr`（E は電子エネルギー）で、正の振動数による振動項のほか、構造全体の並進・回転項を常に含みます。端末に表示される熱化学の要約では、`Gibbs Free Energy Correction (G_corr)` と `Gibbs Free Energy (G = E + G_corr)` の行に、`G_corr` と G が Hartree 単位で出力されます。`--dump` 指定時は `thermoanalysis.yaml` に、`--out-json` 指定時は `result.json` の `thermochemistry` にも書き出されます（G の項目名は `sum_EE_and_thermal_free_energy_ha`）。点群と回転対称数は構造から自動判定され、回転対称数は YAML の `thermo.symmetry_number` で上書きできます。すべての原子が 1 本の直線から 0.01 Å 以内にある分子は、直線分子として扱います。
+低振動数のエントロピーを補正する QRRHO 法（ローター閾値 100 cm⁻¹）を振動数に適用し、ギブズ自由エネルギー補正 `G_corr` を求めます。ギブズエネルギー G は E + `G_corr`（E は電子エネルギー）で、振動項のほか、構造全体の並進・回転項を常に含みます。端末に表示される熱化学の要約では、`Gibbs Free Energy Correction (G_corr)` と `Gibbs Free Energy (G = E + G_corr)` の行に、`G_corr` と G が Hartree 単位で出力されます。`--dump` 指定時は `thermoanalysis.yaml` に、`--out-json` 指定時は `result.json` の `thermochemistry` にも書き出されます（G の項目名は `sum_EE_and_thermal_free_energy_ha`）。点群と回転対称数は構造から自動判定され、回転対称数は YAML の `thermo.symmetry_number` で上書きできます。すべての原子が 1 本の直線から 0.01 Å 以内にある分子は、直線分子として扱います。
 4. **振動モードの書き出し**:
 虚振動側または低振動数側から順に、`--max-write` の本数まで原子振動アニメーションを出力します。
 
@@ -71,7 +71,7 @@ pdb2reaction freq -i ts_or_min.pdb -q 0 -m 1 \
 | **虚振動の表示** | 負の値（ν < 0 cm⁻¹） | 虚振動モードは負の振動数として表記されます。 |
 | **虚振動の判定閾値** | ν < −5.00 cm⁻¹ | このモードを虚振動（n_imag。JSON の欄は `n_imaginary`）として数えます。閾値は YAML の `freq.zero_cutoff_cm`（デフォルト `5.0`）です。 |
 | **微小な負のモード** | −5.00 ≤ ν < 0 cm⁻¹ | 数値誤差による微小な負モードは n_imag に数えません。`n_negative_modes` は、これも含めたすべての負の振動数の数です。 |
-| **熱化学計算での扱い** | 反転・底上げなし | 虚振動数の反転や微小正振動数の底上げ（floor）は行いません。QRRHO は正の振動数のモードだけを使うので、虚振動モードは ZPE と G に入りません。 |
+| **熱化学計算での扱い** | −5 cm⁻¹ 以上は \|ν\| | −5 cm⁻¹ 以上の弱い負の振動は、符号が誤差の範囲なので、絶対値で ZPE と G に入れます。−5 cm⁻¹ 未満の虚振動は ZPE と G に入りません。微小な正の振動数の底上げ（floor）は行いません。 |
 
 ---
 

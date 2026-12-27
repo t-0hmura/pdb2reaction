@@ -130,7 +130,7 @@ cat result_opt/result.json | python -m json.tool
 | `optimization_status` | string | 数値オプティマイザの結果: `"converged"` / `"not_converged"` / `"stalled"`。鞍点次数とは独立 |
 | `saddle_validation` | string | 終端の厳密な PHVA（部分 Hessian 振動解析）による `"first_order"` / `"higher_order"` / `"no_imaginary"` / `"unavailable"` |
 | `hessian_status` | string | `"completed"` / `"failed"` / `"skipped"` / `"unavailable"`。失敗理由は`hessian_error` |
-| `reaction_mode_index` | int\|null | PHVA の振動数の一覧で、`all` が IRC でたどる虚振動の番号（0 始まり）。オプティマイザが追ったモードが虚振動ならそのモード、そうでなければ最も低い虚振動です。どちらを選んだかは `reaction_mode_source`（`"mep-reference-overlap"` / `"lowest-imaginary"`）に入ります。虚振動が無ければ `null` |
+| `reaction_mode_index` | int\|null | PHVA の振動数の一覧で、`all` が IRC でたどる虚振動の番号（0 始まり）。オプティマイザが追ったモードが虚振動ならそのモード、そうでなければ最も低い虚振動です。どちらを選んだかは `reaction_mode_source`（`"mep-reference-overlap"` / `"optimizer-followed"` / `"lowest-imaginary"`）に入ります。虚振動が無ければ `null` |
 | `n_imaginary_modes` | int\|null | 虚振動の数。PHVA を実行しなかった場合は `null` |
 | `n_negative_modes` | int\|null | 大きさを問わない負の振動数の数（閾値以内も含む）。`n_imaginary_modes` と並べて見る診断用の値で、PHVA を実行しなかった場合は `null` |
 | `imaginary_frequencies_cm` | float[]\|null | 虚振動数 (cm⁻¹, 負の値)。PHVA 未実行時は `null` または `[]` |
@@ -460,6 +460,7 @@ IRC は `execution_status` と `scientific_status` に加え、方向ごとの�
 | `post_segments[].tsopt.energy_valid` / `.structure_valid` | bool | `energy_valid`：最終の TS のエネルギーが有限の値。`structure_valid`：最終の TS の構造ファイルがあり、座標が有限の値 |
 | `post_segments[].tsopt.n_opt_cycles` / `.max_cycles` | int / int\|null | TS 最適化で実行したサイクル数と設定上限。通常の非収束時にも記録します。 |
 | `post_segments[].irc` / `.endpoint_assignment` / `.endpoint_opt` | object | 順に IRC 停止診断、端点の向き付け、端点 OPT の収束記録。`endpoint_opt.reactant` / `.product` に `optimization_status`, `n_opt_cycles`, `max_cycles`, `stop_reason`（存在する場合）を記録します。IRC がどう止まったかと結合変化が合うかは `scientific_status` に入りません。最適化した端点が狙った R と P かは自分で確かめてください。最適化後の IRC 端点を対応する MEP 端点と比較して `endpoint_opt.connectivity_validated` が false になった場合は、結合の違いを `endpoint_opt.connectivity` の `reactant_vs_mep` と `product_vs_mep` に記録し、`run.log` と `summary.log` に警告を出します。 |
+| `post_segments[].endpoint_imaginary_modes` | object | `--thermo` を付けたときの、`R` と `P` の虚振動の個数（得られなければ `null`）。0 でなければ警告を表示しますが、`scientific_status` は変わりません |
 | `post_segments[].thermo_symmetry` | object | freq が R・TS・P ごとに報告した点群と回転対称数とその出どころ。有効な対称数の出どころを持つ R/TS/P 状態だけを含み、欠けた状態は省略します。どの状態にも有効な出どころが無い場合だけ、フィールド全体を省略します。 |
 | `post_segments[].thermo_conditions` | object \| なし | 熱化学の温度（`temperature_K`）と圧力（`pressure_atm`）。 |
 | `current_output_paths` | string[] | `--out-dir` からの相対パスを並べたリスト。現在の呼び出しが記録した成果物だけを含みます。 |
