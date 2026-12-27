@@ -95,7 +95,7 @@ def test_frequency_cli_retains_soft_modes_and_thermal_input(tmp_path, monkeypatc
         assert payload["thermochemistry"]["symmetry_number_source"] == "config"
         assert payload["rigid_projection"]["effective_rank"] == 0
         np.testing.assert_array_equal(observed[-1][0], raw)
-        np.testing.assert_array_equal(observed[-1][1], raw[raw > 0.])
+        np.testing.assert_array_equal(observed[-1][1], np.abs(raw[(raw != 0.) & (raw >= -5.)]))
         # QCData centers/rotates to principal axes; pair distances retain the
         # Angstrom unit and atom identity without assuming that orientation.
         thermal_coords = observed[-1][2]

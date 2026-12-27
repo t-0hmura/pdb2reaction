@@ -133,6 +133,22 @@ def _create_dmf_ase_calculator(calc_cfg: Dict[str, Any]):
     return create_ase_calculator(**dict(calc_cfg))
 
 
+def _mask_dmf_model_forces(calculator, frozen_indices):
+    from ase.calculators.calculator import Calculator
+
+    class FrozenModelForces(Calculator):
+        implemented_properties = calculator.implemented_properties
+
+        def get_property(self, name, atoms=None, allow_calculation=True):
+            value = calculator.get_property(name, atoms, allow_calculation)
+            if name == "forces" and value is not None:
+                value = value.copy()
+                value[frozen_indices] = 0.0
+            return value
+
+    return FrozenModelForces()
+
+
 def _main_dmf_ipopt_options(
     ipopt_options: Dict[str, Any],
     out_dir_path: Path,
@@ -402,6 +418,9 @@ def _run_dmf_mep(
         img.info["spin"] = spin
 
     ase_calc = _create_dmf_ase_calculator(calc_cfg)
+    if fix_atoms:
+        # The springs act on frozen atoms; the model's forces do not.
+        ase_calc = _mask_dmf_model_forces(ase_calc, fix_atoms)
 
     dmf_cfg = fresh_dmf_config(dmf_cfg)
     fbenm_opts: Dict[str, Any] = dict(dmf_cfg.get("fbenm_options", {}))
@@ -485,7 +504,6 @@ def _run_dmf_mep(
     )
 
     # Assign calculators to images
-    # For frozen atoms, use HarmonicFixAtoms combined with UMA via SumCalculator
     anchors = _frozen_references(ref_images, fix_atoms, len(mxflx.images))
     for image, anchor in zip(mxflx.images, anchors):
         if "charge" not in image.info:

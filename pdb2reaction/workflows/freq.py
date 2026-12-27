@@ -1109,10 +1109,6 @@ def cli(
             p_atm = float(thermo_cfg["pressure_atm"])
             p_pa = p_atm * 101325.0  # Pa
 
-            # The standalone-freq policy is library-default QRRHO with no
-            # imaginary inversion and NO positive-frequency floor. Pass every value
-            # explicitly and serialize the effective policy below; this reproduces
-            # the historical bare thermochemistry(qc, T, pressure=p) numbers.
             _thermo_policy = WORKFLOW_THERMO_POLICY
             tr = thermochemistry(
                 qc, T, pressure=p_pa, **_thermo_policy.thermochemistry_kwargs()
