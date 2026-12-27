@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from pdb2reaction.cli.completion import completion_guard, record_completion
 
+import contextlib
 import gc
 from copy import deepcopy
 from itertools import islice
@@ -19,6 +20,7 @@ from pdb2reaction.core.output import emit
 import numpy as np
 import torch
 from ase import Atoms
+from ase.data import atomic_masses
 import ase.units as units
 from ase.io import write
 
@@ -527,6 +529,51 @@ def _select_flatten_targets_for_geom(
     return targets
 
 
+def _mode_overlap_with_cartesian(modes, index, masses_amu, active_atoms, direction):
+    mode_mw = _expand_mw_mode(modes[index], len(masses_amu), active_atoms)
+    mode = mode_mw.detach().cpu().numpy() / np.sqrt(np.repeat(masses_amu, 3))
+    direction = np.asarray(direction, dtype=float).reshape(-1)
+    return abs(float(np.dot(direction, mode))) / (
+        np.linalg.norm(direction) * np.linalg.norm(mode)
+    )
+
+
+def _dimer_reaction_mode(runner, freqs_cm, modes, negative_indices):
+    if len(negative_indices) == 0:
+        return
+    index = int(negative_indices[0])
+    if runner._last_dimer_direction is not None and len(negative_indices) > 1:
+        active_atoms = runner.rigid_projection_info.get("active_atoms")
+        index = int(max(negative_indices, key=lambda candidate: _mode_overlap_with_cartesian(
+            modes, int(candidate), runner.masses_amu, active_atoms, runner._last_dimer_direction,
+        )))
+    runner.reaction_mode_index = index
+    runner.reaction_mode_frequency = float(freqs_cm[index])
+
+
+def _reuse_ts_calculator(calc_kwargs):
+    # UMA can reseed edge rotations on construction, and DFT and user
+    # calculators can retain state between evaluations.
+    return calc_kwargs.get("backend") in {"orb", "mace", "aimnet2"}
+
+
+@contextlib.contextmanager
+def _flatten_energy_evaluator(geom, calc_kwargs, calculator=None):
+    if not _reuse_ts_calculator(calc_kwargs):
+        yield lambda: _calc_energy(geom, calc_kwargs)
+        return
+    owns_calculator = calculator is None
+    if owns_calculator:
+        calculator = create_calculator(**{**calc_kwargs, "out_hess_torch": False})
+    try:
+        yield lambda: _calc_energy(geom, calc_kwargs, calc=calculator)
+    finally:
+        if owns_calculator:
+            close = getattr(calculator, "close", None)
+            if callable(close):
+                close()
+
+
 def _flatten_once_with_modes_for_geom(
     geom,
     masses_amu: np.ndarray,
@@ -542,6 +589,7 @@ def _flatten_once_with_modes_for_geom(
     *,
     active_atoms: Optional[Sequence[int]] = None,
     primary_index: Optional[int] = None,
+    calculator=None,
 ) -> bool:
     """
     Flatten extra imaginary modes for a geometry (single pass).
@@ -579,39 +627,40 @@ def _flatten_once_with_modes_for_geom(
         return False
 
     amp_bohr = float(flatten_amp_ang) / BOHR2ANG
-    E_ref = _calc_energy(geom, calc_kwargs)
+    with _flatten_energy_evaluator(geom, calc_kwargs, calculator) as energy_at:
+        E_ref = energy_at()
 
-    for idx in targets:
-        mode_mw = _expand_mw_mode(modes[idx], len(masses_amu), active_atoms)
-        v_mw = mode_mw.detach().cpu().numpy().reshape(-1, 3)
-        v_cart = v_mw / np.sqrt(m3)
-        v_cart /= np.linalg.norm(v_cart)
+        for idx in targets:
+            mode_mw = _expand_mw_mode(modes[idx], len(masses_amu), active_atoms)
+            v_mw = mode_mw.detach().cpu().numpy().reshape(-1, 3)
+            v_cart = v_mw / np.sqrt(m3)
+            v_cart /= np.linalg.norm(v_cart)
 
-        # ``modes`` are eigenvectors of the mass-weighted Hessian. Dividing by
-        # sqrt(mass) above already converts the selected eigenvector to its
-        # Cartesian direction. Applying a second atom-wise mass factor here
-        # rotates that direction (most strongly toward H atoms), so the trial
-        # is no longer guaranteed to follow the negative-curvature mode.
-        disp = amp_bohr * v_cart
-        ref = geom.cart_coords.reshape(-1, 3)
+            # ``modes`` are eigenvectors of the mass-weighted Hessian. Dividing by
+            # sqrt(mass) above already converts the selected eigenvector to its
+            # Cartesian direction. Applying a second atom-wise mass factor here
+            # rotates that direction (most strongly toward H atoms), so the trial
+            # is no longer guaranteed to follow the negative-curvature mode.
+            disp = amp_bohr * v_cart
+            ref = geom.cart_coords.reshape(-1, 3)
 
-        plus = ref + disp
-        minus = ref - disp
+            plus = ref + disp
+            minus = ref - disp
 
-        _set_cartesian_flatten_coords(geom, plus)
-        E_plus = _calc_energy(geom, calc_kwargs)
+            _set_cartesian_flatten_coords(geom, plus)
+            E_plus = energy_at()
 
-        _set_cartesian_flatten_coords(geom, minus)
-        E_minus = _calc_energy(geom, calc_kwargs)
+            _set_cartesian_flatten_coords(geom, minus)
+            E_minus = energy_at()
 
-        use_plus = E_plus <= E_minus
-        _set_cartesian_flatten_coords(geom, plus if use_plus else minus)
-        E_keep = E_plus if use_plus else E_minus
-        delta_e = E_keep - E_ref
-        click.echo(
-            f"[Flatten] mode={idx} freq={freqs_cm[idx]:+.2f} cm^-1 "
-            f"E_disp={E_keep:.8f} Ha \u0394E={delta_e:+.8f} Ha"
-        )
+            use_plus = E_plus <= E_minus
+            _set_cartesian_flatten_coords(geom, plus if use_plus else minus)
+            E_keep = E_plus if use_plus else E_minus
+            delta_e = E_keep - E_ref
+            click.echo(
+                f"[Flatten] mode={idx} freq={freqs_cm[idx]:+.2f} cm^-1 "
+                f"E_disp={E_keep:.8f} Ha \u0394E={delta_e:+.8f} Ha"
+            )
 
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
@@ -655,6 +704,18 @@ def _mw_tr_project_active_inplace(H: torch.Tensor,
         return (H, lift) if compact else H
 
 
+def _match_dimer_eigenvector(vecs, lift, masses_act_au, active_idx, reference_mode):
+    direction = np.asarray(reference_mode).reshape(-1, 3)[active_idx].reshape(-1)
+    direction = torch.as_tensor(direction, dtype=vecs.dtype, device=vecs.device)
+    sqrt_mass = torch.sqrt(masses_act_au.repeat_interleave(3))
+    # Lift and unweight one column at a time to avoid another dense matrix.
+    def overlap(vector):
+        mode = (lift.T @ vector if lift is not None else vector) / sqrt_mass
+        return torch.abs(torch.dot(mode, direction)) / torch.linalg.vector_norm(mode)
+
+    return int(torch.stack([overlap(column) for column in vecs.T]).argmax().item())
+
+
 def _mode_direction_by_root_from_Hact(H: torch.Tensor,
                                       coords_bohr: np.ndarray,
                                       atomic_numbers: List[int],
@@ -663,7 +724,8 @@ def _mode_direction_by_root_from_Hact(H: torch.Tensor,
                                       device: torch.device,
                                       root: int = 0,
                                       tr_projection: str = "constrained",
-                                      projection_info: Optional[dict] = None) -> Tuple[np.ndarray, float]:
+                                      projection_info: Optional[dict] = None,
+                                      *, reference_mode=None) -> Tuple[np.ndarray, float]:
     """
     TS direction from the *active* Hessian block. Mass-weighting/TR are done in the
     active space. Result is embedded back to full 3N in Cartesian space.
@@ -691,7 +753,13 @@ def _mode_direction_by_root_from_Hact(H: torch.Tensor,
         symmetrize_inplace(Hmw)
 
         # eigenvector for requested root
-        if int(root) == 0:
+        if reference_mode is not None:
+            vals, vecs = torch.linalg.eigh(Hmw)
+            pick = _match_dimer_eigenvector(vecs, lift, masses_act_au, active_idx, reference_mode)
+            u_mw_reduced = vecs[:, pick].clone()
+            omega2 = vals[pick]
+            del vals, vecs
+        elif int(root) == 0:
             try:
                 w, V = torch.lobpcg(Hmw, k=1, largest=False)
                 u_mw_reduced = V[:, 0]
@@ -850,6 +918,8 @@ def _matching_optimizer_mode_index(optimizer, freqs_cm, projection_info, cutoff_
     if source != "optimizer_terminal_exact_phva" and not (
         source == "tsopt_exact" and getattr(optimizer, "is_stalled", False)
     ):
+        return None
+    if getattr(optimizer, "_last_exact_target_mode_is_negative", None) is False:
         return None
     index = getattr(optimizer, "_last_exact_target_mode_index", None)
     if index is None:
@@ -1394,6 +1464,7 @@ class HessianDimer:
         """
         self._raw_hessian_cache_cpu = H.detach().cpu().clone()
         self._raw_hessian_coords_cpu = self.geom.cart_coords.copy()
+        self._raw_hessian_energy = getattr(self.geom, "_energy", None)
 
     def _sync_geom_hessian_cache(self, H: torch.Tensor) -> None:
         """
@@ -1536,6 +1607,9 @@ class HessianDimer:
         opt.run()
         steps = opt.cur_cycle + 1
         converged = opt.is_converged
+        direction = getattr(dimer, "N", None)
+        if direction is not None:
+            self._last_dimer_direction = direction.copy()
         self.final_forces = optimizer_final_forces(opt)
         self.final_steps = (
             (float(opt.max_steps[-1]), float(opt.rms_steps[-1]))
@@ -1690,6 +1764,12 @@ class HessianDimer:
         # primary mode index in freqs_cm (TS mode to keep)
         root_clamped = max(0, min(self.root, len(order) - 1))
         primary_idx = sorted_neg[root_clamped]
+        direction = getattr(self, "_last_dimer_direction", None)
+        if direction is not None:
+            active_atoms = self.rigid_projection_info.get("active_atoms")
+            primary_idx = max(sorted_neg, key=lambda index: _mode_overlap_with_cartesian(
+                modes, int(index), self.masses_amu, active_atoms, direction,
+            ))
 
         # candidates = all other imaginary modes
         candidates = [int(i) for i in sorted_neg if int(i) != int(primary_idx)]
@@ -1752,44 +1832,45 @@ class HessianDimer:
             return False
 
         amp_bohr = self.flatten_amp_ang / BOHR2ANG
+        with _flatten_energy_evaluator(self.geom, self.uma_kwargs) as energy_at:
 
-        # ensure energy reference is set up
-        E_ref = _calc_energy(self.geom, self.uma_kwargs)
+            # ensure energy reference is set up
+            E_ref = energy_at()
 
-        # work in Bohr coordinates
-        active_atoms = getattr(self, "rigid_projection_info", {}).get("active_atoms")
-        for idx in targets:
-            mode_mw = _expand_mw_mode(modes[idx], len(self.masses_amu), active_atoms)
-            v_mw = mode_mw.detach().cpu().numpy().reshape(-1, 3)
-            # convert to Cartesian (Å-scale amplitude, but coords are Bohr)
-            m3 = np.repeat(self.masses_amu, 3).reshape(-1, 3)
-            v_cart = v_mw / np.sqrt(m3)
-            v_cart /= np.linalg.norm(v_cart)
+            # work in Bohr coordinates
+            active_atoms = getattr(self, "rigid_projection_info", {}).get("active_atoms")
+            for idx in targets:
+                mode_mw = _expand_mw_mode(modes[idx], len(self.masses_amu), active_atoms)
+                v_mw = mode_mw.detach().cpu().numpy().reshape(-1, 3)
+                # convert to Cartesian (Å-scale amplitude, but coords are Bohr)
+                m3 = np.repeat(self.masses_amu, 3).reshape(-1, 3)
+                v_cart = v_mw / np.sqrt(m3)
+                v_cart /= np.linalg.norm(v_cart)
 
-            # v_cart is already the un-mass-weighted Cartesian normal mode.
-            disp = amp_bohr * v_cart  # Bohr
-            ref = self.geom.cart_coords.reshape(-1, 3)
+                # v_cart is already the un-mass-weighted Cartesian normal mode.
+                disp = amp_bohr * v_cart  # Bohr
+                ref = self.geom.cart_coords.reshape(-1, 3)
 
-            plus = ref + disp
-            minus = ref - disp
+                plus = ref + disp
+                minus = ref - disp
 
-            _set_cartesian_flatten_coords(self.geom, plus)
-            E_plus = _calc_energy(self.geom, self.uma_kwargs)
+                _set_cartesian_flatten_coords(self.geom, plus)
+                E_plus = energy_at()
 
-            _set_cartesian_flatten_coords(self.geom, minus)
-            E_minus = _calc_energy(self.geom, self.uma_kwargs)
+                _set_cartesian_flatten_coords(self.geom, minus)
+                E_minus = energy_at()
 
-            # keep lower-energy side and continue from there
-            use_plus = E_plus <= E_minus
-            _set_cartesian_flatten_coords(
-                self.geom, plus if use_plus else minus
-            )
-            E_keep = E_plus if use_plus else E_minus
-            delta_e = E_keep - E_ref
-            click.echo(
-                f"[Flatten] mode={idx} freq={freqs_cm[idx]:+.2f} cm^-1 "
-                f"E_disp={E_keep:.8f} Ha \u0394E={delta_e:+.8f} Ha"
-            )
+                # keep lower-energy side and continue from there
+                use_plus = E_plus <= E_minus
+                _set_cartesian_flatten_coords(
+                    self.geom, plus if use_plus else minus
+                )
+                E_keep = E_plus if use_plus else E_minus
+                delta_e = E_keep - E_ref
+                click.echo(
+                    f"[Flatten] mode={idx} freq={freqs_cm[idx]:+.2f} cm^-1 "
+                    f"E_disp={E_keep:.8f} Ha \u0394E={delta_e:+.8f} Ha"
+                )
 
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
@@ -1800,6 +1881,9 @@ class HessianDimer:
         if self.dump and self.optim_all_path.exists():
             self.optim_all_path.unlink()
         self._last_dimer_atom_rows = None
+        self._last_dimer_direction = None
+        self.reaction_mode_index = None
+        self.reaction_mode_frequency = None
 
         N = len(self.geom.atomic_numbers)
         active_idx = _active_indices(N, self.freeze_atoms if len(self.freeze_atoms) > 0 else [])
@@ -1969,6 +2053,7 @@ class HessianDimer:
                     self.masses_au_t, active_idx, self.device, root=self.root,
                     tr_projection=self.tr_projection,
                     projection_info=self.rigid_projection_info,
+                    reference_mode=self._last_dimer_direction,
                 )
                 emit(f"[Dimer mode] root={self.root} freq={mode_freq_cm:+.2f} cm^-1", narrative=True)
                 np.savetxt(self.mode_path, mode_xyz, fmt="%.12f")
@@ -2046,6 +2131,7 @@ class HessianDimer:
             neg_idx = _finalize_dimer_saddle_status(
                 self, freqs_cm, self.neg_freq_thresh_cm
             )
+            _dimer_reaction_mode(self, freqs_cm, modes, neg_idx)
             _echo_imaginary_modes(freqs_cm, self.neg_freq_thresh_cm)
             if len(neg_idx) == 0:
                 del modes
@@ -3016,7 +3102,14 @@ def cli(
                         click.echo("[convert] WARNING: 'optimization_all_trj.xyz' not found; skipping conversion.", err=True)
 
                 # Collect result data for --out-json (dimer mode)
-                _dimer_energy = _calc_energy(runner.geom, dict(calc_cfg))
+                _dimer_energy = getattr(runner, "_raw_hessian_energy", None)
+                if (
+                    not _reuse_ts_calculator(calc_cfg)
+                    or _dimer_energy is None
+                    or not np.isfinite(_dimer_energy)
+                    or not np.array_equal(runner.geom.cart_coords, runner._raw_hessian_coords_cpu)
+                ):
+                    _dimer_energy = _calc_energy(runner.geom, dict(calc_cfg))
                 _dimer_imag = list(runner.imaginary_frequencies_cm)
                 _dimer_status = _tsopt_terminal_status(
                     runner, saddle_verified=runner.saddle_order_verified
@@ -3024,17 +3117,11 @@ def cli(
                 _dimer_saddle_validation = _saddle_validation_from_count(
                     runner.n_imaginary_modes, getattr(runner, "n_negative_modes", None)
                 )
-                _dimer_reaction_mode_index = (
-                    0
-                    if runner.n_imaginary_modes is not None
-                    and int(runner.n_imaginary_modes) > 0
-                    else None
-                )
-                _dimer_reaction_mode_frequency = (
-                    float(_dimer_imag[0])
-                    if _dimer_reaction_mode_index is not None and _dimer_imag
-                    else None
-                )
+                _dimer_reaction_mode_index = getattr(runner, "reaction_mode_index", None)
+                _dimer_reaction_mode_frequency = getattr(runner, "reaction_mode_frequency", None)
+                if _dimer_reaction_mode_index is None and _dimer_imag:
+                    _dimer_reaction_mode_index = 0
+                    _dimer_reaction_mode_frequency = float(_dimer_imag[0])
                 _tsopt_result_data = {
                     "status": _dimer_status,
                     "optimization_status": _dimer_status,
@@ -3048,8 +3135,10 @@ def cli(
                     "reaction_mode_frequency_cm": _dimer_reaction_mode_frequency,
                     "reaction_mode_overlap": None,
                     "reaction_mode_source": (
-                        "lowest-imaginary"
-                        if _dimer_reaction_mode_index is not None
+                        "optimizer-followed"
+                        if getattr(runner, "_last_dimer_direction", None) is not None
+                        and _dimer_reaction_mode_index is not None
+                        else "lowest-imaginary" if _dimer_reaction_mode_index is not None
                         else None
                     ),
                     "energy_hartree": _dimer_energy,
@@ -3254,11 +3343,21 @@ def cli(
                         identity=_hess_identity(geometry, ts_calc_cfg, role="ts"),
                     )
 
-                def _calc_freqs_and_modes() -> Tuple[np.ndarray, torch.Tensor]:
-                    H = _calc_full_hessian_torch(
-                        geometry, calc_kwargs_for_rsirfo, device, **cache_options
-                    )
-                    _store_ts_hessian(H, source="tsopt_exact")
+                def _calc_freqs_and_modes(cartesian_hessian=None) -> Tuple[np.ndarray, torch.Tensor]:
+                    active_dofs = None
+                    if cartesian_hessian is None:
+                        evaluation_options = cache_options
+                        if _reuse_ts_calculator(calc_kwargs_for_rsirfo):
+                            evaluation_options = {**cache_options, "calculator": calc}
+                        H = _calc_full_hessian_torch(
+                            geometry, calc_kwargs_for_rsirfo, device, **evaluation_options
+                        )
+                    else:
+                        H, within = cartesian_hessian
+                        H = H.to(device)
+                        if within is not None:
+                            active_dofs = within.get("active_dofs")
+                    _store_ts_hessian(H, source="tsopt_exact", active_dofs=active_dofs)
                     freqs_local, modes_local = _frequencies_cm_and_modes(
                         H,
                         geometry.atomic_numbers,
@@ -3313,12 +3412,22 @@ def cli(
                             narrative=True,
                         )
                         return freqs_local, modes_local
-                    freqs_local, modes_local = _calc_freqs_and_modes()
+                    raw_hessian = getattr(current_optimizer, "_last_exact_cartesian_hessian", None)
+                    if raw_hessian is not None:
+                        current_optimizer._last_exact_cartesian_hessian = None
+                        if getattr(current_optimizer, "is_stalled", False) or not np.array_equal(
+                            geometry.cart_coords, current_optimizer._last_exact_cart_coords,
+                        ):
+                            raw_hessian = None
+                    freqs_local, modes_local = _calc_freqs_and_modes(raw_hessian)
                     match_mode = getattr(current_optimizer, "record_plateau_target_mode", None)
-                    if getattr(current_optimizer, "is_stalled", False) and match_mode:
+                    if match_mode and (
+                        geometry.internal is not None or getattr(current_optimizer, "is_stalled", False)
+                    ):
                         # A plateau stop has no exact check of its own; name the
                         # reaction mode here so that --flatten can keep it.
                         match_mode(freqs_local, modes_local, rigid_projection_info)
+                        rigid_projection_info["source"] = "optimizer_terminal_exact_phva"
                     return freqs_local, modes_local
 
                 # Hessian-family saddle decisions must follow the threshold
@@ -3412,7 +3521,7 @@ def cli(
                     flatten_max_iter, flatten_vetoed = (
                         _effective_flatten_iterations(
                             flatten_max_iter,
-                            has_reference_mode=reference_mode is not None,
+                            has_reference_mode=reference_mode is not None or target_mode_is_negative is False,
                             n_imag=n_imag,
                             target_mode_is_negative=target_mode_is_negative,
                         )
@@ -3612,6 +3721,7 @@ def cli(
                             main_root,
                             reference_mode=flatten_reference_mode,
                             active_atoms=rigid_projection_info.get("active_atoms"),
+                            calculator=calc,
                             # The optimizer chose this mode in its own coordinates; the
                             # Cartesian overlap can point to another one.
                             primary_index=(
@@ -3642,7 +3752,7 @@ def cli(
                         heavy_cycles_spent += primary_result["cycles"]
                         selected_result = primary_result
                         if (
-                            reference_mode is not None
+                            flatten_reference_mode is not None
                             and _flatten_branch_needs_alternate(primary_result)
                             and not _heavy_budget_left()
                         ):
@@ -3651,7 +3761,7 @@ def cli(
                                 "--max-cycles budget exhausted."
                             )
                         elif (
-                            reference_mode is not None
+                            flatten_reference_mode is not None
                             and _flatten_branch_needs_alternate(primary_result)
                         ):
                             from pdb2reaction.io.hessian_cache import (
@@ -3721,7 +3831,7 @@ def cli(
                                 )
                             break
                         if (
-                            reference_mode is not None
+                            flatten_reference_mode is not None
                             and getattr(
                                 optimizer,
                                 "_last_exact_target_mode_is_negative",
@@ -3869,13 +3979,12 @@ def cli(
                         freqs_cm[_reaction_mode_index]
                     )
                     if (
-                        _candidate_mode_index is not None
-                        and _reaction_mode_index == int(_candidate_mode_index)
+                        reference_mode is not None
                     ):
-                        _reaction_mode_overlap = getattr(
-                            last_optimizer,
-                            "_last_exact_target_mode_overlap",
-                            None,
+                        _reaction_mode_overlap = _mode_overlap_with_cartesian(
+                            modes, _reaction_mode_index,
+                            np.array([atomic_masses[z] for z in geometry.atomic_numbers]),
+                            rigid_projection_info.get("active_atoms"), reference_mode,
                         )
                 _tsopt_result_data = {
                     "status": _optimization_status,
@@ -3898,7 +4007,8 @@ def cli(
                     "reaction_mode_overlap": _reaction_mode_overlap,
                     "reaction_mode_source": (
                         "mep-reference-overlap"
-                        if _reaction_mode_overlap is not None
+                        if _reaction_mode_overlap is not None and _candidate_mode_index is not None
+                        else "optimizer-followed" if _candidate_mode_index is not None
                         else "lowest-imaginary" if _reaction_mode_index is not None
                         else None
                     ),
