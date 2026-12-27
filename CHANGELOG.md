@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.11.1] — 2026-12-27
+
+### Fixed
+
+- GSM regression fixed.
+
 ## [0.11.0] — 2026-12-25
 
 ### Breaking changes
