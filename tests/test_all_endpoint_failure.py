@@ -223,7 +223,7 @@ def _endpoint_optimizer(failed_endpoint, outcome_kind, calls):
                 "optimization_status": "converged", "converged": True,
                 "n_opt_cycles": index + 3, "max_cycles": 3000,
             })
-        child = Path(out_dir) / tag
+        child = Path(out_dir) / f"{tag}_{workflow._endpoint_optimizer_kind(_mode)}_opt"
         child.mkdir(parents=True, exist_ok=True)
         moved = np.array(geom.cart_coords, dtype=float)
         moved[0] = (10 + index) / workflow.BOHR2ANG
@@ -270,7 +270,8 @@ def test_endpoint_boundary_retains_provenance_and_stops_consumers(
     assert calls == [f"{prefix}{state}" for state in STATES]
     assert (structures / "ts.xyz").is_file()
     # The IRC snapshots keep the IRC coordinates, not the optimizer's iterates.
-    for state, frame in zip(STATES, (0, 2)):
+    reassigned = branch == "ts" and outcome == "converged"
+    for state, frame in zip(STATES, (2, 0) if reassigned else (0, 2)):
         np.testing.assert_allclose(
             read_first_coords(structures / f"{state}_irc.xyz"), coords(frame), atol=1e-5,
         )
@@ -303,8 +304,13 @@ def test_endpoint_boundary_retains_provenance_and_stops_consumers(
     else:
         assert all((structures / f"{state}.xyz").is_file() for state in STATES)
         assert (seg_root / "endpoint_opt").exists() is (dump or outcome == "not_converged")
-        assert post["endpoint_opt"]["reactant"]["n_opt_cycles"] == 3
-        assert post["endpoint_opt"]["product"]["n_opt_cycles"] == 4
+        role_cycles = (4, 3) if reassigned else (3, 4)
+        for state, cycle_count in zip(STATES, role_cycles):
+            assert post["endpoint_opt"][state]["n_opt_cycles"] == cycle_count
+        if reassigned and dump:
+            for state, x in zip(STATES, (11, 10)):
+                trajectory = seg_root / "endpoint_opt" / f"{state}_rfo_opt" / "iterate.xyz"
+                assert read_first_coords(trajectory)[0][0] == pytest.approx(x)
         if outcome == "converged":
             assert len(freq_calls) == 3 and run.dft_calls == ["R", "TS", "P"]
             assert "pipeline_stop" not in post

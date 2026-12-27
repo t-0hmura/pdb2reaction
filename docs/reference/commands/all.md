@@ -31,13 +31,13 @@ Options:
                                   list mixing residue numbers and names, such as
                                   'SAM,A:123'. A number without an insertion
                                   code matches only residues with a blank
-                                  insertion code. Each match starts radius
-                                  expansion. When omitted, extraction is skipped
+                                  insertion code. The model is built around all
+                                  matches. When omitted, extraction is skipped
                                   and the full input structure(s) are used
                                   directly as active site models.
   -o, --out-dir DIRECTORY         Top-level output directory.  [default:
                                   result_all]
-  --selection [radius|rule]       How residues are chosen. 'radius': residues
+  --selection [rule|radius]       How residues are chosen. 'radius': residues
                                   with an atom within -r/--radius of a center
                                   atom. 'rule': residues with a heavy atom
                                   within 3.5 angstrom of a center heavy atom and
@@ -48,7 +48,8 @@ Options:
                                   (CA, C and O of one residue with N, H and CA
                                   of the next) on the side in contact, and fits
                                   the model to --min-atoms and --max-atoms.
-                                  [default: radius]
+                                  [default: (rule; radius when -r, --radius-
+                                  het2het or --exclude-backbone is given)]
   --max-atoms, --max INTEGER RANGE
                                   Largest model for --selection rule (all output
                                   atoms, cap hydrogens included). Above it,
@@ -59,7 +60,7 @@ Options:
                                   other charged amino acids and ions), first-
                                   sphere polar, first-sphere chargeable; within
                                   each group the farthest from the centers goes
-                                  first.  [default: 300; x>=1]
+                                  first.  [default: 500; x>=1]
   --min-atoms, --min INTEGER RANGE
                                   Smallest model for --selection rule. Below it,
                                   hydrogen-bond partners of the model and then

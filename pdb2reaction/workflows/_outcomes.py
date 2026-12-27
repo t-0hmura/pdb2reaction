@@ -281,15 +281,20 @@ def combine_step_convergence(convs: Iterable[Optional[bool]]) -> Optional[bool]:
 
 
 def irc_hessian_cache_eligible(obj: Any, converged_attr: str) -> bool:
-    """Return whether an IRC endpoint Hessian is eligible for caching.
-
-    A direction's endpoint Hessian may be cached only when that direction
-    *explicitly* converged: ``getattr(obj, converged_attr, None) is True``.  A
-    nonconverged (max-cycle) or never-run direction, or a non-boolean signal,
-    fails closed so no stale/never-converged Hessian seeds a downstream RFO.
-    """
-
-    return _normalize_bool(getattr(obj, converged_attr, None)) is True
+    """A retained quasi-Newton seed is independent of IRC convergence."""
+    converged = _normalize_bool(getattr(obj, converged_attr, None))
+    direction = converged_attr.removesuffix("_is_converged")
+    reason = getattr(obj, f"{direction}_integration_stop_reason", "")
+    flat = (
+        not reason and _is_true(getattr(obj, f"{direction}_energy_converged", None))
+        and _normalize_bool(getattr(obj, f"{direction}_energy_increased", None)) is False
+        and _normalize_bool(getattr(obj, f"{direction}_never_stop", None)) is False
+    )
+    return converged is True or (
+        converged is False and (
+            flat or (isinstance(reason, str) and reason.startswith("Predictor integration exhausted"))
+        )
+    )
 
 
 def validate_irc_samples(directions: Iterable[Tuple]) -> None:

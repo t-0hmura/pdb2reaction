@@ -907,21 +907,15 @@ def cli(
                     ),
                 )
 
-            # Cache an endpoint Hessian only for a requested direction that
-            # explicitly CONVERGED. A nonconverged (e.g. max-cycle) direction may
-            # still carry a Bofill-updated Hessian, but promoting it would let a
-            # nonconverged endpoint seed downstream RFO as if it were a real
-            # minimum. Keys were discarded above; keep them discarded when the
-            # direction did not converge so no stale/never-converged Hessian is
-            # reused.
+            # A retained endpoint seed supplies curvature independently of IRC convergence.
             from pdb2reaction.workflows._outcomes import (
                 irc_hessian_cache_eligible as _irc_hess_eligible,
             )
-            _fwd_conv = _irc_hess_eligible(eulerpc, "forward_is_converged")
-            _bwd_conv = _irc_hess_eligible(eulerpc, "backward_is_converged")
+            _fwd_seed = _irc_hess_eligible(eulerpc, "forward_is_converged")
+            _bwd_seed = _irc_hess_eligible(eulerpc, "backward_is_converged")
             if (
                 eulerpc.forward
-                and _fwd_conv
+                and _fwd_seed
                 and getattr(eulerpc, "forward_mw_hessian", None) is not None
             ):
                 _forward_mw_hessian = eulerpc.forward_mw_hessian
@@ -947,7 +941,7 @@ def cli(
                 _hess_discard("irc_left")
             if (
                 eulerpc.backward
-                and _bwd_conv
+                and _bwd_seed
                 and getattr(eulerpc, "mw_hessian", None) is not None
             ):
                 _backward_mw_hessian = eulerpc.mw_hessian

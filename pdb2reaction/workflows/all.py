@@ -4033,6 +4033,9 @@ def _read_irc_outcome(irc_dir: Path) -> Dict[str, Any]:
             if key in data:
                 outcome[key] = data[key]
         outcome[f"n_frames_{direction}"] = data.get(f"n_frames_{direction}")
+    for key in ("energy_first_hartree", "energy_last_hartree"):
+        if key in data:
+            outcome[key] = data[key]
     files = data.get("files") if isinstance(data.get("files"), dict) else {}
     outcome["traj"] = files.get("finished_irc")
     return outcome
@@ -4194,6 +4197,8 @@ def _irc_and_match(
     trajectory_destination = irc_dir / "finished_irc_trj.xyz"
     plot_destination = irc_dir / "irc_plot.png"
     pdb_destination = irc_dir / "finished_irc.pdb"
+    result_manifest = InvocationManifest()
+    result_manifest.declare("irc.result", [irc_dir / "result.json"])
     manifest.declare(trajectory_key, [trajectory_destination])
     manifest.declare(plot_key, [plot_destination])
     manifest.declare(pdb_key, [pdb_destination])
@@ -4271,6 +4276,16 @@ def _irc_and_match(
         lease.attach(g_ts)
         lease.attach(g_left)
         lease.attach(g_right)
+        current_result = result_manifest.claim_optional("irc.result") is not None
+        for geom, field in ((g_left, "energy_first_hartree"), (g_right, "energy_last_hartree")):
+            energy = _thermo_value_ha(irc_outcome, field)
+            if current_result and energy is not None and irc_checkpoint is None:
+                geom.energy = energy
+        ts_energy = _thermo_value_ha(getattr(g_ts, "_tsopt_result", None), "energy_hartree")
+        if ts_energy is not None and irc_checkpoint is None:
+            g_ts.energy = ts_energy
+        for field in ("energy_first_hartree", "energy_last_hartree"):
+            irc_outcome.pop(field, None)
         if irc_checkpoint is not None:
             shared_calc.load_scf_checkpoint(irc_checkpoint, g_ts)
         (
@@ -7051,12 +7066,7 @@ def cli(
         if ts_only:
             eL = float(gL.energy)
             eR_raw = float(gR.energy)
-            # The higher-energy IRC endpoint is presented as the reactant (with
-            # a deterministic left-side tie rule). This is an energy-order
-            # presentation convention, NOT a chemically established reaction
-            # direction; the R/P labels, files, barrier and delta are unchanged,
-            # but a consumer must not read chemical direction into them. See
-            # docs/all.md / docs/ja/all.md.
+            # Set provisional roles for endpoint optimization and diagnostics.
             flipped = eL < eR_raw
             g_react_irc, g_prod_irc = (gR, gL) if flipped else (gL, gR)
             endpoint_assignment = {
@@ -7163,6 +7173,39 @@ def cli(
         _echo(format_elapsed("[time] Elapsed Time for Endpoint Opt", endpoint_opt_start), detail=True)
         g_react_opt, react_conv, react_outcome = optimized["reactant"]
         g_prod_opt, prod_conv, prod_outcome = optimized["product"]
+
+        if ts_only and react_conv is True and prod_conv is True:
+            eL, eR = (float(g_react_opt.energy), float(g_prod_opt.energy))
+            if flipped:
+                eL, eR = eR, eL
+            optimized_flipped = eL < eR
+            if flipped != optimized_flipped:
+                g_react_opt, g_prod_opt = g_prod_opt, g_react_opt
+                react_outcome, prod_outcome = prod_outcome, react_outcome
+                role_outputs = [
+                    (p_react_irc, p_prod_irc),
+                    (p_react_irc.with_suffix(".pdb"), p_prod_irc.with_suffix(".pdb")),
+                ]
+                if endpoint_cfg["dump"]:
+                    kind = _endpoint_optimizer_kind(tsopt_opt_mode_default)
+                    role_outputs.append((
+                        endpoint_opt_dir / f"reactant_{kind}_opt",
+                        endpoint_opt_dir / f"product_{kind}_opt",
+                    ))
+                with tempfile.TemporaryDirectory(dir=struct_dir) as swap_dir:
+                    for reactant_path, product_path in role_outputs:
+                        if reactant_path.exists() and product_path.exists():
+                            temporary = Path(swap_dir) / reactant_path.name
+                            reactant_path.rename(temporary)
+                            product_path.rename(reactant_path)
+                            temporary.rename(product_path)
+            flipped = optimized_flipped
+            endpoint_assignment.update(
+                left_role="product" if flipped else "reactant",
+                right_role="reactant" if flipped else "product",
+                left_energy_hartree=eL,
+                right_energy_hartree=eR,
+            )
         post.update(
             react_conv=react_conv,
             prod_conv=prod_conv,
@@ -7336,6 +7379,7 @@ def cli(
             torch.cuda.empty_cache()
 
         thermo_payloads: Dict[str, Dict[str, Any]] = {}
+        endpoint_imaginary_modes: Dict[str, Optional[int]] = {}
         GR = GT = GP = None
         dG_R = dG_T = dG_P = None
         eR_dft = eT_dft = eP_dft = None
@@ -7390,6 +7434,24 @@ def cli(
                 scf_checkpoint=scf_checkpoints.get("P"),
             )
             thermo_payloads = {"R": tR, "TS": tT, "P": tP}
+            counts = {
+                role: payload.get("num_imag_freq") if isinstance(payload, dict) else None
+                for role, payload in (("R", tR), ("P", tP))
+            }
+            if any(type(count) is int for count in counts.values()):
+                endpoint_imaginary_modes = {
+                    role: count if type(count) is int else None
+                    for role, count in counts.items()
+                }
+                if not ts_only:
+                    record["endpoint_imaginary_modes"] = endpoint_imaginary_modes
+                for role, count in endpoint_imaginary_modes.items():
+                    if count is not None and count > 0:
+                        _echo(
+                            f"[thermo] WARNING: {stage_label} endpoint {role} has "
+                            f"{count} imaginary modes.",
+                            err=True,
+                        )
             GR = _thermo_value_ha(tR, "sum_EE_and_thermal_free_energy_ha")
             GT = _thermo_value_ha(tT, "sum_EE_and_thermal_free_energy_ha")
             GP = _thermo_value_ha(tP, "sum_EE_and_thermal_free_energy_ha")
@@ -7595,6 +7657,7 @@ def cli(
             e_react=e_react,
             e_ts=eT,
             e_prod=e_prod,
+            endpoint_imaginary_modes=endpoint_imaginary_modes,
             thermo_payloads=thermo_payloads,
             G=(GR, GT, GP),
             dft_energies=(eR_dft, eT_dft, eP_dft),
@@ -8034,6 +8097,8 @@ def cli(
                 )
                 if _thermo_symmetry:
                     segment_log["thermo_symmetry"] = _thermo_symmetry
+                if post["endpoint_imaginary_modes"]:
+                    segment_log["endpoint_imaginary_modes"] = post["endpoint_imaginary_modes"]
                 _structs_seg = {"R": pR, "TS": pT, "P": pP}
                 segment_log["mlip"] = build_energy_level_dict(
                     labels=["R", "TS", "P"],
@@ -8282,7 +8347,7 @@ def cli(
         _persist_run_manifest(manifest, out_dir)
 
         _echo_section(
-            "====== [all] TSOPT-only pipeline successfully finished ======"
+            "====== [all] TSOPT-only pipeline finished ======"
         )
         citation_post_segments = [segment_log]
         _emit_final_summary(
