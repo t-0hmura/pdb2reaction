@@ -49,6 +49,7 @@ from pdb2reaction.backends import create_calculator
 from pdb2reaction.workflows.restraints import HarmonicBiasCalculator
 from pdb2reaction.workflows._outcomes import optimizer_converged_bit
 from pdb2reaction.core.utils import (
+    apply_yaml_overrides,
     optimizer_terminal_status,
     build_sopt_kwargs,
     make_sopt_optimizer,
@@ -106,6 +107,7 @@ from pdb2reaction.domain.scan_coordinates import (
     coordinate_delta,
     coordinate_kind,
     coordinate_step_cap,
+    validate_scan_coordinate_mobility,
     coordinate_target,
     coordinate_unit,
     coordinate_value,
@@ -195,12 +197,23 @@ def _assemble_bidirectional_trajectory(
     return [*reversed(first_pass), center_frame, *second_pass]
 
 
+def _dry_run_freeze_atoms(yaml_cfg, source_path, freeze_links, freeze_atoms_text):
+    geom_cfg = dict(GEOM_KW_DEFAULT)
+    apply_yaml_overrides(yaml_cfg, [(geom_cfg, (("geom",),))])
+    if geom_cfg.get("freeze_atoms"):
+        geom_cfg["freeze_atoms"] = yaml_freeze_to_internal(geom_cfg["freeze_atoms"])
+    merge_freeze_atom_indices(geom_cfg, _parse_freeze_atoms(freeze_atoms_text))
+    return resolve_freeze_atoms(geom_cfg, source_path, freeze_links)
+
+
 def _schedule_for_stage(
     coords_bohr: np.ndarray,
     tuples: List[Tuple[Any, ...]],
     max_step_size_ang: float,
     max_angle_step_deg: float = 5.0,
     max_dihedral_step_deg: float = 10.0,
+    *,
+    other_leg: Optional[List[Tuple[Any, ...]]] = None,
 ) -> Tuple[int, List[float], List[float], List[float]]:
     """Return a synchronized schedule for mixed internal coordinates."""
     r0 = [coordinate_value(coords_bohr, entry) for entry in tuples]
@@ -210,6 +223,14 @@ def _schedule_for_stage(
         for entry, initial, target in zip(tuples, r0, rT)
     ]
     intervals = []
+    if other_leg is not None:
+        for index, (entry, other) in enumerate(zip(tuples, other_leg)):
+            if coordinate_kind(entry) == "dihedral":
+                low, high = sorted((rT[index], coordinate_target(other)))
+                if not low <= r0[index] <= high:
+                    midpoint = 0.5 * low + 0.5 * high
+                    r0[index] = midpoint + coordinate_delta("dihedral", r0[index], midpoint)
+                deltas[index] = rT[index] - r0[index]
     for entry, delta in zip(tuples, deltas):
         cap = coordinate_step_cap(
             coordinate_kind(entry), max_step_size_ang,
@@ -439,6 +460,11 @@ def cli(
                 bidirectional_reset_before=frozenset(range_reset_before),
             )
         if dry_run:
+            freeze = _dry_run_freeze_atoms(
+                merged_yaml_cfg, source_path, freeze_links, freeze_atoms_text,
+            )
+            for index, stage in enumerate(scan_request.stages, start=1):
+                validate_scan_coordinate_mobility(stage, freeze, stage=index)
             click.echo("[scan] --dry-run: input, charge/spin parity, and --scan-lists parse OK.")
             click.echo(f"[scan] input geometry  : {geom_input_path}")
             click.echo(f"[scan] resolved charge : {int(resolved_charge):+d}")
@@ -563,6 +589,8 @@ def cli(
             click.echo(pretty_block("bond", echo_bond))
 
             stages = [list(stage) for stage in scan_request.stages]
+            for index, stage in enumerate(stages, start=1):
+                validate_scan_coordinate_mobility(stage, freeze, stage=index)
             scan_one_based = scan_request.one_based
             scan_source = scan_request.source
             _bidir_reset_before = set(scan_request.bidirectional_reset_before)
@@ -704,9 +732,15 @@ def cli(
 
                 # Current coordinates (Bohr) and schedule computed in Å
                 R_bohr = np.array(geom.coords3d, dtype=float)      # (N,3) Bohr
+                other_leg = None
+                if stage_idx_0 in _bidir_snapshot_before:
+                    other_leg = stages[k]
+                elif stage_idx_0 in _bidir_reset_before:
+                    other_leg = stages[k - 2]
                 Nsteps, r0, rT, step_widths = _schedule_for_stage(
                     R_bohr, tuples, float(max_step_size),
                     float(max_angle_step_size), float(max_dihedral_step_size),
+                    other_leg=other_leg,
                 )
                 emit(f"[stage {k}] initial coordinate values = {['{:.3f}'.format(x) for x in r0]}", narrative=True)
                 emit(f"[stage {k}] target coordinate values  = {['{:.3f}'.format(x) for x in rT]}", narrative=True)

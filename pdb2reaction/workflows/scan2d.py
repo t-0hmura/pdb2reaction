@@ -98,8 +98,10 @@ from pdb2reaction.workflows.scan_common import (
     parse_grid_scan_request,
     scan_point_support,
 )
+from pdb2reaction.workflows.scan import _dry_run_freeze_atoms
 from pdb2reaction.domain.scan_coordinates import (
     coordinate_delta,
+    validate_scan_coordinate_mobility,
     coordinate_atoms,
     coordinate_bounds,
     coordinate_kind,
@@ -521,6 +523,10 @@ def cli(
         tmp_root = None
         out_dir_path = Path(out_dir).resolve()
         if dry_run:
+            freeze = _dry_run_freeze_atoms(
+                merged_yaml_cfg, source_path, freeze_links, freeze_atoms_text,
+            )
+            validate_scan_coordinate_mobility(scan_request.pairs, freeze, is_range=True)
             click.echo("[scan2d] --dry-run: input, charge/spin parity, and --scan-lists parse OK.")
             click.echo(f"[scan2d] input geometry  : {geom_input_path}")
             click.echo(f"[scan2d] resolved charge : {int(resolved_charge):+d}")
@@ -612,6 +618,7 @@ def cli(
             )
 
             parsed = list(scan_request.pairs)
+            validate_scan_coordinate_mobility(parsed, freeze, is_range=True)
             raw_pairs = list(scan_request.raw_pairs)
             scan_one_based = scan_request.one_based
             scan_source = scan_request.source
@@ -677,9 +684,10 @@ def cli(
             d1_ref: Optional[float] = None
             d2_ref: Optional[float] = None
 
-            # Cache of previously converged geometries for nearest-start logic:
-            # each entry is (d1_A, d2_A, geometry_snapshot)
-            visited_geoms: List[Tuple[float, float, Any]] = []
+            # Keep grid coordinates and paths in memory, with a snapshot only
+            # when the converged geometry could not be written.
+            inner_seeds: List[Tuple[float, float, Any]] = []
+            outer_seeds: List[Tuple[float, Any]] = []
 
             _preopt_conv: Optional[bool] = None
             if preopt:
@@ -769,13 +777,8 @@ def cli(
                         "is_preopt": True,
                     }
                 )
-                # Only an explicitly converged preoptimization may steer later
-                # points through nearest-start selection.
-                if _preopt_conv is True:
-                    visited_geoms.append(
-                        (float(d1_ref), float(d2_ref), _snapshot_geometry(geom_outer))
-                    )
-
+                if _preopt_conv is True and np.isfinite((d1_ref, d2_ref)).all():
+                    inner_seeds.append((d1_ref, d2_ref, geom_outer))
                 reference_kind = (
                     "preoptimized" if _preopt_conv is True else "initial"
                 )
@@ -793,8 +796,12 @@ def cli(
             max_step_bohr = float(max_step_size) * ANG2BOHR
 
             # Construct scan grids and reorder so that points near the preopt geometry are visited first
-            d1_values = values_from_bounds(low1, high1, coordinate_step_cap(kind1, max_step_size, max_angle_step_size, max_dihedral_step_size))
-            d2_values = values_from_bounds(low2, high2, coordinate_step_cap(kind2, max_step_size, max_angle_step_size, max_dihedral_step_size))
+            cap1 = coordinate_step_cap(kind1, max_step_size, max_angle_step_size, max_dihedral_step_size)
+            cap2 = coordinate_step_cap(kind2, max_step_size, max_angle_step_size, max_dihedral_step_size)
+            d1_values = values_from_bounds(low1, high1, cap1)
+            d2_values = values_from_bounds(low2, high2, cap2)
+            step1 = abs(d1_values[1] - d1_values[0]) if len(d1_values) > 1 else cap1
+            step2 = abs(d2_values[1] - d2_values[0]) if len(d2_values) > 1 else cap2
             used_grid_stems: set[str] = set()
 
             d1_values = _sort_values_by_reference(d1_values, d1_ref, kind1)
@@ -809,26 +816,20 @@ def cli(
             )
             emit(f"[grid] total grid points = {N1*N2}", narrative=True)
 
-            # Track the start index of the previous row's entries in visited_geoms
-            # so we can prune old rows and bound memory usage.
-            _prev_row_start: int = 0
+            geom_initial = geom_outer
 
             for i_idx, d1_target in enumerate(d1_values):
-                # Prune visited_geoms: keep only the previous row's entries
-                # (current row hasn't started yet).  Entries before _prev_row_start
-                # belong to even older rows and are unlikely nearest neighbors.
-                if _prev_row_start > 0:
-                    visited_geoms = visited_geoms[_prev_row_start:]
-                    _prev_row_start = 0
-                # Mark where the current row starts; this becomes _prev_row_start
-                # at the beginning of the *next* outer iteration.
-                _cur_row_start = len(visited_geoms)
-
                 click.echo(
                     f"[stage] d1 step {i_idx+1}/{N1}: target = {d1_target:.3f} {unit1}"
                 )
+                start_outer = geom_initial
+                if outer_seeds:
+                    _, start_outer = min(
+                        outer_seeds,
+                        key=lambda seed: abs(coordinate_delta(kind1, seed[0], d1_target)),
+                    )
+                geom_outer = _snapshot_geometry(start_outer)
                 biased.set_restraints([(*atoms1, float(d1_target))])
-                geom_outer_start = _snapshot_geometry(geom_outer)
                 geom_outer.set_calculator(biased)
 
                 opt1 = make_sopt_optimizer(
@@ -854,64 +855,44 @@ def cli(
                     click.echo(f"[d1 {i_idx}] OptimizationError — {e}")
                     outer_converged = False
 
-                if outer_converged is not True:
-                    geom_outer = _snapshot_geometry(geom_outer_start)
-
-                geom_inner = _snapshot_geometry(geom_outer)
-                geom_inner.set_calculator(biased)
-
-                # Store the d1-relaxed structure as a candidate for nearest-start
-                try:
-                    coords_inner = np.asarray(getattr(geom_inner, "coords3d"), dtype=float)
-                    d1_cur = coordinate_value(coords_inner, axis1, is_range=True)
-                    d2_cur = coordinate_value(coords_inner, axis2, is_range=True)
-                    if (
-                        outer_converged is True
-                        and np.isfinite(coords_inner).all()
-                        and np.isfinite(d1_cur)
-                        and np.isfinite(d2_cur)
-                    ):
-                        visited_geoms.append(
-                            (
-                                float(d1_cur),
-                                float(d2_cur),
-                                _snapshot_geometry(geom_inner),
-                            )
-                        )
-                except Exception as e:
-                    click.echo(
-                        f"[nearest-start] WARNING: failed to store d1-relaxed structure for d1={d1_target:.3f} {unit1}: {e}",
-                        err=True,
-                    )
+                coords_outer = np.asarray(geom_outer.coords3d, dtype=float)
+                d1_cur = coordinate_value(coords_outer, axis1, is_range=True)
+                if outer_converged is True and np.isfinite(coords_outer).all() and np.isfinite(d1_cur):
+                    outer_seeds.append((d1_cur, geom_outer))
+                    try:
+                        d2_cur = coordinate_value(coords_outer, axis2, is_range=True)
+                    except ZeroDivisionError:
+                        d2_cur = float("nan")
+                    if np.isfinite(d2_cur):
+                        inner_seeds.append((d1_cur, d2_cur, geom_outer))
+                else:
+                    geom_outer = start_outer
 
                 trj_blocks = [] if dump else None
 
                 for j_idx, d2_target in enumerate(d2_values):
-                    # Choose initial structure: nearest previously converged (d1,d2) point
-                    if visited_geoms:
+                    if inner_seeds:
                         try:
-                            target_vec = np.array(
-                                [float(d1_target), float(d2_target)], dtype=float
+                            _, _, seed = min(
+                                inner_seeds,
+                                key=lambda g: math.hypot(
+                                    coordinate_delta(kind1, g[0], d1_target) / step1,
+                                    coordinate_delta(kind2, g[1], d2_target) / step2,
+                                ),
                             )
-                            prev_coords = np.array(
-                                [(g[0], g[1]) for g in visited_geoms],
-                                dtype=float,
+                            geom_inner = (
+                                geom_loader(seed, coord_type=coord_type, freeze_atoms=freeze)
+                                if isinstance(seed, Path)
+                                else _snapshot_geometry(seed)
                             )
-                            deltas = prev_coords - target_vec
-                            for axis, axis_kind in enumerate((kind1, kind2)):
-                                if axis_kind == "dihedral":
-                                    deltas[:, axis] = [
-                                        coordinate_delta(axis_kind, value, target_vec[axis])
-                                        for value in prev_coords[:, axis]
-                                    ]
-                            best_idx = int(np.argmin(np.sum(deltas**2, axis=1)))
-                            geom_inner = visited_geoms[best_idx][2].copy()
-                            geom_inner.set_calculator(biased)
                         except Exception as e:
                             click.echo(
                                 f"[nearest-start] WARNING: failed to select nearest previous structure for d1={d1_target:.3f}, d2={d2_target:.3f}: {e}",
                                 err=True,
                             )
+                            geom_inner = _snapshot_geometry(geom_outer)
+                    else:
+                        geom_inner = _snapshot_geometry(geom_outer)
 
                     biased.set_restraints(
                         [
@@ -980,23 +961,6 @@ def cli(
                             err=True,
                         )
 
-                    # Store this grid point for nearest-start initialization ONLY
-                    # when it explicitly converged; a nonconverged/failed point
-                    # must never become the seed for a later target.
-                    if converged is True:
-                        try:
-                            coords_inner = np.asarray(getattr(geom_inner, "coords3d"), dtype=float)
-                            d1_cur = coordinate_value(coords_inner, axis1, is_range=True)
-                            d2_cur = coordinate_value(coords_inner, axis2, is_range=True)
-                            visited_geoms.append(
-                                (float(d1_cur), float(d2_cur), _snapshot_geometry(geom_inner))
-                            )
-                        except Exception as e:
-                            click.echo(
-                                f"[nearest-start] WARNING: failed to store geometry for d1={d1_target:.3f}, d2={d2_target:.3f}: {e}",
-                                err=True,
-                            )
-
                     if dump and trj_blocks is not None:
                         sblock = geom_inner.as_xyz()
                         if not sblock.endswith("\n"):
@@ -1006,6 +970,9 @@ def cli(
                     coords_realized = np.asarray(geom_inner.coords3d, dtype=float)
                     d1_realized = coordinate_value(coords_realized, axis1, is_range=True)
                     d2_realized = coordinate_value(coords_realized, axis2, is_range=True)
+                    if converged is True and np.isfinite((d1_realized, d2_realized)).all():
+                        seed = xyz_path if _artifact_written else _snapshot_geometry(geom_inner)
+                        inner_seeds.append((d1_realized, d2_realized, seed))
                     records.append(
                         {
                             "i": int(i_idx),
@@ -1025,9 +992,6 @@ def cli(
                             "is_preopt": False,
                         }
                     )
-
-                # Update row tracking: current row entries start at _cur_row_start
-                _prev_row_start = _cur_row_start
 
                 if dump and trj_blocks:
                     trj_path = grid_dir / f"inner_path_d1_{i_idx:03d}_trj.xyz"

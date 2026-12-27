@@ -93,6 +93,8 @@ from pdb2reaction.workflows.scan_common import (
 from pdb2reaction.domain.scan_coordinates import (
     coordinate_atoms,
     coordinate_bounds,
+    coordinate_delta,
+    validate_scan_coordinate_mobility,
     coordinate_kind,
     coordinate_step_cap,
     coordinate_unit,
@@ -100,6 +102,7 @@ from pdb2reaction.domain.scan_coordinates import (
     format_coordinate,
 )
 from pdb2reaction.workflows.scan2d import _build_scan_context
+from pdb2reaction.workflows.scan import _dry_run_freeze_atoms
 from pdb2reaction.cli.decorators import (
     _write_error_json,
     load_merged_yaml_cfg,
@@ -410,6 +413,7 @@ def cli(
             if scan_request is None:
                 raise RuntimeError("scan3d request was not prepared before execution")
             parsed = list(scan_request.pairs)
+            validate_scan_coordinate_mobility(parsed, freeze, is_range=True)
             raw_pairs = list(scan_request.raw_pairs)
             scan_one_based = scan_request.one_based
             scan_source = scan_request.source
@@ -572,15 +576,15 @@ def cli(
             d3_values = values_from_bounds(low3, high3, coordinate_step_cap(kinds[2], max_step_size, max_angle_step_size, max_dihedral_step_size))
 
             d1_values = np.array(
-                sorted(d1_values, key=lambda v: abs(v - d1_ref)),
+                sorted(d1_values, key=lambda v: abs(coordinate_delta(kinds[0], v, d1_ref))),
                 dtype=float,
             )
             d2_values = np.array(
-                sorted(d2_values, key=lambda v: abs(v - d2_ref)),
+                sorted(d2_values, key=lambda v: abs(coordinate_delta(kinds[1], v, d2_ref))),
                 dtype=float,
             )
             d3_values = np.array(
-                sorted(d3_values, key=lambda v: abs(v - d3_ref)),
+                sorted(d3_values, key=lambda v: abs(coordinate_delta(kinds[2], v, d3_ref))),
                 dtype=float,
             )
 
@@ -612,7 +616,7 @@ def cli(
                 else:
                     nearest_i = min(
                         d1_geoms.keys(),
-                        key=lambda p: abs(d1_values[p] - d1_target),
+                        key=lambda p: abs(coordinate_delta(kinds[0], d1_values[p], d1_target)),
                     )
                     geom_outer_i = _snapshot_geometry(d1_geoms[nearest_i])
 
@@ -666,7 +670,7 @@ def cli(
                     else:
                         nearest_j = min(
                             d2_store.keys(),
-                            key=lambda p: abs(d2_values[p] - d2_target),
+                            key=lambda p: abs(coordinate_delta(kinds[1], d2_values[p], d2_target)),
                         )
                         geom_mid = _snapshot_geometry(d2_store[nearest_j])
 
@@ -721,7 +725,7 @@ def cli(
                         else:
                             nearest_k = min(
                                 d3_store.keys(),
-                                key=lambda p: abs(d3_values[p] - d3_target),
+                                key=lambda p: abs(coordinate_delta(kinds[2], d3_values[p], d3_target)),
                             )
                             geom_inner = _snapshot_geometry(d3_store[nearest_k])
 
@@ -1354,6 +1358,10 @@ def cli(
                     atom_meta=scan_atom_meta,
                 )
                 if dry_run:
+                    freeze = _dry_run_freeze_atoms(
+                        merged_yaml_cfg, prepared_input.source_path, freeze_links, freeze_atoms_text,
+                    )
+                    validate_scan_coordinate_mobility(scan_request.pairs, freeze, is_range=True)
                     click.echo("[scan3d] --dry-run: input, charge/spin parity, and --scan-lists parse OK.")
                     click.echo(f"[scan3d] input geometry  : {prepared_input.geom_path}")
                     click.echo(f"[scan3d] resolved charge : {int(charge_val):+d}")

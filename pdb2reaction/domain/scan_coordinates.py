@@ -44,6 +44,24 @@ def coordinate_bounds(entry: Sequence[Any]) -> tuple[float, float]:
     return float(entry[-2]), float(entry[-1])
 
 
+def validate_scan_coordinate_mobility(
+    entries: Iterable[Sequence[Any]],
+    freeze_atoms: Iterable[int],
+    *,
+    is_range: bool = False,
+    stage: int | None = None,
+) -> None:
+    frozen = set(freeze_atoms)
+    for axis, entry in enumerate(entries, start=1):
+        atoms = coordinate_atoms(entry, is_range=is_range)
+        if frozen.issuperset(atoms):
+            location = f"axis d{axis}" if stage is None else f"stage {stage}"
+            raise click.BadParameter(
+                "A scan restraint cannot contain only frozen atoms: "
+                f"{location}, atoms {[atom + 1 for atom in atoms]}."
+            )
+
+
 def coordinate_unit(kind: str) -> str:
     return "angstrom" if kind == "distance" else "degree"
 
