@@ -72,7 +72,7 @@ means the run finished.
 IRC has no independent scientific success verdict, and `scientific_status` is
 `success` whenever the integration ran without an error. Each requested
 direction records its frame count and `*_integration_stop_reason`.
-`*_integration_converged` records whether the RMS-gradient criterion fired, so
+`*_integration_converged` records whether the gradient criterion fired, so
 `--never-stop` leaves it false. It and `*_downhill_departure_valid` are
 diagnostics, not gates for endpoint optimization: finite ends can go to `opt`
 whatever the stop reason. Missing or non-finite coordinates and execution

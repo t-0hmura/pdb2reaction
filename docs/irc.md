@@ -64,7 +64,7 @@ pdb2reaction irc -i ts.pdb -q 0 -m 1 --step-size 0.05 --never-stop \
 ## How it works
 
 1. **Starting direction**: `irc` computes the Hessian at the TS (or reads it with `--read-hess`), removes rigid motions as [`freq`](freq.md#rigid-modes-with-frozen-boundaries) does, and takes the eigenvector `--root` (`0` = lowest eigenvalue) as the reaction mode. If that mode is not imaginary, the run stops with an error.
-2. **EulerPC integration**: each branch (forward, then backward) starts from the TS. Every step is an Euler predictor along the mass-weighted steepest-descent direction, with the gradient estimated from a second-order Taylor expansion with the current Hessian (Bofill update). Each predictor step is followed by a modified Bulirsch–Stoer corrector on a DWI (distance-weighted interpolation) surface. A branch stops when the RMS gradient falls below 1 × 10⁻³ hartree/bohr after leaving the TS region, when the energy rises, when the energy changes by 1 × 10⁻⁶ hartree or less in one step, or at `--max-cycles`.
+2. **EulerPC integration**: each branch (forward, then backward) starts from the TS. Every step is an Euler predictor along the mass-weighted steepest-descent direction, with the gradient estimated from a second-order Taylor expansion with the current Hessian (Bofill update). Each predictor step is followed by a modified Bulirsch–Stoer corrector on a DWI (distance-weighted interpolation) surface. A branch stops when, after leaving the TS region, the RMS gradient falls below 1 × 10⁻³ hartree/bohr and the largest gradient component below 3 × 10⁻³ hartree/bohr, when the energy rises, when the energy changes by 1 × 10⁻⁶ hartree or less in one step, or at `--max-cycles`. A branch also stops when the predictor does not reach the step length on a flat part of the surface (gradient below both thresholds, or an energy change of 1 × 10⁻⁶ hartree or less); `forward_integration_stop_reason` / `backward_integration_stop_reason` in `result.json` then records this.
 3. **Writing the path**: `irc` writes each branch, the whole path through the TS, and the two end structures of that path. For PDB/mmCIF input, the trajectories are also converted to PDB.
 
 ---
@@ -76,7 +76,7 @@ Even if the IRC does not converge, the result is usable when the endpoints, opti
 | What to check | Where to look |
 | --- | --- |
 | The start was a TS | The console line `Transition vector is mode 0 with wavenumber … cm⁻¹.` shows a negative wavenumber |
-| How each branch stopped | `forward_integration_converged` / `backward_integration_converged` in `result.json`: `true` when the RMS gradient fell below the threshold, `false` for an energy stop or the cycle limit |
+| How each branch stopped | `forward_integration_converged` / `backward_integration_converged` in `result.json`: `true` when the gradient fell below both thresholds, `false` for an energy stop, a predictor stop, or the cycle limit |
 | Bonds that change along the path | `bond_changes` in `result.json` (`formed` and `broken`, from `finished_first` to `finished_last`) |
 | Which end is R and which is P | Optimize `finished_first.xyz` and `finished_last.xyz` with [`opt`](opt.md) and compare them with the intended R and P. The order first / last does not decide it |
 
@@ -144,7 +144,7 @@ See the [generated CLI reference](reference/commands/irc.md) for every option.
 ## Notes
 
 * **A branch that stops early**: when a branch ends after three frames or fewer, the console warns `[irc] IRC stopped after only a few frames in …`. Try example 4 first; a large step can make EulerPC unstable.
-* **`--never-stop` still stops on failures**: even with `--never-stop`, numerical failures and interruptions stop the run. Inspect the trajectory and optimize the endpoints, and raise `--max-cycles` only when the extra path is useful.
+* **`--never-stop` still stops on failures**: even with `--never-stop`, a branch ends when the predictor does not reach the step length on a flat surface, and numerical failures and interruptions stop the run. Inspect the trajectory and optimize the endpoints, and raise `--max-cycles` only when the extra path is useful.
 * **`--root` counts from 0**: a successful TS optimization gives one imaginary mode along the reaction coordinate, so for a TS with n_imag = 1 keep `--root 0` (the only negative eigenvalue). Use `1`, `2`, … only when you know that spurious modes with lower (more negative) eigenvalues come before the reaction mode.
 * **Fixed settings**: `irc` always uses Cartesian coordinates (`geom.coord_type: cart`) and the Hessian of the movable atoms only (`calc.return_partial_hessian: true`), whatever the YAML says.
 * **The `--read-hess` file** is the same `.npy` file as in [`freq`](freq.md). It needs `irc.hessian_init: calc` (the default); when the file is used, `rigid_projection.hessian_source` in `result.json` is `"file"`.

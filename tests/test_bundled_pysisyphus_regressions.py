@@ -1723,8 +1723,9 @@ def test_eulerpc_corrector_keeps_the_last_advancing_microstep() -> None:
     class _ReversingDWI:
         def interpolate(self, coords, gradient=False):
             calls["n"] += 1
-            # First microstep advances along +x, the second reverses.
-            sign = -1.0 if calls["n"] == 1 else 1.0
+            # At every level, the first microstep advances along +x and the
+            # second reverses.
+            sign = -1.0 if np.array_equal(coords, init) else 1.0
             return 0.0, sign * step
 
     irc = EulerPC.__new__(EulerPC)
@@ -1737,7 +1738,7 @@ def test_eulerpc_corrector_keeps_the_last_advancing_microstep() -> None:
 
     corrected = EulerPC.corrector_step(irc, init.copy(), 10.0, _ReversingDWI())
 
-    assert calls["n"] == 2
+    assert calls["n"] == 2 * (EulerPC.max_reversal_level + 1)
     assert np.linalg.norm(corrected - init) > 0.0
 
 
