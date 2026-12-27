@@ -350,11 +350,13 @@ IRC は `execution_status` と `scientific_status` に加え、方向ごとの�
 | `ion_charges` | list | `[[名前, 電荷], ...]` |
 | `unknown_residue_charges` | object | 残基名（例 `SAM`）をキーとする電荷。同じ名前の残基で電荷が異なる場合は、その名前の残基ごとのラベル（例 `A:1 SAM`）をキーとする。 |
 | `n_link_hydrogens` | int | 炭素原子側に残る切断結合へ追加されたキャップ水素数。モデルの原子数は `n_atoms_extracted` + `n_link_hydrogens` です |
-| `exclude_backbone` | bool | 主鎖を除外したか |
+| `selection` | string | `"rule"`。`--selection rule` のときだけ書く |
+| `max_atoms` / `min_atoms` | int / int | 原子数の範囲。`--selection rule` のときだけ書く |
+| `exclude_backbone` | bool | 主鎖を除外したか。`--selection radius` のときだけ書く |
 | `include_h2o` | bool | 結晶水を含めたか |
 | `ligand_charge_input` | string \| null | ユーザーが指定した `--ligand-charge` の対応表。省略時は null |
 | `center` | string | 中心残基 |
-| `radius` | float | 抽出半径 (angstrom) |
+| `radius` | float | 抽出半径 (angstrom)。`--selection radius` のときだけ書く |
 | `input_files` | string[] | 入力 PDB / mmCIF パス |
 | `files` | object | 出力ファイル名とパスの対応。同名のファイルがある場合は、JSON ファイルのディレクトリからの相対パスをキーにします。 |
 

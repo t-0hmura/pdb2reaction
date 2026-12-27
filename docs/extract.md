@@ -80,10 +80,49 @@ pdb2reaction extract -i complex.pdb -c 'A:SUB:301' -o model.pdb \
 ## How it works
 
 1. **Centers**: `-c` lists the substrate, cofactors, and metals. Each entry is a residue selector, from the most specific `A:TYR:44` (chain:name:number) through `A:SAM`, a name such as `SAM`, or a number, to a PDB/mmCIF file of the substrate. `--selected-resn` adds residues in the same forms without starting a distance search. A warning names any of these residues left without atoms after truncation.
-2. **Neighbors**: a residue joins the model when one of its atoms lies within `-r` (default 2.6 Å) of a center atom. Waters count unless `--no-include-h2o` is given, and with `--exclude-backbone` contacts through amino-acid main-chain atoms are skipped except at proline ring atoms and their hydrogens. The model also includes the N-side neighbors of selected prolines and, without `--exclude-backbone`, the two residues peptide-bonded to an amino acid whose main-chain atom touches a center. The disulfide partners (S–S ≤ 2.5 Å) of all selected cysteines are then added.
-3. **Main-chain cuts**: a run of consecutive amino acids keeps its internal main chain and is cut at both ends so that each end stops at CA; a residue whose neighbors are not in the model is cut at CB and keeps only its side chain (AIB also keeps CA, which joins its two methyl groups). Amino acids in `-c` follow the same rule; at the default `-r` the residues peptide-bonded to them join, so the centers keep all their atoms. PRO, HYP, and DPR keep their rings, and ACE retains its carbonyl. With `--exclude-backbone`, the main chain is removed outside the peptide bonds between `-c` residues and the groups that keep proline rings and ACE caps intact. Waters and non-amino-acid residues are never cut.
+2. **Selection**: `--selection rule` (default) chooses the residues that touch the centers, then their salt-bridge, metal, and hydrogen-bond partners, and keeps the model within `--max-atoms` (default 500). `--selection radius` takes every residue with an atom within `-r` of a center atom; giving `-r`, `--radius-het2het`, or `--exclude-backbone` also selects it. The rules are in [How residues are chosen](#how-residues-are-chosen).
+3. **Main-chain cuts**: `rule` keeps the side chain of each amino acid, and the main chain only as the peptide units that touch a center or bind to the selection. `radius` keeps the main chain between consecutive selected residues. Kept main chains end at CA, and side chains without a main chain are cut at CB. Waters and non-amino-acid residues are never cut.
 4. **Cap hydrogens**: each cut bond from a retained carbon to a removed heavy atom gets a hydrogen 1.09 Å from the carbon along the old bond. The caps are written after a `TER` record as `HETATM` atoms `HL` in residue `LKH`, chain `L`.
 5. **Charge**: amino acids and ions take their charges from built-in tables, waters are 0, and other residues are 0 unless `-l` gives them a charge.
+
+### How residues are chosen
+
+`-r`, `--radius-het2het`, and `--exclude-backbone/--no-exclude-backbone` belong to `--selection radius`, and giving one of them without `--selection` selects it. `--max-atoms` and `--min-atoms` belong to `--selection rule`. An option that does not belong to the selection in use stops the run with an error.
+
+(extract-selection-rule)=
+#### Selection by rule (`--selection rule`, default)
+
+Distances are between heavy atoms.
+
+1. **First sphere**: residues within 3.5 Å of a center, and waters whose O lies within 3.2 Å of an N or O of a center or coordinates a center metal.
+2. **Second sphere**: partners of the centers and the first sphere, added in this order:
+   - **Salt bridges**: a charged group within 4.0 Å of an oppositely charged side chain of the first sphere. The charged groups are the side chains of Asp, Glu, Lys, and Arg (L and D), CYM, TYM, SEP, TPO, PTR, CSD, OCS, KCX, CGU, and MLY, of His (L and D) with H on both ring N (or with no H atoms), and, for the partner, a C-terminal carboxylate.
+   - **Metal coordination**: an N, O, or S within 2.8 Å of a selected metal ion (3.0 Å for Sr and Pb, 3.2 Å for K, Ba, and Ra, 3.5 Å for Rb, Cs, and Tl).
+   - **Hydrogen bonds**: an N, O, or S within 3.2 Å of an N or O of the centers, or of the side chains and waters chosen so far.
+3. **Main chain**: an amino acid keeps its side chain from CB on. Its main chain is kept only as peptide units, each made of CA, C, and O of one residue and N, H, and CA of the next. A main-chain atom that meets a condition above brings its peptide unit: N the unit with the residue before, C and O the unit with the residue after, and CA the unit on the side of its N or C, whichever is nearer to the centers. At a chain end the residue keeps its terminal group instead, and an ACE, NME, or NHE cap is kept whole. A residue present only in a peptide unit has no side chain and, apart from a kept terminal group, counts as neutral. Amino acids in `-c` keep their main chain through the peptide units of their neighbors; if `--max-atoms` removes those units, the console names the center whose main chain was cut.
+4. **Largest size**: the model has at most `--max-atoms` atoms (default 500), cap hydrogens included. Above that, residues, waters, and peptide units are removed group by group, in each group the farthest from the centers first: second-sphere nonpolar, second-sphere polar, first-sphere nonpolar, second-sphere chargeable, first-sphere polar, and first-sphere chargeable.
+   - **Chargeable**: Asp, Glu, Lys, Arg, and His (L and D) in any protonation state, other amino acids with a nonzero charge in the [appendix](#amino-acids), charged ions, and a C-terminal group in a salt bridge.
+   - **Polar**: waters, the other second-sphere residues and peptide units, and first-sphere ones whose kept N, O, or S lies within 3.2 Å of an N or O of a center or coordinates a center metal.
+   - **Nonpolar**: the rest.
+
+   The centers and the `--selected-resn` residues are never removed; when they alone exceed `--max-atoms`, the run stops with an error.
+5. **Smallest size**: with `--min-atoms` (default 0), residues and waters are added until the model reaches that size, without exceeding `--max-atoms`: hydrogen-bond partners of the model first, then the residues nearest to the centers.
+
+The console lists each residue, water, or peptide unit that is removed or added.
+
+(extract-selection-radius)=
+#### Selection by radius (`--selection radius`)
+
+A residue joins the model when one of its atoms lies within `-r` (default 2.6 Å) of a center atom, or within `--radius-het2het` when neither atom is C, H, or D. With `--exclude-backbone`, contacts through amino-acid main-chain atoms are skipped except at proline ring atoms and their hydrogens. Without it, the two residues peptide-bonded to an amino acid whose main-chain atom touches a center also join.
+
+A run of consecutive amino acids keeps its internal main chain and is cut at both ends so that each end stops at CA; a residue whose neighbors are not in the model is cut at CB and keeps only its side chain. Amino acids in `-c` follow the same rule; at the default `-r` the residues peptide-bonded to them join, so the centers keep all their atoms. With `--exclude-backbone`, the main chain is removed outside the peptide bonds between `-c` residues and the groups that keep proline rings and ACE caps intact.
+
+#### In both selections
+
+* Waters are included unless `--no-include-h2o` is given.
+* The disulfide partner of a selected cysteine joins (S–S ≤ 2.5 Å).
+* The residue before a selected PRO, HYP, or DPR joins; `rule` keeps its CA, C, and O, and `radius` also its side chain.
+* PRO, HYP, and DPR keep their rings, ACE retains its carbonyl, and AIB also keeps CA, which joins its two methyl groups.
 
 ### Charge summary
 
@@ -91,7 +130,7 @@ pdb2reaction extract -i complex.pdb -c 'A:SUB:301' -o model.pdb \
 
 ### Several structures
 
-With several inputs, each structure selects its residues, and the union of the selections is applied to every structure, so all models have the same atoms and the same caps. Each model keeps its own coordinates. The console prints `[extract:multi] Atoms after truncation (model k): N` for each model and `[extract:multi] link-H targets common across models: M` once.
+With several inputs, each structure selects its residues, and the union of the selections is applied to every structure, so all models have the same atoms and the same caps. With `--selection rule`, `--max-atoms` and `--min-atoms` apply to the union. Each model keeps its own coordinates. The console prints `[extract:multi] Atoms after truncation (model k): N` for each model and `[extract:multi] link-H targets common across models: M` once.
 
 (link-hydrogen-and-frozen-atoms)=
 ### Cap hydrogen and frozen atoms
@@ -136,11 +175,14 @@ Any other number of `-o` paths stops with an error. The output and any companion
 | `-i, --input` | path(s) | (required) | Protein–ligand PDB/mmCIF files. List several after one `-i`, or repeat `-i`; they must have the same atoms in the same order |
 | `-c, --center` | text | (required) | Center residues or a PDB/mmCIF file of the substrate (e.g. `'A:TYR:44,A:SAM:301'`) |
 | `-o, --output` | path(s) | see [Output files](#output-files) | Output path(s) for PDB or mmCIF |
-| `-r, --radius` | float | `2.6` | Distance cutoff (Å) around center atoms. `0` adds no neighbors by distance (see [Notes](#notes)) |
-| `--radius-het2het` | float | `0` (off) | Second cutoff (Å), excluding C, H, and D on both sides |
+| `--selection` | `rule` / `radius` | `rule` | [How residues are chosen](#how-residues-are-chosen); `radius` when `-r`, `--radius-het2het`, or `--exclude-backbone` is given |
+| `--max-atoms, --max` | integer | `500` | Largest model with `--selection rule`, cap hydrogens included |
+| `--min-atoms, --min` | integer | `0` | Smallest model with `--selection rule` |
+| `-r, --radius` | float | `2.6` | Distance cutoff (Å) around center atoms with `--selection radius`. `0` adds no neighbors by distance (see [Notes](#notes)) |
+| `--radius-het2het` | float | `0` (off) | Second cutoff (Å) with `--selection radius`, excluding C, H, and D on both sides |
 | `--selected-resn` | text | `""` | Residues to add without a distance search, in the same forms as `-c` |
 | `--include-h2o/--no-include-h2o` | flag | `True` | Include waters (HOH, WAT, H2O, DOD, TIP, TIP3, SOL) |
-| `--exclude-backbone/--no-exclude-backbone` | flag | `False` | Remove main-chain atoms, retaining proline rings, ACE caps, and the main chain between peptide-bonded `-c` residues |
+| `--exclude-backbone/--no-exclude-backbone` | flag | `False` | With `--selection radius`, remove main-chain atoms, retaining proline rings, ACE caps, and the main chain between peptide-bonded `-c` residues |
 | `--add-linkh/--no-add-linkh` | flag | `True` | Add cap hydrogens on retained carbons at cut bonds |
 | `--modified-residue` | text | `""` | Residue names to treat as amino acids, as `NAME` or `NAME:charge` |
 | `-l, --ligand-charge` | text | `None` | Total charge of the unknown residues (ligands), or charge per residue name (e.g. `'GPP:-3,SAM:1'`) |
@@ -153,7 +195,7 @@ See the [generated CLI reference](reference/commands/extract.md) for every optio
 ## Notes
 
 * **`-r 0`** disables radius-based expansion: the model is built from the `-c` and `--selected-resn` residues, plus the disulfide partners and the N-side neighbors of prolines. `--radius-het2het` has its own cutoff.
-* **Model size**: check for your system that the result does not change when [the model grows](model-setup.md#make-the-model-larger). A larger `-r` costs more and does not always improve accuracy.
+* **Model size**: check for your system that the result does not change when [the model grows](model-setup.md#make-the-model-larger). A larger `--max-atoms` or `-r` costs more and does not always improve accuracy.
 * **Names match everywhere**: a name such as `TYR` selects every TYR in every chain, with a warning when there is more than one.
 * **`TYR:44` means chain TYR**: with two fields the first is always the chain, and the second is a number or a name, so write `A:TYR:44`. In a PDB with an empty chain column, use the name or the number alone.
 * **One form per list**: a list that mixes names and numbers, such as `'SAM,44'`, stops with an error.
@@ -216,7 +258,7 @@ Amber terminal names such as `NALA` are treated as the standard residue for extr
 
 ### Main-chain atoms
 
-Atom names treated as the main chain of an amino acid. Step 3 describes which of these atoms `--exclude-backbone` retains:
+Atom names treated as the main chain of an amino acid. {ref}`Selection by radius <extract-selection-radius>` describes which of these atoms `--exclude-backbone` retains:
 
 ```
 N, C, O, CA, OXT, OT1, OT2, H, H1, H2, H3, HT1, HT2, HT3, HN, HN1, HN2, HA, HA2, HA3

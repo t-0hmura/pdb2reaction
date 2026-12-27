@@ -20,7 +20,7 @@
 | **計算 / 収束** | | |
 | `all` が `success` 以外の `Scientific status:` で終わり、`RESULT WARNING:` の行を出す | 各行に、失敗したセグメントと段（TS 最適化・MEP・IRC・端点の最適化）が出ます。この表でその段の行を探してください。`summary.json` の `scientific_status_reasons` にも同じ理由が入ります（例：`all:segment_1:tsopt:ts_optimization_not_converged`） | [実行の完了と指定した段の完了](json-output.md#実行の完了と指定した段の完了) |
 | UMA で `--uma-workers` を 2 以上にし、`--hessian-calc-mode Analytical` と併用すると `BackendError` | 解析 Hessian には `--uma-workers 1`、並列実行には `FiniteDifference` を指定してください | {ref}`パフォーマンス <ja-troubleshooting-performance>`、{ref}`workers と解析 Hessian <ja-workers-analytical-error>` |
-| 実行時に CUDA のメモリ不足（`torch.cuda.OutOfMemoryError`） | デフォルトの `FiniteDifference` Hessian のままにする、`--max-nodes` を減らすか小さい MLIP モデル（`--backend-model`）を使う、VRAM の大きい GPU に移る、の順に試してください。`--radius` を小さくして切り出し直すのは最後の手段です | {ref}`GPU メモリ <ja-troubleshooting-gpu-memory>` |
+| 実行時に CUDA のメモリ不足（`torch.cuda.OutOfMemoryError`） | デフォルトの `FiniteDifference` Hessian のままにする、`--max-nodes` を減らすか小さい MLIP モデル（`--backend-model`）を使う、VRAM の大きい GPU に移る、の順に試してください。`--max-atoms` を小さくして切り出し直すのは最後の手段です | {ref}`GPU メモリ <ja-troubleshooting-gpu-memory>` |
 | TS 最適化は収束したが n_imag が 1 でない | n_imag ≥ 2（`TS imaginary-mode validation found n_imag=…`）：`--flatten` を付けてください（`tsopt`・`all` で使えます）。n_imag = 0（`tsopt` は `[tsopt] No imaginary mode detected.` を、`all` は `RESULT WARNING:` の `no imaginary mode was detected.` を出します）：別の候補から始めるか、`all` で `--refine-path` を使ってください | {ref}`TS 最適化 <ja-troubleshooting-ts>`、{ref}`TS が得られないとき <ja-ts-search-fails>` |
 | TS 最適化が収束しない（`TS optimization did not converge`） | まず TS 候補を確かめ、次にオプティマイザを切り替え（`tsopt --opt-mode` / `all --opt-mode-post`）、それから YAML でステップサイズか信頼半径を小さくしてください | {ref}`TS 最適化 <ja-troubleshooting-ts>`、{ref}`TS が得られないとき <ja-ts-search-fails>` |
 | IRC が正常に終了しない | 単独の `irc`：`--step-size` を小さく、`--max-cycles` を大きく。`all`：`--irc-step-size` / `--irc-max-cycles`。先に端点を確かめてください | {ref}`IRC <ja-troubleshooting-irc>` |
@@ -70,14 +70,14 @@
 ### 活性部位モデルが空になる・触媒残基が入らない
 
 - **症状**：切り出したモデルが想定より小さい、または触媒残基が含まれない。
-- **原因**：この部位には半径 `-r/--radius`（デフォルト 2.6 Å）が小さすぎる、または `--exclude-backbone` で削りすぎた。
-- **対処**：`--radius` を大きくするか（例：2.6 → 3.5 Å）、残基を足してください。`--selected-resn 'A:TYR:44'` は少なくともその側鎖を足し、その残基を `-c` に足すと、`-r` が 0 より大きければ残基が丸ごと残ります。詳しくは {ref}`モデルを広げる <ja-model-setup-larger>` と [残基セレクタ](cli-conventions.md#残基セレクタ) にあります。`--exclude-backbone` を付けていて削りすぎる場合は、`--no-exclude-backbone` を渡してください。
+- **原因**：`--max-atoms`（デフォルト 500）に収めるために除かれた、または、規則で選ぶ 2 つの配位圏の外にある。半径で選ぶときは、この部位には `-r` が小さすぎる、または `--exclude-backbone` で削りすぎた。
+- **対処**：端末にその残基が `removed` と出ていれば `--max-atoms` を上げ、出ていなければ残基を足してください。`--selected-resn 'A:TYR:44'` は少なくともその側鎖を足し、その残基を `-c` に足すと丸ごと残ります。半径で選ぶときは `-r` を大きくします（例：2.6 → 3.5 Å）。詳しくは {ref}`モデルを広げる <ja-model-setup-larger>` と [残基セレクタ](cli-conventions.md#残基セレクタ) にあります。`--exclude-backbone` を付けていて削りすぎる場合は、`--no-exclude-backbone` を渡してください。
 
 ### エネルギーや障壁がモデルの大きさで変わる
 
 - **症状**：エネルギーや障壁が不自然に見える、またはモデルを大きくすると大きく変わる。
 - **原因**：切り出したモデルが小さすぎる。
-- **対処**：半径を大きくし、結果がモデルの大きさと境界の位置でどう変わるかを確かめてください。
+- **対処**：`--max-atoms` を上げるか、大きい半径で選び、結果がモデルの大きさと境界の位置でどう変わるかを確かめてください。
 
   ```bash
   pdb2reaction extract -i complex.pdb -c 'SUB' -o model.pdb -r 4.0
@@ -190,7 +190,7 @@ IRC が収束せずに止まっても、端点の最適化で狙った R と P �
 ## パフォーマンス / 安定性のヒント
 
 - **workers > 1**：ハードウェアと計算の内容によっては UMA のスループットが上がりますが、並列の推論では解析 Hessian を計算できません。`Analytical` を明示すると、`RuntimeError` のサブクラスの `BackendError` が `Analytical Hessian cannot be combined with UMA workers>1` を出して止まります。解析 Hessian には `--uma-workers 1`、並列実行には `FiniteDifference` を指定してください。複数のノードでワーカーを動かすときは、[HPC 実行例](hpc-example.md) のジョブスクリプトを使ってください。
-- **大規模系**：化学的に妥当な小さい活性部位モデルを作り、半径と境界の位置で結果がどう変わるかを確かめてください。複数 GPU への対応はバックエンドとワークフローごとに異なり、GPU を増やしてもワーカーあたりのメモリが減るとは限りません。
+- **大規模系**：化学的に妥当な小さい活性部位モデルを作り、大きさと境界の位置で結果がどう変わるかを確かめてください。複数 GPU への対応はバックエンドとワークフローごとに異なり、GPU を増やしてもワーカーあたりのメモリが減るとは限りません。
 - **HPC で DFT を実行するとき**：選んだ計算で PySCF/GPU4PySCF が一時ディスクを使う場合は、容量と速度を確かめたファイルシステムを `PYSCF_TMPDIR` に指定してください。ノードの `/tmp`、`$PBS_O_WORKDIR`、ほかの共有ディレクトリのどれが向くかは、計算機ごとに異なります。
 
 (ja-troubleshooting-gpu-memory)=

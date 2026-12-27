@@ -376,11 +376,13 @@ are listed in [`summary.json` (`path-search` / `all`)](#summary-json-path-search
 | `ion_charges` | list | `[[name, charge], ...]` |
 | `unknown_residue_charges` | object | Charge by residue name (e.g. `SAM`). If residues with the same name have different charges, the keys for that name are residue labels (e.g. `A:1 SAM`). |
 | `n_link_hydrogens` | int | Cap hydrogens added at carbon-parent truncation bonds; the model has `n_atoms_extracted` + `n_link_hydrogens` atoms |
-| `exclude_backbone` | bool | Whether backbone atoms were excluded |
+| `selection` | string | `"rule"`; written only with `--selection rule` |
+| `max_atoms` / `min_atoms` | int / int | Atom range; written only with `--selection rule` |
+| `exclude_backbone` | bool | Whether backbone atoms were excluded; written only with `--selection radius` |
 | `include_h2o` | bool | Whether crystallographic waters were included |
 | `ligand_charge_input` | string \| null | User-supplied mapping, or null when omitted |
 | `center` | string | Center residue |
-| `radius` | float | Extraction radius (angstrom) |
+| `radius` | float | Extraction radius (angstrom); written only with `--selection radius` |
 | `input_files` | string[] | Original input PDB/mmCIF paths |
 | `files` | object | Output paths keyed by filename. For repeated filenames, keys are paths relative to the JSON file's directory. |
 

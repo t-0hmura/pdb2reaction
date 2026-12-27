@@ -20,7 +20,7 @@ Find your symptom in the quick table, then read the fix in the section it points
 | **Calculation & convergence** | | |
 | `all` ends with a `Scientific status:` other than `success` and prints `RESULT WARNING:` lines | Each line names the segment and the stage that failed (TS optimization, MEP, IRC, or endpoint optimization); find that stage in the rows below. `summary.json` lists the same reasons in `scientific_status_reasons` (for example `all:segment_1:tsopt:ts_optimization_not_converged`) | [JSON Output](json-output.md#execution-and-requested-stage-completion) |
 | UMA raises `BackendError` for `--uma-workers` above 1 with `--hessian-calc-mode Analytical` | Use `--uma-workers 1` for an analytical Hessian, or select `FiniteDifference` | {ref}`Performance <troubleshooting-performance>`, {ref}`Workers and analytical Hessians <workers-analytical-error>` |
-| CUDA out of memory (`torch.cuda.OutOfMemoryError`) | Keep the default `FiniteDifference` Hessian, lower `--max-nodes` or use a smaller MLIP model (`--backend-model`), or move to a larger GPU; re-extract with a smaller `--radius` only as the last step | {ref}`GPU memory <troubleshooting-gpu-memory>` |
+| CUDA out of memory (`torch.cuda.OutOfMemoryError`) | Keep the default `FiniteDifference` Hessian, lower `--max-nodes` or use a smaller MLIP model (`--backend-model`), or move to a larger GPU; re-extract with a smaller `--max-atoms` only as the last step | {ref}`GPU memory <troubleshooting-gpu-memory>` |
 | TS optimization converged, but n_imag is not 1 | n_imag ≥ 2 (`TS imaginary-mode validation found n_imag=…`): add `--flatten` (`tsopt` and `all`). n_imag = 0 (`tsopt` prints `[tsopt] No imaginary mode detected.`; `all` prints a `RESULT WARNING:` line with `no imaginary mode was detected.`): start from another candidate, or use `--refine-path` in `all` | {ref}`TS optimization <troubleshooting-ts>`, {ref}`When the TS search fails <ts-search-fails>` |
 | TS optimization does not converge (`TS optimization did not converge`) | Check the TS candidate first, then switch the optimizer (`tsopt --opt-mode` / `all --opt-mode-post`), then reduce the step size or trust radius in YAML | {ref}`TS optimization <troubleshooting-ts>`, {ref}`When the TS search fails <ts-search-fails>` |
 | IRC does not terminate | Standalone `irc`: reduce `--step-size`, raise `--max-cycles`. In `all`: `--irc-step-size` / `--irc-max-cycles`. Check the endpoints first | {ref}`IRC <troubleshooting-irc>` |
@@ -70,14 +70,14 @@ Before a long run, check that:
 ### The active-site model is empty or misses catalytic residues
 
 - **Symptom**: the extracted model is smaller than expected, or catalytic residues are missing.
-- **Cause**: the radius (`-r/--radius`, default 2.6 Å) is too small for this site, or `--exclude-backbone` removed too much.
-- **Fix**: raise `--radius` (for example 2.6 → 3.5 Å), or add the residue. `--selected-resn 'A:TYR:44'` adds at least its side chain, and adding it to `-c` keeps it whole when `-r` is above 0. See [Make the model larger](model-setup.md#make-the-model-larger) and [Residue selectors](cli-conventions.md#residue-selectors). If you passed `--exclude-backbone` and it trims too much, pass `--no-exclude-backbone`.
+- **Cause**: the residue was removed to stay within `--max-atoms` (default 500), or it lies outside the two spheres that the rules choose. With the radius selection, `-r` is too small for this site, or `--exclude-backbone` removed too much.
+- **Fix**: raise `--max-atoms` when the console lists the residue as `removed`, or add the residue. `--selected-resn 'A:TYR:44'` adds at least its side chain, and adding it to `-c` keeps it whole. With the radius selection, raise `-r` (for example 2.6 → 3.5 Å). See [Make the model larger](model-setup.md#make-the-model-larger) and [Residue selectors](cli-conventions.md#residue-selectors). If you passed `--exclude-backbone` and it trims too much, pass `--no-exclude-backbone`.
 
 ### Energies or barriers shift with model size
 
 - **Symptom**: energies or barriers look unreasonable, or change substantially when the model grows.
 - **Cause**: the extracted model is too small.
-- **Fix**: enlarge the radius and check how the result depends on the model size and boundary.
+- **Fix**: raise `--max-atoms` or select by a larger radius, and check how the result depends on the model size and boundary.
 
   ```bash
   pdb2reaction extract -i complex.pdb -c 'SUB' -o model.pdb -r 4.0
@@ -196,7 +196,7 @@ An IRC that stops before it converges is still usable when the endpoint optimiza
 ## Performance / stability tips
 
 - **`workers > 1`** — may improve UMA throughput, depending on the hardware and workload, but the parallel predictor has no analytical Hessian. An explicit `Analytical` request raises `BackendError` (a `RuntimeError` subclass) with `Analytical Hessian cannot be combined with UMA workers>1`; use `--uma-workers 1` for an analytical Hessian, or select `FiniteDifference`. To spread workers over several nodes, use the job script in the [HPC example](hpc-example.md).
-- **Large systems** — make a chemically justified smaller active-site model and run radius/boundary sensitivity checks; multi-GPU support is backend- and workflow-specific, so do not assume that increasing GPU count reduces memory per worker.
+- **Large systems** — make a chemically justified smaller active-site model and run size/boundary sensitivity checks; multi-GPU support is backend- and workflow-specific, so do not assume that increasing GPU count reduces memory per worker.
 - **DFT scratch on HPC** — if PySCF/GPU4PySCF uses temporary disk for the chosen calculation, point `PYSCF_TMPDIR` at a filesystem with verified capacity and performance. Do not assume that node-local `/tmp`, `$PBS_O_WORKDIR`, or another shared path is suitable at every site.
 
 (troubleshooting-gpu-memory)=

@@ -15,7 +15,11 @@ the ligand charges). `all` with `-c` runs this step for you.
 pdb2reaction extract -i 1abc.pdb -c 'SAM,GPP' -l 'SAM:1,GPP:-3' -r 4.0 --out-json -o cluster.pdb
 ```
 
-`-c` lists the centers; every match starts the radius expansion. It takes
+`-c` lists the centers; residues are chosen around every match. The default
+`--selection rule` takes the residues that touch a center and their salt-bridge,
+metal, and hydrogen-bond partners, up to `--max-atoms` (500, cap H included).
+`-r`, `--radius-het2het`, or `--exclude-backbone` switches to
+`--selection radius`, as in the command above. `-c` takes
 residue names (`'GPP,SAM'`), chain:number IDs (`'A:44,B:321'`), chain-qualified
 names (`'B:SAM'`), chain:name:number (`'B:SAM:321'`), or a PDB/mmCIF file of
 the substrate. You can mix selector forms, as in `SAM,A:44`.
@@ -96,7 +100,7 @@ model to another command.
 - `extract` takes no `-q`, `-m`, `--freeze-links`, `--config`,
   `--convert-files`, `--show-config`, or `--dry-run`; give them to the
   downstream command.
-- No radius is safe for every system. How to choose and check the radius and
+- No model size is safe for every system. How to choose and check the size and
   the boundary: [model-setup](../pdb2reaction-model-setup/SKILL.md#check-the-boundary-and-the-charge).
 
 ## Freeze atoms at the cluster boundary

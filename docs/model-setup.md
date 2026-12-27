@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | Build the default model | Give the substrate, cofactors, and metals to `-c` | [Build the default model](#build-the-default-model) |
 | See the atom count and charge before a long run | Run `extract` on its own, or `all --dry-run` | [Check the model](#check-the-model) |
-| Make the calculation lighter | `--exclude-backbone`, `--no-include-h2o`, `-r 0 --selected-resn`, or trim the model in PyMOL | [Make the model smaller](#make-the-model-smaller) |
-| A residue involved in the reaction is missing, or only a fragment of it is included | Raise `-r`, or add the residue to `-c` | [Make the model larger](#make-the-model-larger) |
+| Make the calculation lighter | Lower `--max-atoms`, pick residues with `-r 0 --selected-resn`, or trim the model in PyMOL | [Make the model smaller](#make-the-model-smaller) |
+| A residue involved in the reaction is missing, or only a fragment of it is included | Add the residue to `-c` or `--selected-resn`, or raise `--max-atoms` | [Make the model larger](#make-the-model-larger) |
 | Use a model you built yourself | Omit `-c`, and freeze the boundary atoms with `--freeze-atoms` | [Use a model you built yourself](#use-a-model-you-built-yourself) |
 | Decide or check the boundary by hand | Follow the checklist | [Building or auditing a cluster model manually](#building-or-auditing-a-cluster-model-manually) |
 | Follow a reaction path on the whole enzyme | `path-opt` or `path-search` (up to the MEP) | [Compute the whole enzyme without extraction](#compute-the-whole-enzyme-without-extraction) |
@@ -17,7 +17,7 @@
 
 ## Build the default model
 
-Give the substrate to `-c`, and put the cofactors and metals in the same list. Each residue in the list starts its own distance search.
+Give the substrate to `-c`, and put the cofactors and metals in the same list. Each residue in the list is a center, and the residues around every center are chosen.
 
 ```bash
 pdb2reaction extract -i 1.R.pdb -c 'SAM,GPP,MG' -l 'SAM:1,GPP:-3' -o model.pdb --out-json
@@ -27,10 +27,11 @@ This is the bundled example in [`examples/`](https://github.com/t-0hmura/pdb2rea
 
 The default model is built as follows:
 
-- **Radius**: a residue joins the model when any of its atoms lies within `-r` (default 2.6 Å) of an atom in `-c`; when one of its main-chain atoms is that close, the residues on both sides join too. Waters are included (`--include-h2o`).
-- **Cuts**: a run of consecutive amino acids keeps its main chain and is cut at CA at both ends; a residue whose neighbors are not in the model is cut at CB and keeps only its side chain. Amino acids in `-c` keep all their atoms, because the residues peptide-bonded to them lie within the radius.
+- **Selection**: residues with a heavy atom within 3.5 Å of a center and waters bound to a center join first, then their salt-bridge, metal, and hydrogen-bond partners. The full rules are in [How residues are chosen](extract.md#how-residues-are-chosen).
+- **Size**: the model has at most 500 atoms, cap hydrogens included (`--max-atoms`). Above that, residues and waters are removed in a fixed order, listed on the console; the residues that touch a center and can carry a charge go last.
+- **Cuts**: an amino acid keeps its side chain from CB on. Its main chain is kept only where it touches a center or binds to a chosen residue, as peptide units that end at CA. Amino acids in `-c` keep their main chain as well.
 - **Cap hydrogens**: each cut bond from a retained carbon to a removed heavy atom gets a hydrogen 1.09 Å from the carbon (atom `HL` in residue `LKH`).
-- **Several structures**: give the reactant and product in one run, and the union of the residues selected in each structure is used for all of them, so every model has the same boundary. The inputs must list the same atoms in the same order. In the bundled example, `1.R.pdb` alone gives 632 atoms with charge +1, and `1.R.pdb` with `3.P.pdb` gives 669 atoms with charge 0. In `3.P.pdb` a main-chain hydrogen of Cys167 lies within the radius, so Cys167, Val166, and Asp168 (−1) join every model of the run.
+- **Several structures**: give the reactant and product in one run, and the union of the residues selected in each structure is used for all of them, so every model has the same boundary. The inputs must list the same atoms in the same order. `--max-atoms` applies to the union. In the bundled example, `1.R.pdb` alone gives 498 atoms and `1.R.pdb` with `3.P.pdb` gives 490 atoms, both with charge 0.
 
 ## Check the model
 
@@ -42,7 +43,7 @@ pdb2reaction all -i 1.R.pdb 3.P.pdb -c 'SAM,GPP,MG' -l 'SAM:1,GPP:-3' --dry-run
 
 With `-c`, `--dry-run` extracts the model in a temporary directory and checks the charge and whether the electron count is even or odd; it runs no calculation and leaves no files. Read these lines on the console:
 
-- **Atom count**: `Atoms after truncation: N` (one input) or `[extract:multi] Atoms after truncation (model k): N` (several inputs) counts the atoms before the cap hydrogens. Add the number of cap hydrogens from `[extract] Link-H to add: M` (one input) or `[extract:multi] link-H targets common across models: M` (several inputs). For `1.R.pdb` with `3.P.pdb` above, N + M = 669.
+- **Atom count**: `Atoms after truncation: N` (one input) or `[extract:multi] Atoms after truncation (model k): N` (several inputs) counts the atoms before the cap hydrogens. Add the number of cap hydrogens from `[extract] Link-H to add: M` (one input) or `[extract:multi] link-H targets common across models: M` (several inputs). For `1.R.pdb` with `3.P.pdb` above, N + M = 490.
 - **Charge**: `Total active site model charge`. With `--dry-run`, `[all] --dry-run extract: model total_charge = …` also appears.
 - **Warnings**: `extract` warns when a bond is cut where no cap hydrogen goes (`all` stops instead), and when a residue looks like an amino acid but has an {ref}`unknown name <extract-modified-residue>`. Look at the boundary, the caps, and the charge.
 
@@ -54,14 +55,16 @@ DFT optimization is practical up to roughly 300 atoms. For `1.R.pdb` alone with 
 
 | How to build the model | Options | Atoms | Charge |
 | --- | --- | --- | --- |
-| Default extraction | — | 632 | +1 |
-| Drop main-chain atoms | `--exclude-backbone` | 397 | +1 |
+| Default extraction | — | 498 | 0 |
+| Lower the atom limit | `--max-atoms 300` | 289 | +1 |
+| Select by radius, without main-chain atoms | `--exclude-backbone` | 397 | +1 |
 | …and waters | `--exclude-backbone --no-include-h2o` | 367 | +1 |
 | Pick residues yourself | `-r 0 --selected-resn '44,63,186'` | 129 | −1 |
 | Edit by hand | Open an extracted PDB in PyMOL, delete what you do not need, and save | — | — |
 
-- **`--exclude-backbone`** removes the main-chain atoms (N, CA, C, O, and their hydrogens) from amino acids, so each side chain is cut at CB; prolines keep their ring, and the main chain between peptide-bonded amino acids in `-c` stays. Side-chain contacts and contacts at retained proline ring atoms or their hydrogens can select a residue.
-- **`--no-include-h2o`** leaves out the waters.
+- **`--max-atoms`** removes residues and waters from the default model until it fits, in the order given in {ref}`Selection by rule <extract-selection-rule>`.
+- **`--exclude-backbone`** selects by radius (`-r`, default 2.6 Å) and removes the main-chain atoms (N, CA, C, O, and their hydrogens) from amino acids, so each side chain is cut at CB; prolines keep their ring, and the main chain between peptide-bonded amino acids in `-c` stays. Side-chain contacts and contacts at retained proline ring atoms or their hydrogens can select a residue.
+- **`--no-include-h2o`** leaves out the waters. With the default selection, residues that the atom limit had removed can take their place.
 - **`-r 0 --selected-resn`** adds no residues by distance: the model holds the `-c` residues and the residues you list. In the bundled example, residues 44, 63, and 186 are the three closest to the methyl carbon of SAM (CS1); for your own system, pick the residues that take part in the reaction.
 - **By hand**: delete residues in PyMOL or another viewer, save the file, and use it as in [Use a model you built yourself](#use-a-model-you-built-yourself).
 
@@ -71,12 +74,15 @@ DFT optimization is practical up to roughly 300 atoms. For `1.R.pdb` alone with 
 
 Make the model larger when a residue involved in the reaction is missing, or when only a fragment of it is in the model.
 
-- **Raise `-r`** (default 2.6 Å), for example to 3.5 Å or 4.0 Å.
-- **`--radius-het2het`** (default 0, off) adds a second cutoff measured only between atoms other than C, H, and D, on both the center side and the neighbor side. It picks up close N and O partners without enlarging the whole radius.
-- **Add the residue to `-c`** to keep it whole. Amino acids in `-c` start their own distance search; with `-r` above 0 their peptide-bonded neighbors join, so without `--exclude-backbone` they keep all their atoms, main chain included. A residue added with `--selected-resn` is not a center, so without a neighbor in the model it keeps only its side chain.
-- **Residues of a partner chain** that lie outside the radius: add them to `-c` with their chain, such as `-c 'A:SAM,A:GPP,A:MG,B:MET:38'`.
+- **Add the residue to `-c`** to keep it whole and to choose the residues around it too. With the radius selection, it stays whole only when `-r` is above 0 and `--exclude-backbone` is off.
+- **Add the residue to `--selected-resn`** to add it without the residues around it. It keeps only its side chain unless its main chain is chosen as well. `--max-atoms` never removes the residues in `-c` and `--selected-resn`.
+- **Raise `--max-atoms`** (default 500) to bring back the residues that the limit removed; the console lists them.
+- **`--min-atoms`** adds residues beyond the rules, up to `--max-atoms`: hydrogen-bond partners of the model first, then the residues nearest to the centers.
+- **Select by radius** with `-r`, for example `-r 4.0`: every residue with an atom within that distance joins, without a limit on the number of atoms.
+- **`--radius-het2het`** (default 0, off) also selects by radius and adds a second cutoff measured only between atoms other than C, H, and D, on both the center side and the neighbor side. It picks up close N and O partners without enlarging the whole radius.
+- **Residues of a partner chain** that the selection misses: add them to `-c` with their chain, such as `-c 'A:SAM,A:GPP,A:MG,B:MET:38'`.
 
-A larger model costs more, and accuracy does not always improve with size. For your system, check that the barrier does not change when the model grows. To include the whole protein as the environment, use the ML/MM toolkit [mlmm-toolkit](https://github.com/t-0hmura/mlmm_toolkit).
+For `1.R.pdb` of the bundled example, `--max-atoms 700` gives 648 atoms with charge 0, `-r 2.6` 632 atoms with charge +1, and `-r 4.0` 859 atoms with charge −1. A larger model costs more, and accuracy does not always improve with size. For your system, check that the barrier does not change when the model grows. To include the whole protein as the environment, use the ML/MM toolkit [mlmm-toolkit](https://github.com/t-0hmura/mlmm_toolkit).
 
 ## Use a model you built yourself
 
@@ -94,7 +100,7 @@ Use this list when you decide the boundary yourself, or when you check a model t
 
 - Choose the bonds to cut by their chemistry, not only by distance.
 - Where you keep a main-chain fragment, stop both ends at CA and fill the valence with cap hydrogens.
-- Cut side chains, ligands, and cofactors at nonpolar C–C single bonds where possible (usually CA–CB). Do not cut peptide C–N bonds, polar C–O or C–N bonds, aromatic or conjugated bonds, S–S bonds, or bonds to a metal, even when they reach past the radius; include the partner or move the boundary.
+- Cut side chains, ligands, and cofactors at nonpolar C–C single bonds where possible (usually CA–CB). Do not cut peptide C–N bonds, polar C–O or C–N bonds, aromatic or conjugated bonds, S–S bonds, or bonds to a metal, even when the partner lies outside the selection; include the partner or move the boundary.
 - Place one cap hydrogen on the kept atom of each cut bond, 1.09 Å along the old bond. Name it atom `HL` in residue `LKH` (chain `L`), and its parent atom is frozen automatically.
 - Check that each boundary atom has the intended valence and that each cut bond has exactly one cap hydrogen.
 - In the reactant, intermediates, and product, list the same atoms in the same order. Decide the selection and the caps once and apply them to every state; do not cut each state separately.

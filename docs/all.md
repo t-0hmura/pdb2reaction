@@ -187,8 +187,11 @@ The number in a TS label of the diagrams (TS1, TS2, ...) is the number of its se
 | `-q, --charge` | integer | `None` | Total charge. With `-c`, it comes from the extracted model; without `-c`, required unless `-l`, YAML `calc.charge`, or a `.gjf` input gives it. An explicit value overrides the derived one with a warning |
 | `-m, --multiplicity` | integer | `1` | Spin multiplicity (2S+1) |
 | `-b, --backend` | text | `uma` | Calculator backend (`uma`, `orb`, `mace`, `aimnet2`, `dft`) |
-| `-r, --radius` | float | `2.6` | Extraction cutoff (Å) around the center atoms. `0` keeps only the `-c` and `--selected-resn` residues |
-| `--selected-resn` | text | `""` | Residues to include without radius expansion, in the same forms as `-c` |
+| `--selection` | `rule` / `radius` | `rule` | How `-c` chooses residues ([How residues are chosen](extract.md#how-residues-are-chosen)); `radius` when `-r`, `--radius-het2het`, or `--exclude-backbone` is given |
+| `--max-atoms, --max` | integer | `500` | Largest model with `--selection rule`, cap hydrogens included |
+| `--min-atoms, --min` | integer | `0` | Smallest model with `--selection rule` |
+| `-r, --radius` | float | `2.6` | Extraction cutoff (Å) around the center atoms with `--selection radius`. `0` keeps only the `-c` and `--selected-resn` residues |
+| `--selected-resn` | text | `""` | Residues to include without the residues around them, in the same forms as `-c` |
 | `-s, --scan-lists` | text | `None` | Staged scan targets for one input, one literal per stage (e.g. `'[("A:SAM:320:CS1","A:GPP:321:C7",1.60)]'`; format in {ref}`Scan-list spec <scan-list-spec>`) |
 | `--tsopt/--no-tsopt` | flag | `False` | Optimize the TS of each segment and run IRC |
 | `--thermo/--no-thermo` | flag | `False` | Frequencies and thermochemistry on R, TS, and P (needs `--tsopt`) |
@@ -235,7 +238,7 @@ Within one path, every structure has the same atoms in the same order. A mutant 
 
 `ΔΔG‡ = (G_TS − G_R)_mutant − (G_TS − G_R)_WT`
 
-* Select the same residue positions and the same boundary and cap rules for both models, so that the mutation is the only designed difference. Two independent radius-based extractions can differ, because a boundary residue may enter one model and not the other; compare the two selections.
+* Select the same residue positions and the same boundary and cap rules for both models, so that the mutation is the only designed difference. Two independent extractions can differ, because a boundary residue may enter one model and not the other; compare the two selections.
 * Use the same protonation rules, charge assignment, backend and model, precision, restraints, and thermochemistry settings. If the mutation changes a protonation state or a formal charge, the total charges differ; do not force the same `-q` on both.
 
 The two runs use the same options except for the input and the output directory. Give R and P of each system (Endpoint mode), so that R is the chemical reactant; `G_TS − G_R` is `post_segments[].gibbs_mlip.barrier_kcal`:

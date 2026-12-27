@@ -80,7 +80,7 @@ Each abbreviation, method name, and unit used in the docs is defined here in one
 | **PDB** | Protein Data Bank | A file format and database for macromolecular 3D structures. |
 | **XYZ** | — | A simple text format listing atomic symbols and Cartesian coordinates. |
 | **GJF** | Gaussian Job File | An input format for Gaussian; pdb2reaction reads charge/multiplicity and coordinates from these files. |
-| **Active Site Model** | Active Site Model (Binding Pocket) | The region around the substrate(s) selected by `-c/--center` and `-r/--radius`. The docs use *active-site model* and *cluster model* for the same thing: the model that `extract` writes, with cap hydrogens on the severed bonds. |
+| **Active Site Model** | Active Site Model (Binding Pocket) | The region around the substrate(s) selected with `-c/--center`. The docs use *active-site model* and *cluster model* for the same thing: the model that `extract` writes, with cap hydrogens on the severed bonds. |
 | **Cluster Model** | — | The QM/MLIP computational subsystem obtained by taking the extracted region and capping severed covalent bonds with hydrogen atoms (cap hydrogens). |
 | **Cap Hydrogen** | — | A hydrogen atom added to cap severed bonds when extracting an active site model from a larger structure. Also called a link hydrogen (`--add-linkh`, `--freeze-links`, `n_link_hydrogens`). |
 | **Backbone** | — | The main chain of a protein (N–Cα–C–O atoms). Can be excluded during active site model extraction with `--exclude-backbone`. |
