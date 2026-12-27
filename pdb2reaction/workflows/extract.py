@@ -121,7 +121,8 @@ def add_selection_options(command):
     for option in reversed((
         click.option(
             "--selection",
-            type=click.Choice(["radius", "rule"]), default="radius", show_default=True,
+            type=click.Choice(["rule", "radius"]), default=None,
+            show_default="rule; radius when -r, --radius-het2het or --exclude-backbone is given",
             help=(
                 "How residues are chosen. 'radius': residues with an atom within -r/--radius of a center atom. "
                 "'rule': residues with a heavy atom within 3.5 angstrom of a center heavy atom and waters bound "
@@ -133,7 +134,7 @@ def add_selection_options(command):
         ),
         click.option(
             "--max-atoms", "--max",
-            type=click.IntRange(min=1), default=300, show_default=True,
+            type=click.IntRange(min=1), default=500, show_default=True,
             help=(
                 "Largest model for --selection rule (all output atoms, cap hydrogens included). Above it, residues, "
                 "waters and peptide units are removed in this order: second-sphere nonpolar, second-sphere "
@@ -155,19 +156,32 @@ def add_selection_options(command):
     return command
 
 
-def check_selection_options(ctx: click.Context, selection: str, max_atoms: int, min_atoms: int) -> None:
-    """Reject explicit options that the chosen --selection does not use."""
-    other, options = (
-        ("radius", (("radius", "-r/--radius"), ("radius_het2het", "--radius-het2het"),
-                    ("exclude_backbone", "--exclude-backbone")))
-        if selection == "rule"
-        else ("rule", (("max_atoms", "--max-atoms"), ("min_atoms", "--min-atoms")))
-    )
-    unused = [flag for name, flag in options if ctx.get_parameter_source(name) is ParameterSource.COMMANDLINE]
-    if unused:
-        raise click.UsageError(f"{', '.join(unused)} can be used only with --selection {other}.")
+def resolve_selection(ctx: click.Context, selection: Optional[str], max_atoms: int, min_atoms: int) -> str:
+    """Return the selection to use; reject explicit options that it does not use.
+
+    Without --selection, the options of the radius selection choose it.
+    """
+    given = {
+        name: [flag for option, flag in options if ctx.get_parameter_source(option) is ParameterSource.COMMANDLINE]
+        for name, options in (
+            ("radius", (("radius", "-r/--radius"), ("radius_het2het", "--radius-het2het"),
+                        ("exclude_backbone", "--exclude-backbone"))),
+            ("rule", (("max_atoms", "--max-atoms"), ("min_atoms", "--min-atoms"))),
+        )
+    }
+    if selection is None:
+        if given["radius"] and given["rule"]:
+            raise click.UsageError(
+                f"{', '.join(given['radius'])} (selection by radius) cannot be combined with "
+                f"{', '.join(given['rule'])} (selection by rule)."
+            )
+        selection = "radius" if given["radius"] else "rule"
+    other = "radius" if selection == "rule" else "rule"
+    if given[other]:
+        raise click.UsageError(f"{', '.join(given[other])} can be used only with --selection {other}.")
     if selection == "rule" and min_atoms > max_atoms:
         raise click.UsageError(f"--min-atoms {min_atoms} is larger than --max-atoms {max_atoms}.")
+    return selection
 
 
 @click.command(
@@ -201,7 +215,7 @@ def check_selection_options(ctx: click.Context, selection: str, max_atoms: int, 
         "list mixing numbers and names, such as 'SAM,A:123'. A number without an insertion code "
         "matches only residues with a blank insertion code. Chain-qualified forms include "
         "'A:SAM' (all matches in chain A) / 'A:SAM:123' (one residue). "
-        "Each match starts radius expansion."
+        "The model is built around all matches."
     ),
 )
 @click.option(
@@ -284,7 +298,7 @@ def cli(
     complex_pdb: Sequence[str],
     substrate_pdb: str,
     output_pdb: Sequence[str],
-    selection: str,
+    selection: Optional[str],
     max_atoms: int,
     min_atoms: int,
     radius: float,
@@ -312,7 +326,7 @@ def cli(
         allowed_values=collect_option_values(_argv, ("-i", "--input", "-o", "--output")),
         consumed_values=[*complex_pdb, *output_pdb],
     )
-    check_selection_options(ctx, selection, max_atoms, min_atoms)
+    selection = resolve_selection(ctx, selection, max_atoms, min_atoms)
 
     # Accept space-separated multi-input / -output (``-i a.pdb b.pdb``), consistent with
     # `all` / `path-opt` / `path-search`: collect every value following each -i / -o from the
@@ -2527,7 +2541,7 @@ def extract(args: argparse.Namespace, api=False) -> Dict[str, Any]:
         )
 
     # A Namespace without these fields selects by radius.
-    for name, default in (("selection", "radius"), ("max_atoms", 300), ("min_atoms", 0)):
+    for name, default in (("selection", "radius"), ("max_atoms", 500), ("min_atoms", 0)):
         if not hasattr(args, name):
             setattr(args, name, default)
 
@@ -2754,17 +2768,17 @@ def extract(args: argparse.Namespace, api=False) -> Dict[str, Any]:
 def extract_api(complex_pdb: List[str],
                    center: str,
                    output: Optional[List[str]] = None,
-                   radius: float = 2.6,
-                   radius_het2het: float = 0.0,
+                   radius: Optional[float] = None,
+                   radius_het2het: Optional[float] = None,
                    include_h2o: bool = True,
-                   exclude_backbone: bool = False,
+                   exclude_backbone: Optional[bool] = None,
                    add_linkh: bool = True,
                    selected_resn: str = "",
                    modified_residue: str = "",
                    ligand_charge: Optional[float | str | Dict[str, float]] = None,
                    verbose: bool = False,
-                   selection: str = "radius",
-                   max_atoms: int = 300,
+                   selection: Optional[str] = None,
+                   max_atoms: int = 500,
                    min_atoms: int = 0) -> Dict[str, Any]:
     """
     Convenience API for programmatic use.
@@ -2779,15 +2793,15 @@ def extract_api(complex_pdb: List[str],
     output : list[str] | None
         Output path(s): one path for multi‑MODEL PDB, or N paths for per‑file outputs.
         If None, defaults to ['model.pdb'].
-    radius : float
-        Atom–atom cutoff (Å) for inclusion around center atoms. Zero disables this search.
-    radius_het2het : float
-        Independent hetero‑hetero cutoff (Å), excluding C, H, and D.
+    radius : float | None
+        Atom–atom cutoff (Å) for inclusion around center atoms (2.6 when None). Zero disables this search.
+    radius_het2het : float | None
+        Independent hetero‑hetero cutoff (Å), excluding C, H, and D (0 when None).
     include_h2o : bool
         Include waters in the selection.
-    exclude_backbone : bool
-        Remove main-chain atoms from amino acids. Retain proline rings, ACE caps, and the main chain
-        between peptide-bonded extraction centers.
+    exclude_backbone : bool | None
+        Remove main-chain atoms from amino acids (False when None). Retain proline rings, ACE caps, and the
+        main chain between peptide-bonded extraction centers.
     add_linkh : bool
         Add link‑H atoms for cut bonds (carbon‑only) and append as HL/LKH HETATM records.
     selected_resn : str
@@ -2802,8 +2816,9 @@ def extract_api(complex_pdb: List[str],
     verbose : bool
         Retained API field. Console output follows the active global CLI
         verbosity context.
-    selection : str
-        'radius' or 'rule'. With 'rule', radius, radius_het2het and exclude_backbone are not used.
+    selection : str | None
+        'radius' or 'rule'. When None: 'radius' if radius, radius_het2het or exclude_backbone is given,
+        otherwise 'rule'. With 'rule', these three are not used.
     max_atoms, min_atoms : int
         Atom range of the model for selection='rule' (cap hydrogens included).
 
@@ -2816,6 +2831,9 @@ def extract_api(complex_pdb: List[str],
         raise ValueError("complex_pdb must list at least one input structure.")
     if not output:
         output = ['model.pdb']
+    if selection is None:
+        by_radius = any(value is not None for value in (radius, radius_het2het, exclude_backbone))
+        selection = "radius" if by_radius else "rule"
     if selection not in ("radius", "rule"):
         raise ValueError(f"selection must be 'radius' or 'rule', not {selection!r}")
     if selection == "rule" and min_atoms > max_atoms:
@@ -2824,10 +2842,10 @@ def extract_api(complex_pdb: List[str],
         complex_pdb=complex_pdb,
         substrate_pdb=center,
         output_pdb=output,
-        radius=radius,
-        radius_het2het=radius_het2het,
+        radius=2.6 if radius is None else radius,
+        radius_het2het=0.0 if radius_het2het is None else radius_het2het,
         include_h2o=include_h2o,
-        exclude_backbone=exclude_backbone,
+        exclude_backbone=bool(exclude_backbone),
         add_linkh=add_linkh,
         selected_resn=selected_resn,
         modified_residue=modified_residue,

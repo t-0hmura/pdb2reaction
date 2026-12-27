@@ -43,8 +43,8 @@ from pdb2reaction.workflows.extract import (
     AtomLimitError,
     _default_extract_outputs,
     add_selection_options,
-    check_selection_options,
     extract_api,
+    resolve_selection,
 )
 from pdb2reaction.workflows import path_search as _path_search
 from pdb2reaction.workflows import path_opt as _path_opt
@@ -4424,7 +4424,7 @@ _ALL_PRIMARY_HELP_OPTIONS = frozenset(
         "Extraction centers (normally substrate + catalytic residues): "
         "a PDB/mmCIF path or a list mixing residue numbers and names, such as 'SAM,A:123'. "
         "A number without an insertion code matches only residues with a blank insertion code. "
-        "Each match starts radius expansion. "
+        "The model is built around all matches. "
         "When omitted, extraction is skipped and the full input structure(s) are used directly as active site models."
     ),
 )
@@ -5160,7 +5160,7 @@ def cli(
     input_paths: Sequence[Path],
     center_spec: Optional[str],
     out_dir: Path,
-    selection: str,
+    selection: Optional[str],
     max_atoms: int,
     min_atoms: int,
     radius: float,
@@ -5346,7 +5346,7 @@ def cli(
     # echo still reported the value.
     if max_depth is not None and not refine_path:
         raise click.UsageError("--max-depth requires --refine-path.")
-    check_selection_options(ctx, selection, max_atoms, min_atoms)
+    selection = resolve_selection(ctx, selection, max_atoms, min_atoms)
 
     global _FREEZE_ATOMS_GLOBAL, _FREEZE_ATOMS_YAML
     from pdb2reaction.core.utils import (
