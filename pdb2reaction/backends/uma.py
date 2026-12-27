@@ -14,6 +14,7 @@ import time
 import warnings
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
 
@@ -51,7 +52,7 @@ except Exception:
 
 from pysisyphus.constants import BOHR2ANG, ANG2BOHR, AU2EV
 
-from .base import MLIPCalculator, BackendError, normalize_hessian_calc_mode
+from .base import MLIPCalculator, BackendError, _autograd_active_hessian, normalize_hessian_calc_mode
 from pdb2reaction.backends._fd_batch import (
     batched_fd_columns, batching_allowed, deterministic_batch_budget,
 )
@@ -478,7 +479,7 @@ class UMAcore:
         radius = self._radius if self._radius is not None else default_radius
         r_edges = self._r_edges
 
-        atoms.info.update({"charge": self.charge, "spin": self.spin})
+        atoms.info.update({"charge": self.charge, "spin": self.spin if self.task_name == "omol" else 0})
         # When the inference path uses fp64, hand AtomicData the matching
         # target dtype so it does not down-cast positions to fp32 only to be
         # re-upcasted (and emit the fairchem `Upcasting atomic coordinates`
@@ -521,6 +522,7 @@ class UMAcore:
         *,
         forces: bool = False,
         hessian: bool = False,
+        freeze_atoms=(),
     ) -> Dict[str, Any]:
         atoms = Atoms(self.elem, positions=coord_ang)
         batch = self._ase_to_batch(atoms)
@@ -554,7 +556,7 @@ class UMAcore:
                             )
                         return energy
 
-                    H = torch.autograd.functional.hessian(e_fn, batch.pos.view(-1), vectorize=False)
+                    H = _autograd_active_hessian(e_fn, batch.pos.view(-1), freeze_atoms)
                     H = H.view(len(atoms), 3, len(atoms), 3).to(self.device).detach()
             finally:
                 if self.device.type == "cuda":
@@ -797,6 +799,8 @@ class UMACalculator(MLIPCalculator):
         res0 = core.compute(coord_ang, forces=True, hessian=False)
         energy0_eV = res0["energy"]
         F0 = res0["forces"]
+        if getattr(core, "precision", "fp64") != "fp64" and active_dof_idx:
+            coord_ang = coord_ang - 0.5 * (coord_ang.min(axis=0) + coord_ang.max(axis=0))
 
         force_dtype = torch.from_numpy(F0).dtype
         hessian_dtype = torch.float64 if self.hessian_double else force_dtype
@@ -946,7 +950,8 @@ class UMACalculator(MLIPCalculator):
             mode_label = "Analytical"
             t0 = time.perf_counter()
             try:
-                res = self._core.compute(coord_ang, forces=True, hessian=True)
+                kwargs = {"freeze_atoms": self.freeze_atoms} if len(self.freeze_atoms) else {}
+                res = self._core.compute(coord_ang, forces=True, hessian=True, **kwargs)
             except (torch.cuda.OutOfMemoryError, RuntimeError) as e:
                 msg = str(e).lower()
                 if "out of memory" in msg and "cuda" in msg:
@@ -993,6 +998,12 @@ class UMACalculator(MLIPCalculator):
             out["within_partial_hessian"] = partial_meta
 
         return out
+
+
+def _atomic_data_without_spin(to_graph, atoms):
+    atoms = atoms.copy()
+    atoms.info["spin"] = 0
+    return to_graph(atoms)
 
 
 class UMAASECalculator(FAIRChemCalculator):
@@ -1046,4 +1057,7 @@ class UMAASECalculator(FAIRChemCalculator):
                 model, device=device, settings=uma_inference_settings
             )
         _verify_uma_precision(predictor, precision)
-        super().__init__(predictor, task_name=str(task_name))
+        task_name = str(task_name)
+        super().__init__(predictor, task_name=task_name)
+        if task_name != "omol":
+            self.a2g = partial(_atomic_data_without_spin, self.a2g)

@@ -539,7 +539,6 @@ def _build_mace(spec: str, dtype: str = "float64") -> None:
         ("off:medium", "mace_off", "MACE-OFF23_medium.model", "medium"),
         ("off:", "mace_off", "MACE-OFF23_medium.model", None),
         # A bare size is a MACE-MP model here, as in mace-torch's mace_mp.
-        ("medium", "mace_mp", "2023-12-03-mace-128-L1_epoch-199.model", "medium"),
         ("mp:medium", "mace_mp", "2023-12-03-mace-128-L1_epoch-199.model", "medium"),
         ("mp:", "mace_mp", "mace-mpa-0-medium.model", None),
     ],
@@ -561,6 +560,16 @@ def test_mace_passes_the_local_file_as_model(
         (factory, {"model": alias, **kwargs}),  # without the file
         (factory, {"model": str(weights), **kwargs}),
     ]
+
+
+@pytest.mark.parametrize("spec", ["small", "MEDIUM", "large"])
+def test_mace_size_without_family_is_refused(monkeypatch, spec):
+    from pdb2reaction.backends.base import BackendError
+
+    calls = _install_fake_mace(monkeypatch)
+    with pytest.raises(BackendError, match=f"off:{spec.lower()}.*mp:{spec.lower()}"):
+        _build_mace(spec)
+    assert calls == []
 
 
 @pytest.mark.parametrize("spec", ["anicc", "anicc:", "ani500k"])

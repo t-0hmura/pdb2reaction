@@ -154,6 +154,25 @@ def _restore_model_after_autograd_hessian(model_obj, state):
         param.requires_grad_(req_grad)
 
 
+def _autograd_active_hessian(energy, flat, freeze_atoms):
+    if not len(freeze_atoms):
+        return torch.autograd.functional.hessian(energy, flat, vectorize=False)
+    fixed = set(freeze_atoms)
+    active = torch.tensor(
+        [i for i in range(flat.numel()) if i // 3 not in fixed],
+        dtype=torch.long, device=flat.device,
+    )
+    full = flat.new_zeros((flat.numel(), flat.numel()))
+    if active.numel():
+        reference = flat.detach()
+        reduced = torch.autograd.functional.hessian(
+            lambda values: energy(reference.index_copy(0, active, values)),
+            reference[active], vectorize=False,
+        )
+        full[active[:, None], active] = reduced
+    return full
+
+
 class MLIPCalculator(Calculator):
     """PySisyphus-compatible MLIP calculator base class.
 
@@ -170,6 +189,7 @@ class MLIPCalculator(Calculator):
     """
 
     implemented_properties = ["energy", "forces", "hessian"]
+    _center_fd_coordinates = False
 
     def __init__(
         self,
@@ -320,6 +340,8 @@ class MLIPCalculator(Calculator):
         # Base point
         e0, F0 = self._compute_energy_forces_ev(elem, coord_ang)
         F0 = np.asarray(F0, dtype=np.float64).reshape(n_atoms, 3)
+        if self._center_fd_coordinates and active_dof_idx:
+            coord_ang = coord_ang - 0.5 * (coord_ang.min(axis=0) + coord_ang.max(axis=0))
 
         n_active = len(active_dof_idx)
         if self.return_partial_hessian and n_active < dof:

@@ -17,6 +17,7 @@ from typing import Any, Callable, Dict, Optional, Sequence
 import numpy as np
 
 from .base import (
+    _autograd_active_hessian,
     MLIPCalculator,
     BackendError,
     _prepare_model_for_autograd_hessian,
@@ -81,7 +82,7 @@ def _orb_local_weights(loader: Callable[..., Any]) -> Dict[str, str]:
     return {} if local is None else {"weights_path": str(local)}
 
 
-def _autograd_hessian_with_mutation_guard(torch, energy_fn, flat0):
+def _autograd_hessian_with_mutation_guard(torch, energy_fn, flat0, freeze_atoms=()):
     """Run the complete Hessian forward/backward under PyTorch's mutation guard.
 
     Orb message-passing kernels can mutate tensors that autograd saved during the
@@ -97,12 +98,7 @@ def _autograd_hessian_with_mutation_guard(torch, energy_fn, flat0):
     graph = getattr(torch.autograd, "graph", None)
     mutation_guard = getattr(graph, "allow_mutation_on_saved_tensors", nullcontext)
     with mutation_guard():
-        return torch.autograd.functional.hessian(
-            energy_fn,
-            flat0,
-            vectorize=False,
-            create_graph=False,
-        )
+        return _autograd_active_hessian(energy_fn, flat0, freeze_atoms)
 
 
 class OrbCalculator(MLIPCalculator):
@@ -163,6 +159,7 @@ class OrbCalculator(MLIPCalculator):
 
         self.model_name = str(model)
         self.precision = _normalize_orb_precision(precision)
+        self._center_fd_coordinates = self.precision.startswith("float32")
         # Always an explicit bool: orb-models compiles when it is left None.
         self.compile_model = resolve_compile(
             compile_model,
@@ -434,7 +431,9 @@ class OrbCalculator(MLIPCalculator):
 
         state = _prepare_model_for_autograd_hessian(self._model_obj, torch)
         try:
-            H = _autograd_hessian_with_mutation_guard(torch, energy_fn, flat0)
+            H = _autograd_hessian_with_mutation_guard(
+                torch, energy_fn, flat0, getattr(self, "freeze_atoms", ()),
+            )
         except (torch.cuda.OutOfMemoryError, RuntimeError) as exc:
             msg = str(exc).lower()
             if "out of memory" in msg and "cuda" in msg:

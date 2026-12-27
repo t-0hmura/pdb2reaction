@@ -239,6 +239,6 @@ class CustomCalculator(MLIPCalculator):
         atoms.info["charge"] = int(self.charge)
         atoms.info["spin"] = int(self.mult)
         atoms.calc = self._ase_calc
-        energy_ev = float(atoms.get_potential_energy())
         forces_ev_ang = np.asarray(atoms.get_forces(), dtype=float).reshape(-1, 3)
+        energy_ev = float(atoms.get_potential_energy())
         return energy_ev, forces_ev_ang

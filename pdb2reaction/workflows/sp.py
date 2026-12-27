@@ -372,8 +372,12 @@ def cli(
 
         # Energy + forces
         t0 = time.perf_counter()
-        ef_results = geom.get_energy_and_cart_forces_at(geom.cart_coords)
-        geom.set_results(ef_results)
+        if sp_cfg["hess"]:
+            click.echo(f"[sp] computing Hessian (mode={hessian_mode}) …")
+            ef_results = calc.get_hessian(geom.atoms, geom.cart_coords)
+        else:
+            ef_results = geom.get_energy_and_cart_forces_at(geom.cart_coords)
+            geom.set_results(ef_results)
         energy_au = float(ef_results["energy"])
         forces_au = np.asarray(ef_results["forces"], dtype=float).reshape(-1, 3)
         if not np.isfinite(energy_au) or not np.all(np.isfinite(forces_au)):
@@ -387,11 +391,8 @@ def cli(
         # Optional Hessian
         hessian_path: Optional[Path] = None
         if sp_cfg["hess"]:
-            assert hessian_mode is not None
-            click.echo(f"[sp] computing Hessian (mode={hessian_mode}) …")
             t0 = time.perf_counter()
-            hess_results = calc.get_hessian(geom.atoms, geom.cart_coords)
-            H_raw = hess_results["hessian"]
+            H_raw = ef_results["hessian"]
             if isinstance(H_raw, torch.Tensor):
                 H_np = H_raw.detach().cpu().numpy()
                 del H_raw
@@ -409,7 +410,7 @@ def cli(
                     f"Cartesian shape {expected}; got {H_np.shape}."
                 )
             try:
-                geom.set_results(hess_results)
+                geom.set_results(ef_results)
             except Exception:
                 logger.debug("Failed to cache SP Hessian on Geometry", exc_info=True)
             elapsed_h = time.perf_counter() - t0

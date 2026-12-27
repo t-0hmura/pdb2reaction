@@ -277,6 +277,12 @@ class MACECalculator(MLIPCalculator):
                 path = spec.split(":", 1)[1].strip() or None
             return _safe_anicc(path)
 
+        if spec_l in ("small", "medium", "large"):
+            raise BackendError(
+                f"MACE model name '{spec}' is ambiguous. Use 'off:{spec_l}' "
+                f"(MACE-OFF23, organic molecules) or 'mp:{spec_l}' (MACE-MP, materials)."
+            )
+
         # Alias forms
         if spec_l in mp_alias_lookup:
             model = _mace_model_argument("mace_mp", mp_alias_lookup[spec_l], mp_urls)
@@ -396,16 +402,25 @@ class MACECalculator(MLIPCalculator):
             )
             if have_internal_path:
                 batch = calc._atoms_to_batch(atoms)
-                out = calc.models[0](
-                    calc._clone_batch(batch).to_dict(),
-                    compute_hessian=True,
-                    compute_stress=False,
-                    training=getattr(calc, "use_compile", False),
-                )
-                # detach so model activations / saved tensors free; we only
-                # need the Hessian numerically downstream, no gradients.
-                H = out["hessian"].detach()
-                del out
+                graph = calc._clone_batch(batch).to_dict()
+                if len(self.freeze_atoms):
+                    positions = graph["positions"]
+                    frozen = set(self.freeze_atoms)
+                    active = [i for i in range(positions.numel()) if i // 3 not in frozen]
+                    H = positions.new_zeros((positions.numel(), positions.numel()))
+                    if active:
+                        with torch.enable_grad():
+                            forces = calc.models[0](
+                                graph, compute_force=True, compute_stress=False, training=True,
+                            )["forces"].flatten()
+                            for i in active:
+                                (row,) = torch.autograd.grad(-forces[i], positions, retain_graph=True)
+                                H[i, active] = row.flatten()[active]
+                else:
+                    H = calc.models[0](
+                        graph, compute_hessian=True, compute_stress=False,
+                        training=getattr(calc, "use_compile", False),
+                    )["hessian"].detach()
             else:
                 # Fallback: public API (CPU round-trip).
                 H = calc.get_hessian(atoms=atoms)

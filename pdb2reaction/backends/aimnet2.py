@@ -20,6 +20,8 @@ from pdb2reaction.backends.model_dir import AIMNET2_WEIGHT_FILES, use_local_weig
 class AIMNet2Calculator(MLIPCalculator):
     """AIMNet2 backend via aimnet."""
 
+    _center_fd_coordinates = True
+
     def __init__(
         self,
         *,

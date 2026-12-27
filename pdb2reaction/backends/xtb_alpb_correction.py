@@ -200,6 +200,8 @@ def _build_xtb_cmd(
         cmd.append("--grad")
     elif m == "hess":
         cmd.append("--hess")
+    elif m == "hess+grad":
+        cmd.extend(("--hess", "--grad"))
     elif m == "sp":
         pass
     else:
@@ -613,6 +615,8 @@ def xtb_hessian(
     xtb_workdir="tmp",
     xtb_keep_files=False,
     ncores=1,
+    *,
+    with_engrad=False,
 ):
     run_dir = _make_run_dir(xtb_workdir)
     xyz_name = "xtb_input.xyz"
@@ -630,7 +634,7 @@ def xtb_hessian(
             solvent_model=solvent_model,
             xtb_cmd=xtb_cmd,
             xtb_acc=xtb_acc,
-            mode="hess",
+            mode="hess+grad" if with_engrad else "hess",
             ncores=ncores,
             xcontrol_filename=xcontrol_name,
         )
@@ -639,6 +643,15 @@ def xtb_hessian(
             raise XTBError("xTB Hessian file not found: {}".format(hess_path))
 
         hess_ha_bohr2 = _parse_xtb_hessian(hess_path, len(symbols))
+        if with_engrad:
+            engrad_path = os.path.join(run_dir, "xtb_input.engrad")
+            if not os.path.isfile(engrad_path):
+                raise XTBError("xTB engrad file not found: {}".format(engrad_path))
+            energy_ha, grad_ha_bohr = _parse_engrad(engrad_path, len(symbols))
+            return convert_units_xtb_to_mlip(
+                energy_ha=energy_ha, gradient_ha_bohr=grad_ha_bohr,
+                hessian_ha_bohr2=hess_ha_bohr2,
+            )
         _, _, hess_ev_ang2 = convert_units_xtb_to_mlip(hessian_ha_bohr2=hess_ha_bohr2)
         return np.asarray(hess_ev_ang2, dtype=np.float64)
     finally:
@@ -687,28 +700,27 @@ def delta_alpb_minus_vac(
         ncores=child_ncores,
     )
 
-    def _run_state_pair(func):
+    def _run_state_pair(func, **kwargs):
         if ncores < 2:
             return (
-                func(solvent="none", **common_kwargs),
-                func(solvent=solvent_name, **common_kwargs),
+                func(solvent="none", **common_kwargs, **kwargs),
+                func(solvent=solvent_name, **common_kwargs, **kwargs),
             )
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-            fut_vac = pool.submit(func, solvent="none", **common_kwargs)
-            fut_sol = pool.submit(func, solvent=solvent_name, **common_kwargs)
+            fut_vac = pool.submit(func, solvent="none", **common_kwargs, **kwargs)
+            fut_sol = pool.submit(func, solvent=solvent_name, **common_kwargs, **kwargs)
             return fut_vac.result(), fut_sol.result()
 
-    if need_forces or need_hessian:
+    vac_h = None
+    sol_h = None
+    if need_hessian:
+        (vac_e, vac_f, vac_h), (sol_e, sol_f, sol_h) = _run_state_pair(xtb_hessian, with_engrad=True)
+    elif need_forces:
         (vac_e, vac_f), (sol_e, sol_f) = _run_state_pair(xtb_engrad)
     else:
         vac_e, sol_e = _run_state_pair(xtb_energy)
         vac_f = None
         sol_f = None
-
-    vac_h = None
-    sol_h = None
-    if need_hessian:
-        vac_h, sol_h = _run_state_pair(xtb_hessian)
 
     de_ev = float(sol_e - vac_e)
 

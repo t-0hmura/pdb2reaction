@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import contextlib
 import importlib
+from pathlib import Path
 import warnings
 from typing import Any, Dict, Optional
 
@@ -393,6 +394,19 @@ def resolve_backend(backend: str) -> str:
     )
 
 
+def _validate_aimnet2_solvent(backend, model, solvent):
+    if backend != "aimnet2":
+        return
+    name = Path(str(model).strip()).name.lower()
+    if name.endswith(".pt"):
+        name = name[:-3]
+    if name in ("aimnet2-pd", "aimnet2pd", *(f"aimnet2-pd_{i}" for i in range(4))):
+        from .solvent import solvent_correction_enabled
+
+        if solvent_correction_enabled(solvent):
+            raise BackendError("AIMNet2-Pd already includes CPCM(THF); omit the additional solvent correction.")
+
+
 def create_calculator(backend: str = "uma", **kwargs) -> MLIPCalculator:
     """Create a PySisyphus-compatible MLIP calculator.
 
@@ -425,6 +439,7 @@ def create_calculator(backend: str = "uma", **kwargs) -> MLIPCalculator:
                         ("anysolv_checkpoint", "anysolv_hessian_step") if key in kwargs}
 
     backend = resolve_backend(backend)
+    _validate_aimnet2_solvent(backend, kwargs.get("model"), solvent)
     if backend == "dft" and solvent_model.strip().lower() == "anysolv":
         from .solvent import solvent_correction_enabled
         if solvent_correction_enabled(solvent):
@@ -501,6 +516,7 @@ def create_ase_calculator(backend: str = "uma", **kwargs):
         if solvent_correction_enabled(kwargs.get("solvent", "none")):
             raise BackendError("AnySolv requires an MLIP backend; use PCM/SMD for dft.")
     solvent = kwargs.pop("solvent", "none") if backend != "dft" else "none"
+    _validate_aimnet2_solvent(backend, kwargs.get("model"), solvent)
     solvent_model = str(kwargs.pop("solvent_model", "alpb")).strip().lower() if backend != "dft" else "alpb"
     anysolv_settings = {key: kwargs.pop(key) for key in
                         ("anysolv_checkpoint", "anysolv_hessian_step") if key in kwargs}
