@@ -6,6 +6,44 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.12.0] — 2026-12-28
+
+### Breaking changes
+
+- `extract` and `all` choose the residues of the cluster model by rule (contacts of the centers, then their salt-bridge, metal and hydrogen-bond partners), with at most 500 atoms, instead of by a radius of 2.6 Å. Giving `-r`, `--radius-het2het` or `--exclude-backbone` selects by radius as before.
+- The structures in `segments/seg_XX/` are named `seg_XX_reactant`, `seg_XX_ts` and `seg_XX_product` instead of `reactant`, `ts` and `product`.
+- The MACE model names `small`, `medium` and `large` are refused, because the two packages read them as different models. Use `off:small` (MACE-OFF23) or `mp:small` (MACE-MP).
+- `--solvent` with `aimnet2-pd` is an error, because the model already includes THF.
+
+### Added
+
+- `extract` and `all` have `--selection`, `--max-atoms` and `--min-atoms`.
+- The Colab notebook has a choice between the rule and the radius, with the rule as default.
+- With `--thermo`, `all` reports the number of imaginary modes of R and P.
+
+### Changed
+
+- Static figures are drawn with matplotlib. Chrome and Kaleido are no longer needed.
+- Fewer model evaluations: analytical Hessians skip frozen atoms, a `--calc-file` calculator evaluates each structure once, and `all` reuses the energies and Hessians of its stages.
+
+### Fixed
+
+- Free energies: a mode between −5 and 0 cm⁻¹ was left out, while one between 0 and 5 cm⁻¹ was counted. Both now count with their absolute value.
+- IRC: large models were reported as converged midway, and a branch could end on a slope.
+- `all` from a TS: R and P were named by the energies before the endpoint optimization.
+- `all --no-preopt` with frozen atoms: every structure except the first was relaxed.
+- DMF: frozen atoms could move, which lowered the barrier.
+- `scan2d` could start a point from the structure on the other side of the grid. `scan` did not cover a requested dihedral range.
+- A scan of a distance between frozen atoms was reported as successful. It is now an error.
+- `--flatten` could remove the mode being followed when no reference mode was given.
+- Dimer: the direction hardly rotated when many atoms were frozen.
+- `redund` and `dlc` coordinates: molecules held together only by hydrogen bonds were reported as converged too early.
+- Finite-difference Hessians in single precision lost accuracy far from the origin (six times larger errors at 50 Å).
+- UMA tasks other than `omol` received a spin multiplicity.
+- `extract`: waters that share a residue number were taken as one residue, and an mmCIF file with rows out of order gave models with missing residues.
+- PDB files with wrapped residue numbers: `--freeze-atoms` and `--scan-lists` acted on other atoms.
+- `all`: after a refused `--resume`, the correct command failed too.
+
 ## [0.11.1] — 2026-12-27
 
 ### Fixed
