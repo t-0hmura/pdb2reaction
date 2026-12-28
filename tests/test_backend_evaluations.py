@@ -9,6 +9,7 @@ from click.testing import CliRunner
 
 @pytest.mark.parametrize(("task", "spin"), [("omol", 3), ("omat", 0)])
 def test_uma_task_spin(task, spin):
+    pytest.importorskip("pdb2reaction.backends.uma")
     from pdb2reaction.backends.uma import UMAcore
 
     backend = UMAcore.__new__(UMAcore)
@@ -90,6 +91,7 @@ def test_sp_hessian_reuses_energy_and_forces(monkeypatch, tmp_path):
 
 
 def test_uma_analytical_hessian_skips_frozen_rows(monkeypatch):
+    pytest.importorskip("pdb2reaction.backends.uma")
     import torch
 
     from pdb2reaction.backends.uma import UMACalculator
@@ -119,6 +121,7 @@ def test_uma_analytical_hessian_skips_frozen_rows(monkeypatch):
 
 
 def test_fp32_uma_hessian_uses_one_origin_for_the_stencil():
+    pytest.importorskip("pdb2reaction.backends.uma")
     import torch
 
     from pdb2reaction.backends.uma import UMACalculator
@@ -183,6 +186,7 @@ def test_xtb_solvent_hessian_evaluates_each_state_once(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize(("task", "spin"), [("omol", 3), ("omat", 0)])
 def test_uma_ase_task_spin_does_not_modify_input(monkeypatch, task, spin):
+    pytest.importorskip("fairchem.core.units.mlip_unit.api.inference")
     from pdb2reaction.backends import uma
 
     def init(self, predictor, task_name):

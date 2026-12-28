@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from ase.calculators.calculator import Calculator, all_changes
 
 from pdb2reaction.workflows import path_opt
@@ -7,6 +8,8 @@ from pysisyphus.constants import ANG2BOHR, AU2EV
 
 
 def test_frozen_model_forces_do_not_lower_dmf_barrier(monkeypatch, tmp_path):
+    pytest.importorskip("cyipopt")
+    pytest.importorskip("dmf")
     reference = np.array([
         [2.5, 0., 0.], [-1.25, 2.165, 0.], [-1.25, -2.165, 0.],
         [0., 0., 0.], [1., 0., 0.],

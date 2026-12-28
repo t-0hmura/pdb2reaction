@@ -165,6 +165,7 @@ def test_main_chain_pieces_of_a_pdb2pocket_model_carry_no_charge(tmp_path):
 
 
 def test_dmf_rejects_endpoints_with_another_atom_order(tmp_path):
+    pytest.importorskip("cyipopt")
     pytest.importorskip("dmf")
     from pdb2reaction.workflows import path_opt
     from pysisyphus.helpers import geom_loader
