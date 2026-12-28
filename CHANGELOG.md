@@ -31,7 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 - Free energies: a mode between −5 and 0 cm⁻¹ was left out, while one between 0 and 5 cm⁻¹ was counted. Both now count with their absolute value.
 - IRC: large models were reported as converged midway, and a branch could end on a slope.
 - `all` from a TS: R and P were named by the energies before the endpoint optimization.
-- `all --no-preopt` with frozen atoms: every structure except the first was relaxed.
+- `all --no-preopt` relaxed every structure except the first even when their frozen atoms already coincided.
 - DMF: frozen atoms could move, which lowered the barrier.
 - `scan2d` could start a point from the structure on the other side of the grid. `scan` did not cover a requested dihedral range.
 - A scan of a distance between frozen atoms was reported as successful. It is now an error.

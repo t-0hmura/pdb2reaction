@@ -16,6 +16,7 @@ from pdb2reaction.workflows.path_search import (
     _full_system_merge_enabled,
     _load_structures_and_chain_align,
     _merge_pair_to_full,
+    _model_keys_from_pdb,
     _structure_to_arrays,
     SegmentReport,
 )
@@ -114,3 +115,16 @@ def test_reference_merge_follows_the_file_order_of_a_resumed_residue(tmp_path: P
     positions = {atom.name: [round(float(x), 3) for x in atom.coord] for atom in merged.get_atoms()}
     assert positions["C1"] == [0.0, 0.0, 0.0]
     assert positions["CA"] == [7.0, 3.0, 0.0]
+
+
+def test_model_keys_of_atoms_with_an_alternate_location(tmp_path: Path) -> None:
+    source = tmp_path / "altloc.pdb"
+    source.write_text(
+        "HETATM    1  C1 ALIG A   1       0.000   0.000   0.000  0.60  0.00           C\n"
+        "HETATM    2  C1 BLIG A   1       0.100   0.000   0.000  0.40  0.00           C\n"
+        "HETATM    3  CA  ALA A   2       7.000   3.000   0.000  1.00  0.00           C\n"
+        "HETATM    4  H1  LIG A   1       1.000   0.000   0.000  1.00  0.00           H\n"
+        "END\n",
+        encoding="utf-8",
+    )
+    assert [key[-1] for key in _model_keys_from_pdb(source)] == ["C1", "CA", "H1"]

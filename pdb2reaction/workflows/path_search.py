@@ -1746,7 +1746,12 @@ def _model_keys_from_pdb(model_pdb: Path) -> List[Tuple[str, str, str, str, str]
     if template is not None:
         attach_template_metadata(st, template)
     keys: List[Tuple[str, str, str, str, str]] = []
-    for a in sorted(st.get_atoms(), key=lambda atom: order[id(atom)]):
+
+    def first_row(atom) -> int:
+        # An atom with an altLoc letter is a wrapper around the atoms that were read.
+        return min(order[id(a)] for a in (atom.disordered_get_list() if atom.is_disordered() == 2 else [atom]))
+
+    for a in sorted(st.get_atoms(), key=first_row):
         res = a.get_parent()
         k = _atom_key_from_res_atom(res, a)
         keys.append(k)
