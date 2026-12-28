@@ -395,6 +395,9 @@ def test_setup_command_fields_do_not_repaint_hidden_results_or_viewer(monkeypatc
     assert app["b_pick_selected_resn"].layout.display != "none"
 
     app["selected_resn"].value = "A:123"
+    app["prep_max_atoms"].value = 275
+    assert "--selection rule --max-atoms 275" in app["cmd_box"].value
+    app["prep_selection"].value = "radius"
     app["prep_radius"].value = 0.0
 
     assert result_spy.writes == 0
@@ -402,7 +405,7 @@ def test_setup_command_fields_do_not_repaint_hidden_results_or_viewer(monkeypatc
     assert app["_VIEWER_GENERATION"]["value"] == 11
     assert "stable" in app["viewer_out"].value
     assert "--selected-resn A:123" in app["cmd_box"].value
-    assert "-r 0" in app["cmd_box"].value
+    assert "--selection radius -r 0.0" in app["cmd_box"].value
     app["selected_resn"].value = ""
 
     app["S"]["_atom_meta"] = [{
@@ -1339,11 +1342,8 @@ def test_colab_gui_tracks_current_structure_and_execution_contracts() -> None:
     assert "_flag_row(w_ts" in app and "_flag_row(w_th" in app
     assert "for _name in ('all_mode_box', 'depth_box'):" in app
     # -r/--radius is an extraction option; small-molecule `all` skips extraction.
-    assert "radius_applies = (sub == 'extract' or" in app
-    assert "(sub == 'all' and S.get('mode') in ('pdb', 'mmcif')))" in app
-    assert "if radius_applies: cmd += ['-r', str(r)]" in app
-    assert "adv_radius.disabled = not radius_applies" in app
-    assert "_set_flag_visible(adv_radius, radius_applies)" in app
+    assert "def _extraction_applies(sub):" in app
+    assert "return sub == 'extract' or (sub == 'all' and S.get('mode') in ('pdb', 'mmcif'))" in app
     assert "_set_flag_visible(adv_dftfb, _dftfb_applicable)" in app
     assert "req='1 file + scan-lists" in app
     assert "No results yet." in app
@@ -2668,6 +2668,7 @@ def test_colab_compact_selection_upload_viewer_and_advanced_contracts(
     editable = [
         param for param in app["_advanced_options"]("all")
         if app["_advanced_status"]("all", param) == "rendered"
+        and param.name not in {"radius_het2het", "exclude_backbone"}
     ]
     rendered_rows = [child for child in app["adv_rows_box"].children
                      if "rxflagrow" in getattr(child, "_dom_classes", ())]
@@ -2675,12 +2676,14 @@ def test_colab_compact_selection_upload_viewer_and_advanced_contracts(
     assert "Standard flags" in app["adv_rows_box"].children[0].value
     assert any("Advanced flags" in getattr(child, "value", "")
                for child in app["adv_rows_box"].children)
+    app["adv_selection"].value = "radius"
     app["S"]["advanced_overrides"]["all"] = {
         "radius_het2het": "4.5", "include_h2o": False,
     }
     advanced_argv = app["_advanced_argv"]("all")
     assert advanced_argv[advanced_argv.index("--radius-het2het") + 1] == "4.5"
     assert "--no-include-h2o" in advanced_argv
+    app["adv_selection"].value = "rule"
 
     sp_hessian = next(param for param in app["_advanced_options"]("sp")
                       if param.name == "hessian_calc_mode")
@@ -2772,7 +2775,8 @@ def test_colab_compact_selection_upload_viewer_and_advanced_contracts(
     app["dd_subcmd"].options = app["_sub_options"](app["SUBS"])
     app["dd_subcmd"].value = "extract"
     assert app["key_opts_box"].layout.display == ""
-    assert app["adv_radius"]._rx_flag_row.layout.display == ""
+    assert app["adv_radius"]._rx_flag_row.layout.display == "none"
+    assert app["adv_max_atoms"]._rx_flag_row.layout.display == ""
     app["center_widget"].value = ()
     app["S"]["center_ids"] = []
     with pytest.raises(ValueError, match="needs a center residue"):
@@ -3057,6 +3061,7 @@ def test_colab_compact_selection_upload_viewer_and_advanced_contracts(
     app["load_pdb"]([str(primary)], center=["LIG"], mode="mmcif")
     original_inputs = list(app["S"]["inputs"])
     app["dd_subcmd"].value = "sp"
+    app["prep_selection"].value = "radius"
     app["prep_radius"].value = 4.2
     assert app["adv_radius"].value == 4.2
     app["charge_rows"]["LIG"]["use"].value = True
@@ -6728,6 +6733,135 @@ def test_refine_path_is_an_optional_stage_and_beza_turns_it_on() -> None:
     assert app.count("adv_refine.value = False") == 4
 
 
+def test_colab_residue_selection_links_fields_commands_and_sessions(
+    monkeypatch, tmp_path: Path,
+) -> None:
+    app, _ = _execute_app(monkeypatch, tmp_path)
+    primary = tmp_path / "input.pdb"
+    primary.write_text(
+        "HETATM    1  C1  LIG A   1       0.000   0.000   0.000  1.00  0.00           C\nEND\n"
+    )
+    app["load_pdb"]([str(primary)], center=["LIG"], lcharge={"LIG": 0})
+
+    radius_flags = {"-r", "--radius-het2het", "--exclude-backbone", "--no-exclude-backbone"}
+    for sub in ("all", "extract"):
+        app["dd_subcmd"].value = sub
+        argv = app["build_cmd"](validate=False)[2:]
+        assert argv[argv.index("--selection") + 1] == "rule"
+        assert argv[argv.index("--max-atoms") + 1] == "500"
+        assert not radius_flags.intersection(argv)
+        _assert_advanced_argv_parses(app, sub, _root_normalized_subcommand_argv(app, sub, argv))
+
+    def shown(name):
+        return app[name]._rx_flag_row.layout.display != "none"
+
+    def flags_shown():
+        return {getattr(child, "description", "") for child in
+                _widget_descendants(app["adv_rows_box"])}
+
+    assert app["prep_selection"].options == (("By rule", "rule"), ("By radius", "radius"))
+    assert app["prep_max_atoms"].min == app["adv_max_atoms"].min == 1
+    assert all(shown(name) for name in ("prep_selection", "adv_selection",
+                                        "prep_max_atoms", "adv_max_atoms"))
+    assert not shown("prep_radius") and not shown("adv_radius")
+    assert not {"--radius-het2het", "--exclude-backbone"} & flags_shown()
+    app["prep_max_atoms"].value = 275
+    assert app["adv_max_atoms"].value == 275
+    saved_rule = app["_session_dict"]()
+    assert saved_rule["advanced"]["selection"] == "rule"
+    assert saved_rule["advanced"]["max_atoms"] == 275
+
+    app["prep_selection"].value = "radius"
+    assert app["adv_selection"].value == "radius"
+    assert shown("prep_radius") and shown("adv_radius")
+    assert not shown("prep_max_atoms") and not shown("adv_max_atoms")
+    assert {"--radius-het2het", "--exclude-backbone"} <= flags_shown()
+    assert "--min-atoms" not in flags_shown()
+    app["adv_radius"].value = 0.0
+    assert app["prep_radius"].value == 0.0
+    for sub in ("all", "extract"):
+        app["dd_subcmd"].value = sub
+        app["S"]["advanced_overrides"][sub] = {
+            "radius_het2het": 4.5, "exclude_backbone": True, "min_atoms": 12,
+        }
+        argv = app["build_cmd"](validate=False)[2:]
+        assert argv[argv.index("--selection") + 1] == "radius"
+        assert argv[argv.index("-r") + 1] == "0.0"
+        assert argv[argv.index("--radius-het2het") + 1] == "4.5"
+        assert "--exclude-backbone" in argv
+        assert not {"--min-atoms", "--max-atoms"}.intersection(argv)
+        _assert_advanced_argv_parses(app, sub, _root_normalized_subcommand_argv(app, sub, argv))
+        app["S"]["advanced_overrides"][sub]["exclude_backbone"] = False
+        argv = app["build_cmd"](validate=False)[2:]
+        assert "--no-exclude-backbone" in argv
+        _assert_advanced_argv_parses(app, sub, _root_normalized_subcommand_argv(app, sub, argv))
+        app["adv_selection"].value = "rule"
+        assert app["prep_selection"].value == "rule"
+        argv = app["build_cmd"](validate=False)[2:]
+        assert argv[argv.index("--max-atoms") + 1] == "275"
+        assert not radius_flags.intersection(argv)
+        _assert_advanced_argv_parses(app, sub, _root_normalized_subcommand_argv(app, sub, argv))
+        app["adv_selection"].value = "radius"
+
+    old = app["_session_dict"]()
+    del old["advanced"]["selection"]
+    del old["advanced"]["max_atoms"]
+    app["adv_radius"].value = 3.0
+    assert app["_apply_session"](old) == []
+    assert app["prep_selection"].value == "radius"
+    assert app["prep_radius"].value == 0.0
+    assert app["_apply_session"](saved_rule) == []
+    assert app["prep_selection"].value == app["adv_selection"].value == "rule"
+    assert app["prep_max_atoms"].value == app["adv_max_atoms"].value == 275
+
+    app["dd_subcmd"].value = "sp"
+    assert not shown("adv_selection") and shown("prep_selection")
+    assert "--selection" not in app["build_cmd"](validate=False)
+    prepared, _, _ = app["_prepare_extract_request"]()
+    assert prepared[prepared.index("--selection") + 1] == "rule"
+    assert prepared[prepared.index("--max-atoms") + 1] == "275"
+    assert not radius_flags.intersection(prepared)
+    argv = _root_normalized_subcommand_argv(app, "extract", prepared[2:])
+    _assert_advanced_argv_parses(app, "extract", argv)
+
+    app["dd_subcmd"].value = "bond-summary"
+    assert not shown("adv_selection")
+    assert app["center_panel"].layout.display == "none"
+
+
+def test_colab_residue_selection_uses_radius_on_legacy_cli(monkeypatch, tmp_path: Path) -> None:
+    from copy import copy
+    from pdb2reaction.cli import cli
+
+    get_command = cli.get_command
+
+    def legacy_command(ctx, sub):
+        command = get_command(ctx, sub)
+        if sub in {"all", "extract"}:
+            command = copy(command)
+            command.params = [param for param in command.params
+                              if param.name not in {"selection", "min_atoms", "max_atoms"}]
+        return command
+
+    monkeypatch.setattr(cli, "get_command", legacy_command)
+    app, _ = _execute_app(monkeypatch, tmp_path)
+    primary = tmp_path / "input.pdb"
+    primary.write_text(
+        "HETATM    1  C1  LIG A   1       0.000   0.000   0.000  1.00  0.00           C\nEND\n"
+    )
+    app["load_pdb"]([str(primary)], center=["LIG"], lcharge={"LIG": 0})
+    for sub in ("all", "extract"):
+        app["dd_subcmd"].value = sub
+        assert app["adv_radius"]._rx_flag_row.layout.display == ""
+        argv = app["build_cmd"](validate=False)[2:]
+        assert argv[argv.index("-r") + 1] == "2.6"
+        assert not {"--selection", "--max-atoms", "--min-atoms"}.intersection(argv)
+        _assert_advanced_argv_parses(app, sub, _root_normalized_subcommand_argv(app, sub, argv))
+    assert app["prep_radius"]._rx_flag_row.layout.display == ""
+    for name in ("prep_selection", "adv_selection", "prep_max_atoms", "adv_max_atoms"):
+        assert app[name]._rx_flag_row.layout.display == "none"
+
+
 def test_colab_setup_exposes_linked_nonnegative_radius_and_selected_resn() -> None:
     app = _notebook()["cells"][2]["source"]
     setup = _notebook()["cells"][1]["source"]
@@ -6750,7 +6884,7 @@ def test_colab_setup_exposes_linked_nonnegative_radius_and_selected_resn() -> No
     assert "document.addEventListener('input',settle,true)" in app
     assert "document.addEventListener('change',settle,true)" in app
     assert "wireHalfStepSpinners();" in app
-    assert "if radius_applies: cmd += ['-r', str(r)]" in app
+    assert "return flags + ['-r', str(float(_wv('adv_radius', 0.0)))]" in app
     assert "selected_resn = W.Text" in app
     assert "cmd += ['--selected-resn', selected]" in app
     assert "'selected_resn': {'all', 'extract'}" in app
