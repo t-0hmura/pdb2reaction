@@ -37,7 +37,7 @@ A successful TS optimization gives one imaginary mode along the reaction coordin
 
 ## Product-start scans give the reverse barrier
 
-After TS optimization and IRC, the barrier from P is E(TS) − E(P), the reverse barrier. The forward barrier is E(TS) − E(R). Check which end the run started from before quoting a barrier. In TS-only mode, R is the higher-energy IRC end ([outputs.md](outputs.md#rtsp-paths)).
+After TS optimization and IRC, the barrier from P is E(TS) − E(P), the reverse barrier. The forward barrier is E(TS) − E(R). Check which end the run started from before quoting a barrier. In TS-only mode, R is the endpoint with the higher energy after optimization ([outputs.md](outputs.md#rtsp-paths)).
 
 Read the barrier from the energy after TS optimization, not from the top of the scan, and count it from the minimum just before that stage.
 

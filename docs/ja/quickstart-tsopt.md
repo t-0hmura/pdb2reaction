@@ -91,7 +91,7 @@ result_ts_only/
 * **XYZ・GJF のキャップ水素**: 同じ原子の PDB を `--ref-pdb` で渡したときだけ、キャップ水素の親原子が固定されます。{ref}`原子の固定と距離の拘束 <ja-freeze-atoms-and-restraints>` を参照してください。
 * **Hessian の計算法**: デフォルトの `--hessian-calc-mode FiniteDifference` のまま使ってください。`--hessian-calc-mode Analytical` は、使うバックエンド・モデルと対象の系で速度・メモリ・結果を確かめてから指定します。
 * **エネルギー**: `post_segments[0].mlip.barrier_kcal` が ΔE‡（TS − R）、`.delta_kcal` が ΔE（P − R）で、単位は kcal/mol です。どちらも最適化した TS と端点から求めます。MEP が無いので、`segments[0].barrier_kcal` と `.delta_kcal` にも同じ値が入ります。`--thermo` のときは `post_segments[0].gibbs_mlip.barrier_kcal` と `.delta_kcal` が ΔG‡ と ΔG、`--dft` のときは `post_segments[0].dft.barrier_kcal` と `.delta_kcal` が DFT の値です。
-* **R と P の名付け**: MEP が無いと反応の向きが分からないため、TS-only モードはエネルギーが高いほうの IRC 端点を R、低いほうを P と呼び、この決まりを `summary.json` の `endpoint_assignment` に記録します。この名前は化学的な反応の向きではありません。P からの障壁は `barrier_kcal − delta_kcal` です。
+* **R と P の名付け**: MEP が無いと反応の向きが分からないため、TS-only モードは最適化した後のエネルギーが高いほうの端点を R、低いほうを P と呼び、この決まりを `summary.json` の `endpoint_assignment` に記録します。この名前は化学的な反応の向きではありません。P からの障壁は `barrier_kcal − delta_kcal` です。
 * **R・P の虚振動**: R や P に虚振動が残っても熱化学は計算され、−5 cm⁻¹ 未満のモードは ZPE と G から除かれます。極小点として扱う前にモードを確認してください。
 * **IRC に進む条件**: `all` が IRC に進むのは、TS 最適化が収束し、最後の Hessian の計算が終わり、n_imag が 1 以上のときだけです。n_imag が 2 以上のときの IRC は、虚振動の 1 つに沿った診断用の計算で、構造が一次の鞍点になるわけではありません。
 * **`tsopt` の細かい設定**: `--opt-mode`、`--max-cycles`、Hessian のオプションを変えるときは、[`tsopt`](tsopt.md) を単独で実行してください。`all` の全オプションは `pdb2reaction all --help-advanced` で確認できます。

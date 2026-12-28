@@ -56,7 +56,7 @@ result_all/
 ├─ energy_diagram_MEP.png · energy_diagram_*_all.png · irc_plot_all.png
 ├─ segments/
 │  └─ seg_NN/                                  # 反応の 1 段: seg_01, seg_02, ...
-│     ├─ reactant.{pdb,cif,xyz,gjf} · ts.* · product.* # 最適化した R・TS・P（--tsopt）
+│     ├─ seg_NN_reactant.{pdb,cif,xyz,gjf} · seg_NN_ts.* · seg_NN_product.* # 最適化した R・TS・P（--tsopt）
 │     └─ ts/ · irc/ · freq/{R,TS,P}/ · dft/         # ステージ別の作業ファイル（--tsopt / --thermo / --dft）
 └─ _work/                                      # 途中のファイル（TS 候補の HEI を含む）
    ├─ models/ · scan/ · add_elem_info/

@@ -600,7 +600,8 @@ if two of the three keys are set explicitly to different values, the run stops
 with an error. `n_negative_modes` also counts the negative
 frequencies between −`zero_cutoff_cm` and 0, which n_imag does not count. `n_negative_modes` does not decide
 whether an optimization has converged. Whatever the cutoff, the output keeps
-every signed frequency, and thermochemistry uses every positive mode.
+every signed frequency. Thermochemistry uses every positive mode and the
+absolute value of the negative modes from −`zero_cutoff_cm` to 0.
 
 ---
 
