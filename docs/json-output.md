@@ -227,7 +227,7 @@ IRC reports `execution_status` and `scientific_status` and keeps the stop reason
 | `forward_requested` / `backward_requested` | bool | Whether each direction was requested |
 | `forward_integration_converged` / `backward_integration_converged` | bool \| null | Whether the direction stopped because the gradient stationarity criterion was met; diagnostic only, and always `false` under `--never-stop`, which bypasses that criterion. Combine it with `*_downhill_departure_valid` to check that the branch both left the TS downhill and met that criterion. |
 | `forward_downhill_departure_valid` / `backward_downhill_departure_valid` | bool \| null | Whether the branch established a downhill departure from the TS |
-| `forward_integration_stop_reason` / `backward_integration_stop_reason` | string \| null | Non-empty only for a numerical propagation failure |
+| `forward_integration_stop_reason` / `backward_integration_stop_reason` | string \| null | Non-empty when the integration stopped early: a numerical failure, or a predictor step cut short on a flat surface |
 | `forward_energy_increased` | bool \| null | Final forward step exceeded `irc.energy_increase_thresh` (default `0` Hartree: any rise) |
 | `backward_energy_increased` | bool \| null | Final backward step exceeded `irc.energy_increase_thresh` (default `0` Hartree: any rise) |
 | `backend` | string | MLIP backend |

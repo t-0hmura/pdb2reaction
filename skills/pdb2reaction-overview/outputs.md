@@ -14,7 +14,7 @@ result_all/
 ├─ energy_diagram_MEP.png, energy_diagram_*_all.png, irc_plot_all.png
 ├─ segments/
 │  └─ seg_NN/                  # one reaction step
-│     ├─ reactant.*, ts.*, product.*   # structures to report, in the input format (--tsopt)
+│     ├─ seg_NN_reactant.*, seg_NN_ts.*, seg_NN_product.*   # structures to report, in the input format (--tsopt)
 │     ├─ energy_diagram_*.png
 │     ├─ ts/                   # TS optimization; vib/imag_*_trj.xyz animates the imaginary modes
 │     ├─ irc/                  # IRC trajectories and irc_plot.png
@@ -80,7 +80,7 @@ These block names never change with the backend: `mlip`, `gibbs_mlip`, `dft`, an
 - Report `segments/seg_NN/seg_NN_{reactant,ts,product}.*`: the optimized TS, and the IRC ends after endpoint optimization.
 - `segments/seg_NN/` exists only for reactive segments, and NN is `segments[].index`, so after `--refine-path` the list can start at `seg_02` or skip numbers. List `segments/` or read `post_segments[].index` instead of assuming `seg_01`, take the barrier TS from the segment in `rate_limiting_step.segment` (not `post_segments[0]`), and copy R, TS, and P of one segment together.
 - In Endpoint and Scan-list modes, the IRC ends are matched to the MEP's left and right states by bond pattern, then RMSD.
-- In TS-only mode, the higher-energy IRC end is named the reactant (the left end on an exact tie). The names do not indicate the chemical direction of the reaction; `endpoint_assignment` records `chemical_direction_known: false`. The barrier from P is `barrier_kcal − delta_kcal`.
+- In TS-only mode, the endpoint with the higher energy after optimization is named the reactant (the left end on an exact tie). The names do not indicate the chemical direction of the reaction; `endpoint_assignment` records `chemical_direction_known: false`. The barrier from P is `barrier_kcal − delta_kcal`.
 - The raw IRC ends before optimization are in `segments/seg_NN/structures/{reactant,product}_irc.*`; use them only to debug a difference between the IRC and the endpoint optimization.
 - `bond_changes` comes from the MEP ends in Endpoint and Scan-list modes, and from the optimized R and P in TS-only mode.
 

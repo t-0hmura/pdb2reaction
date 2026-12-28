@@ -49,7 +49,7 @@ Mode rules: [all.md](all.md#pick-the-mode).
 - **Status**: `success` requires a converged TS and endpoint optimizations, one imaginary mode, and the requested outputs. IRC convergence is diagnostic. For `partial` or `failed`, read `scientific_status_reasons`.
 - **Mode**: `summary.log` shows `Pipeline mode` as `TS-only`.
 - **Endpoints**: open `segments/seg_01/irc/finished_irc_trj.xyz` and `segments/seg_01/seg_01_reactant.*` and `seg_01_product.*`, and read `segments[0].bond_changes`. Even if the IRC does not converge, the result is usable when the endpoint optimizations reach the intended R and P.
-- **R and P names**: with no MEP, the higher-energy IRC end is named the reactant (on an exact tie, the left end). The names and the barrier follow this energy order, not a known chemical direction; `post_segments[0].endpoint_assignment` records the rule with `chemical_direction_known: false`. The barrier from P is `barrier_kcal − delta_kcal`. Compare both ends with the intended states before reporting a forward barrier.
+- **R and P names**: with no MEP, the endpoint with the higher energy after optimization is named the reactant (on an exact tie, the left end); if an endpoint optimization does not converge, the energies of the IRC ends decide. The names and the barrier follow this energy order, not a known chemical direction; `post_segments[0].endpoint_assignment` records the rule with `chemical_direction_known: false`. The barrier from P is `barrier_kcal − delta_kcal`. Compare both ends with the intended states before reporting a forward barrier.
 - **Energies**: `post_segments[0].mlip.barrier_kcal` and `.delta_kcal` (same values in `segments[0]`); `gibbs_mlip` (`--thermo`) and `dft` (`--dft`) carry the same keys.
 
 ```python

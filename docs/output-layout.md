@@ -56,7 +56,7 @@ result_all/
 ├─ energy_diagram_MEP.png · energy_diagram_*_all.png · irc_plot_all.png
 ├─ segments/
 │  └─ seg_NN/                                  # One reaction step: seg_01, seg_02, ...
-│     ├─ reactant.{pdb,cif,xyz,gjf} · ts.* · product.* # Optimized R, TS, and P (--tsopt)
+│     ├─ seg_NN_reactant.{pdb,cif,xyz,gjf} · seg_NN_ts.* · seg_NN_product.* # Optimized R, TS, and P (--tsopt)
 │     └─ ts/ · irc/ · freq/{R,TS,P}/ · dft/         # per-stage working files (--tsopt / --thermo / --dft)
 └─ _work/                                      # Intermediate files, including the TS candidates (HEI)
    ├─ models/ · scan/ · add_elem_info/

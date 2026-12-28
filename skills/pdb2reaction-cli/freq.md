@@ -102,9 +102,9 @@ hydrogens written by `extract`. See
   converged higher-order candidate as a diagnostic IRC; that is not a
   first-order TS. Imaginary modes in R or P do not block thermochemistry.
 - **All atoms frozen.** No vibration is left, and `freq` raises an error.
-- **Signed modes.** `freq` retains every signed physical mode; imaginary modes
-  are not flipped, and positive modes between 0 and 5 cm⁻¹ stay in
-  thermochemistry. Raw negative counts are diagnostic and do not stop the
+- **Signed modes.** `freq` retains every signed physical mode; thermochemistry
+  uses the positive modes and the absolute value of modes from −5 to 0 cm⁻¹,
+  and leaves out imaginary modes below −5 cm⁻¹. Raw negative counts are diagnostic and do not stop the
   pipeline. Inspect all of `frequencies_cm`, `n_negative_modes`, and the
   displacements.
 - **Small imaginary frequency.** It may be numerical noise or a real shallow
