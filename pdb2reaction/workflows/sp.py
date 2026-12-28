@@ -375,6 +375,7 @@ def cli(
         if sp_cfg["hess"]:
             click.echo(f"[sp] computing Hessian (mode={hessian_mode}) …")
             ef_results = calc.get_hessian(geom.atoms, geom.cart_coords)
+            hessian_t0, t0 = t0, time.perf_counter()
         else:
             ef_results = geom.get_energy_and_cart_forces_at(geom.cart_coords)
             geom.set_results(ef_results)
@@ -391,7 +392,6 @@ def cli(
         # Optional Hessian
         hessian_path: Optional[Path] = None
         if sp_cfg["hess"]:
-            t0 = time.perf_counter()
             H_raw = ef_results["hessian"]
             if isinstance(H_raw, torch.Tensor):
                 H_np = H_raw.detach().cpu().numpy()
@@ -413,7 +413,7 @@ def cli(
                 geom.set_results(ef_results)
             except Exception:
                 logger.debug("Failed to cache SP Hessian on Geometry", exc_info=True)
-            elapsed_h = time.perf_counter() - t0
+            elapsed_h = time.perf_counter() - hessian_t0
             hessian_path = out_dir_path / "hessian.npy"
             np.save(hessian_path, H_np)
             click.echo(f"[sp] Hessian {H_np.shape} written to {hessian_path}  ({elapsed_h:.2f} s)")

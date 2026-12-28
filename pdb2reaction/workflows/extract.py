@@ -1858,7 +1858,10 @@ def _assert_atom_ordering_identical(structs: List[PDB.Structure.Structure]):
     full_names = all(t is not None and t.source_format == "mmcif" for t in templates)
 
     def signature(st: PDB.Structure.Structure) -> List[str]:
-        sig: List[str] = []
+        # The rows of the file: the residues of an mmCIF input may have been sorted since.
+        template = getattr(st, "_p2r_coordinate_template", None)
+        rows = {id(record): row for row, record in enumerate(template.records)} if template else {}
+        sig: List[Tuple[int, str]] = []
         for model in st:
             for chain in model:
                 for res in chain.get_residues():
@@ -1868,8 +1871,9 @@ def _assert_atom_ordering_identical(structs: List[PDB.Structure.Structure]):
                     for atom in res:
                         element = str(getattr(atom, "element", "") or "").strip().upper()
                         name = atom.xtra["p2r_atom_site"].atom_name if full_names else atom.get_name()
-                        sig.append(base + f"|{name}|{element}")
-        return sig
+                        row = rows[id(atom.xtra["p2r_atom_site"])] if template else len(sig)
+                        sig.append((row, base + f"|{name}|{element}"))
+        return [entry for _row, entry in sorted(sig)]
     sig0 = signature(structs[0])
     for i in range(1, len(structs)):
         sigi = signature(structs[i])

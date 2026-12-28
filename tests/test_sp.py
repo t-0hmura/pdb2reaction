@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+import time
 from pathlib import Path
 
 import numpy as np
@@ -485,3 +487,23 @@ def test_sp_merges_cli_freeze_atoms_with_yaml(monkeypatch, tmp_path: Path) -> No
     assert result.exit_code == 0, result.output
     assert loaded[0]["freeze_atoms"] == [0, 2]
     assert created[0]["freeze_atoms"] == [0, 2]
+
+
+def test_sp_reports_the_time_of_the_hessian(monkeypatch, tmp_path: Path) -> None:
+    from pdb2reaction.cli import cli as root_cli
+    from pdb2reaction.workflows import sp
+
+    class SlowCalculator(_FakeCalculator):
+        def get_hessian(self, atoms, coords):
+            time.sleep(0.2)
+            return super().get_hessian(atoms, coords)
+
+    inp = tmp_path / "geom.xyz"
+    inp.write_text("1\nframe\nC 0.0 0.0 0.0\n")
+    monkeypatch.setattr(sp, "geom_loader", lambda *_a, **_k: _FakeGeometry())
+    monkeypatch.setattr(sp, "create_calculator", lambda **_k: SlowCalculator())
+    result = CliRunner().invoke(
+        root_cli, ["sp", "-i", str(inp), "-q", "0", "-m", "1", "--hess", "-o", str(tmp_path / "out")],
+    )
+    assert result.exit_code == 0, result.output
+    assert float(re.search(r"Hessian \(.*\((\d+\.\d+) s\)", result.output)[1]) >= 0.2

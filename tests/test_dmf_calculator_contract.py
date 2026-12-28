@@ -418,8 +418,9 @@ def test_dmf_restrains_frozen_atoms_between_the_endpoint_positions(
 
     assert len(result.images) == len(anchors) == 3
     np.testing.assert_allclose([a[0, 0] for a in anchors], [0.0, 0.005, 0.01])
-    # The anchor of an inner image is not the position FB-ENM gave it.
-    assert not np.allclose(result.images[1].get_positions()[0], anchors[1][0])
+    # The solver may leave a frozen atom off its anchor; the returned structures do not.
+    for image, anchor in zip(result.images, anchors):
+        np.testing.assert_array_equal(image.get_positions()[0], anchor[0])
 
 
 def test_dmf_without_frozen_atoms_uses_the_bare_calculator(monkeypatch, tmp_path) -> None:

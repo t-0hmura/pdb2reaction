@@ -17,6 +17,7 @@ import gc
 import logging
 import sys
 import textwrap
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Optional
 
@@ -1109,7 +1110,10 @@ def cli(
             p_atm = float(thermo_cfg["pressure_atm"])
             p_pa = p_atm * 101325.0  # Pa
 
-            _thermo_policy = WORKFLOW_THERMO_POLICY
+            # The same window decides which negative modes count as imaginary.
+            _thermo_policy = replace(
+                WORKFLOW_THERMO_POLICY, invert_imag_from_cm=0.0 - freq_cfg["zero_cutoff_cm"],
+            )
             tr = thermochemistry(
                 qc, T, pressure=p_pa, **_thermo_policy.thermochemistry_kwargs()
             )

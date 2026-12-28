@@ -106,7 +106,7 @@ Distances are between heavy atoms.
    - **Nonpolar**: the rest.
 
    The centers and the `--selected-resn` residues are never removed; when they alone exceed `--max-atoms`, the run stops with an error.
-5. **Smallest size**: with `--min-atoms` (default 0), residues and waters are added until the model reaches that size, without exceeding `--max-atoms`: hydrogen-bond partners of the model first, then the residues nearest to the centers.
+5. **Smallest size**: with `--min-atoms` (default 0), residues and waters are added until the model reaches that size, without exceeding `--max-atoms`: hydrogen-bond partners of the model first, then the residues nearest to the centers. Adding stops at the first one that would exceed `--max-atoms`.
 
 The console lists each residue, water, or peptide unit that is removed or added.
 

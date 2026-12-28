@@ -62,7 +62,5 @@ def test_frozen_model_forces_do_not_lower_dmf_barrier(monkeypatch, tmp_path):
     reference_run, reference_barrier = run(0., tmp_path / "zero")
     pushed_run, pushed_barrier = run(2., tmp_path / "pushed")
     assert abs(reference_barrier - pushed_barrier) < 0.003
-    for reference_image, pushed_image in zip(reference_run.images, pushed_run.images):
-        np.testing.assert_allclose(
-            pushed_image.positions[:3], reference_image.positions[:3], atol=0.002,
-        )
+    for image in (*reference_run.images, *pushed_run.images):
+        np.testing.assert_allclose(image.positions[:3], reference[:3], atol=1e-12)

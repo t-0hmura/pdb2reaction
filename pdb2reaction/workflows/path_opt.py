@@ -133,20 +133,23 @@ def _create_dmf_ase_calculator(calc_cfg: Dict[str, Any]):
     return create_ase_calculator(**dict(calc_cfg))
 
 
-def _mask_dmf_model_forces(calculator, frozen_indices):
+def _model_with_fixed_atoms(calculator, indices, positions):
+    """``calculator`` evaluated with the atoms ``indices`` at ``positions``; they feel no model force."""
     from ase.calculators.calculator import Calculator
 
-    class FrozenModelForces(Calculator):
+    class FixedAtomModel(Calculator):
         implemented_properties = calculator.implemented_properties
 
         def get_property(self, name, atoms=None, allow_calculation=True):
+            atoms = atoms.copy()
+            atoms.positions[indices] = positions
             value = calculator.get_property(name, atoms, allow_calculation)
             if name == "forces" and value is not None:
                 value = value.copy()
-                value[frozen_indices] = 0.0
+                value[indices] = 0.0
             return value
 
-    return FrozenModelForces()
+    return FixedAtomModel()
 
 
 def _main_dmf_ipopt_options(
@@ -418,9 +421,6 @@ def _run_dmf_mep(
         img.info["spin"] = spin
 
     ase_calc = _create_dmf_ase_calculator(calc_cfg)
-    if fix_atoms:
-        # The springs act on frozen atoms; the model's forces do not.
-        ase_calc = _mask_dmf_model_forces(ase_calc, fix_atoms)
 
     dmf_cfg = fresh_dmf_config(dmf_cfg)
     fbenm_opts: Dict[str, Any] = dict(dmf_cfg.get("fbenm_options", {}))
@@ -518,8 +518,9 @@ def _run_dmf_mep(
                 ref_positions=anchor,
                 k_fix=k_fix,
             )
-            # Combine the configured MLIP calculator with harmonic constraints.
-            image.calc = SumCalculator([ase_calc, harmonic_calc])
+            # The model energy must not depend on frozen atoms that the springs let move.
+            model_calc = _model_with_fixed_atoms(ase_calc, fix_atoms, anchor)
+            image.calc = SumCalculator([model_calc, harmonic_calc])
         else:
             image.calc = ase_calc
 
@@ -563,7 +564,9 @@ def _run_dmf_mep(
     calc_eval = create_calculator(**calc_eval_kw)
 
     energies = []
-    for image in mxflx.images:
+    for image, anchor in zip(mxflx.images, anchors):
+        if fix_atoms:
+            image.positions[fix_atoms] = anchor  # as the model saw them
         elems = image.get_chemical_symbols()
         coords_bohr = np.asarray(image.get_positions(), dtype=float).reshape(-1, 3) * ANG2BOHR
         energies.append(float(calc_eval.get_energy(elems, coords_bohr)["energy"]))

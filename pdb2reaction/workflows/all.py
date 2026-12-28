@@ -466,10 +466,17 @@ def _emit_final_summary(
             seg_idx = rls.get("segment")
             method = rls.get("method", "?")
             if barrier is not None:
-                no_ts = method == "MEP" and bool(summary_config.get("tsopt"))
+                note = ""
+                if method == "MEP" and summary_config.get("tsopt"):
+                    note = "; estimate from the path"
+                    if not any(
+                        isinstance(post, dict) and post.get("index") == seg_idx
+                        and _validated_ts_kind(post.get("tsopt"))[0]
+                        for post in summary.get("post_segments") or []
+                    ):
+                        note += ", no TS was obtained"
                 _echo(
-                    f"Highest local barrier: {float(barrier):.2f} kcal/mol (segment {seg_idx}, method {method}"
-                    + ("; estimate from the path, no TS was obtained)" if no_ts else ")"),
+                    f"Highest local barrier: {float(barrier):.2f} kcal/mol (segment {seg_idx}, method {method}{note})",
                     narrative=True,
                 )
         n_reactive = summary.get("n_segments_reactive")
@@ -6720,9 +6727,10 @@ def cli(
         "add_linkh": bool(add_linkh),
         "selected_resn": str(selected_resn or ""),
         "modified_residue": str(modified_residue or ""),
-        # Recorded for "rule" only, so that runs saved without these keys still resume.
+        # Recorded only when the rule selects the model, so that runs saved without these keys
+        # still resume.
         **({"selection": selection, "max_atoms": int(max_atoms), "min_atoms": int(min_atoms)}
-           if selection == "rule" else {}),
+           if selection == "rule" and center_spec is not None else {}),
         "ligand_charge": None if ligand_charge is None else str(ligand_charge),
         "freeze_links": bool(freeze_links_flag),
         "freeze_atoms": _freeze_atoms_for_log(),
@@ -7185,6 +7193,7 @@ def cli(
                 role_outputs = [
                     (p_react_irc, p_prod_irc),
                     (p_react_irc.with_suffix(".pdb"), p_prod_irc.with_suffix(".pdb")),
+                    (p_react_irc.with_suffix(".cif"), p_prod_irc.with_suffix(".cif")),
                 ]
                 if endpoint_cfg["dump"]:
                     kind = _endpoint_optimizer_kind(tsopt_opt_mode_default)

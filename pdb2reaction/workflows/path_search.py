@@ -1731,15 +1731,22 @@ def _load_structures_and_chain_align(ref_paths: Sequence[Path]) -> Tuple[List[PD
 
 def _model_keys_from_pdb(model_pdb: Path) -> List[Tuple[str, str, str, str, str]]:
     """
-    Return atom identity keys for a model PDB file.
+    Return atom identity keys for a model PDB file, in the order of the file.
     """
-    parser = PDBParser(QUIET=True, structure_builder=ResumedResidueBuilder())
+    order: Dict[int, int] = {}
+
+    class FileOrderBuilder(ResumedResidueBuilder):
+        def init_atom(self, *args, **kwargs):
+            super().init_atom(*args, **kwargs)
+            order.setdefault(id(self.atom), len(order))
+
+    parser = PDBParser(QUIET=True, structure_builder=FileOrderBuilder())
     st = parser.get_structure("model", str(model_pdb))
     template = coordinate_template_for(model_pdb)
     if template is not None:
         attach_template_metadata(st, template)
     keys: List[Tuple[str, str, str, str, str]] = []
-    for a in st.get_atoms():
+    for a in sorted(st.get_atoms(), key=lambda atom: order[id(atom)]):
         res = a.get_parent()
         k = _atom_key_from_res_atom(res, a)
         keys.append(k)
