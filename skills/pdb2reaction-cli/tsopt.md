@@ -117,7 +117,10 @@ itself establish the intended elementary reaction: confirm it with `irc`.
 - **n_imag ≥ 2.** Diagnose constraints, precision, and the character of each
   mode, then re-run with `--flatten` or get a better candidate. See
   [Wrong n_imag after tsopt](../pdb2reaction-overview/ts-strategy.md#wrong-n_imag-after-tsopt).
-- **n_imag = 0.** The candidate is not near a saddle. From `all`,
+- **n_imag = 0.** If the candidate had the reaction mode, the optimization
+  lost it: check it and retry with a shorter `rsirfo.hessian_recalc`
+  ([ts-strategy.md](../pdb2reaction-overview/ts-strategy.md#wrong-n_imag-after-tsopt)).
+  Otherwise the candidate is not near a saddle. From `all`,
   `--refine-path` gives a finer HEI, but recursive segmentation can multiply
   the MEP, TS, IRC, and freq cost, so it is off by default; inspect the coarse
   MEP before enabling it.

@@ -160,6 +160,7 @@ First check the TS candidate: a successful TS optimization gives one imaginary m
   2. Reduce the step size in YAML: `rsirfo.trust_radius` / `trust_min` / `trust_max` for RS-P-RFO, RS-I-RFO, and TRIM, or `hessian_dimer.lbfgs.max_step` for Dimer; see [YAML Reference](yaml-reference.md#ts-optimization-sections).
   3. Start from another candidate, such as a better HEI (highest-energy image) of the path.
 - **Fix when n_imag ≥ 2 remains**: re-optimize with `--flatten`, or tighten the convergence preset from the default `baker` to `gau_tight` or `gau_vtight` (`tsopt --thresh` or `all --thresh-post`). {ref}`When the TS search fails <ts-search-fails>` lists other fixes: `--refine-path`, splitting the reaction into stages, a new starting structure.
+- **Fix when the candidate had the imaginary mode of the reaction but the result does not**: drift in the approximate Hessian is the main cause. Recompute the exact Hessian more often (YAML `rsirfo.hessian_recalc`, for example `5`) and retry from the same candidate; if the mode is still lost, get another candidate. See {ref}`When the optimization loses the reaction mode <lost-reaction-mode>`.
 
 (troubleshooting-irc)=
 ### IRC does not terminate properly
