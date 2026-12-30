@@ -82,7 +82,7 @@ After `all --tsopt`, the structures to feed `dft` are
 LIGAND_CHARGE='SAM:1,GPP:-3'
 FUNC_BASIS='wb97m-v/def2-tzvpd'
 for state in reactant ts product; do
-  pdb2reaction dft -i result_mep/segments/seg_01/${state}.pdb \
+  pdb2reaction dft -i result_mep/segments/seg_01/seg_01_${state}.pdb \
       -l "$LIGAND_CHARGE" --func-basis "$FUNC_BASIS" --dft-engine gpu -o dft_${state}
 done
 ```
@@ -103,7 +103,7 @@ PY
 )
 printf -v RLS_DIR 'seg_%02d' "$RLS_SEG"
 for state in reactant ts product; do
-  STATE_FILE="result_mep/segments/${RLS_DIR}/${state}.pdb"
+  STATE_FILE="result_mep/segments/${RLS_DIR}/${RLS_DIR}_${state}.pdb"
   test -f "$STATE_FILE"
   pdb2reaction dft -i "$STATE_FILE" -l 'SAM:1,GPP:-3' \
       --func-basis 'wb97m-v/def2-tzvpd' --dft-engine gpu -o dft_${state}

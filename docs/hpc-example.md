@@ -289,7 +289,7 @@ The 24 h limit in the scripts is an example ceiling, not a measured value. Set t
 - **`pdb2reaction all` end-to-end** (extract → MEP → TS → IRC → freq → DFT): time one representative segment. The DFT stage is not a multi-GPU SCF driver, so requesting more GPUs does not make it faster.
 - **MEP (`path-search` / `path-opt`)**: cost grows with `--max-nodes`, optimizer iterations, and the number of recursive segments; time one segment before budgeting the full mechanism.
 
-pdb2reaction passes one structure at a time to UMA: each optimization step, path image, and finite-difference Hessian displacement. More workers can only speed up each single evaluation; they do not run several structures at once. Benchmark before reserving more nodes.
+pdb2reaction passes one structure at a time to UMA for each optimization step and path image. On CUDA with `--uma-workers 1` (non-TF32), finite-difference Hessian displacements are evaluated in batches; with `--uma-workers` above 1, batching is turned off and workers parallelize one structure evaluation at a time. Benchmark before reserving more nodes.
 
 ## Precision in scheduled jobs
 
