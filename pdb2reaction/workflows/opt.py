@@ -1110,10 +1110,19 @@ def cli(
                         if opt_cycle_limit is None
                         else int(opt_cycle_limit) - opt_cycles_spent
                     )
+                    trj_path = last_optimizer.get_path_for_fn("optimization_trj.xyz")
+                    prior_trj = (
+                        trj_path.read_text(encoding="utf-8")
+                        if bool(opt_cfg["dump"]) and trj_path.is_file()
+                        else ""
+                    )
                     optimizer = _build_optimizer(flatten_kind, max_cycles=retry_max_cycles)
                     restart_label = "LBFGS" if flatten_kind == "lbfgs" else "RFO"
                     emit(f"\n====== Optimization ({restart_label}, flatten retry) ======\n", narrative=True)
                     optimizer.run()
+                    if bool(opt_cfg["dump"]) and prior_trj:
+                        retry_trj = trj_path.read_text(encoding="utf-8") if trj_path.is_file() else ""
+                        trj_path.write_text(prior_trj + retry_trj, encoding="utf-8")
                     emit_optimizer_terminal_status(
                         "opt",
                         converged=getattr(optimizer, "is_converged", None),

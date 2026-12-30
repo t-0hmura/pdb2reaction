@@ -179,7 +179,8 @@ def _water_molecules(block: list[AtomSiteRecord]) -> list[list[AtomSiteRecord]]:
 def _separate_repeated_residues(records: list[AtomSiteRecord]) -> list[AtomSiteRecord]:
     """Separate waters that share one number, and a repeated residue after numbering wraps,
     while keeping appended atoms."""
-    seen: dict[_ResidueKey, tuple[int, set[tuple[str, str]]]] = {}
+    seen: dict[tuple[_ResidueKey, bool], tuple[int, set[tuple[str, str]]]] = {}
+    occurrences: dict[_ResidueKey, int] = {}
     numbered = []
     blocks = (
         block
@@ -188,14 +189,14 @@ def _separate_repeated_residues(records: list[AtomSiteRecord]) -> list[AtomSiteR
     )
     for block in blocks:
         key = block[0].residue_key
+        identity = (key, block[0].resname.upper() in WATER_RES)
         names = {(record.atom_name, record.altloc) for record in block}
-        occurrence, previous_names = seen.get(key, (0, set()))
-        if names & previous_names:
-            occurrence += 1
-            previous_names = names
-        else:
-            previous_names.update(names)
-        seen[key] = occurrence, previous_names
+        occurrence, previous_names = seen.get(identity, (-1, set()))
+        if occurrence < 0 or names & previous_names:
+            occurrence = occurrences.get(key, 0)
+            occurrences[key] = occurrence + 1
+            previous_names = set()
+        seen[identity] = occurrence, previous_names | names
         if occurrence:
             block = [replace(record, residue_occurrence=occurrence) for record in block]
         numbered.extend(block)
@@ -504,7 +505,7 @@ def read_pdb_atom_sites(
 ) -> tuple[list[AtomSiteRecord], bool]:
     """Read PDB atom records, including common decimal-overflow variants."""
 
-    from pdb2reaction.domain.add_elem_info import pdb_decimal_overflow_shifts
+    from pdb2reaction.domain.add_elem_info import pdb_coordinate_offset, pdb_decimal_overflow_shifts
 
     path = Path(path)
     display_path = original_path or path
@@ -554,7 +555,7 @@ def read_pdb_atom_sites(
             if re.search(r"[A-Za-z]", resseq_field):
                 nonstandard = True
             icode = line[26 + offset + residue_shift : 27 + offset + residue_shift].strip()
-            coord_offset = offset + residue_shift
+            coord_offset = pdb_coordinate_offset(line, offset, residue_shift)
             try:
                 x = float(line[30 + coord_offset : 38 + coord_offset])
                 y = float(line[38 + coord_offset : 46 + coord_offset])

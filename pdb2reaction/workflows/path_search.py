@@ -299,6 +299,16 @@ def _make_linear_interpolations(gL, gR, n_internal: int) -> List[Any]:
 
 # ---- Segment/bridge tagging helpers ----
 
+def _share_segment_tags(kept: Any, other: Any) -> None:
+    tags = dict(getattr(kept, "mep_shared_tags", {}))
+    tags.update(getattr(other, "mep_shared_tags", {}))
+    tag = getattr(other, "mep_seg_tag", None)
+    if tag:
+        tags[tag] = getattr(other, "mep_seg_kind", None) or "seg"
+    if tags:
+        kept.mep_shared_tags = tags
+
+
 def _tag_images(images: Sequence[Any], **attrs: Any) -> None:
     """
     Attach arbitrary attributes to Geometry images.
@@ -307,6 +317,8 @@ def _tag_images(images: Sequence[Any], **attrs: Any) -> None:
     for im in images:
         for k, v in attrs.items():
             try:
+                if k == "mep_seg_tag" and getattr(im, k, None) != v:
+                    _share_segment_tags(im, im)
                 setattr(im, k, v)
             except Exception:
                 if not warned:
@@ -317,32 +329,30 @@ def _tag_images(images: Sequence[Any], **attrs: Any) -> None:
                     warned = True
 
 
-def _frame_ranges_by_segment(images: Sequence[Any]) -> Dict[int, Dict[str, Any]]:
+def _frame_ranges_by_segment(
+    images: Sequence[Any], tag_to_index: Optional[Dict[str, int]] = None,
+) -> Dict[int, Dict[str, Any]]:
     """Return additive half-open frame ranges for each tagged MEP segment."""
 
+    tag_to_index = tag_to_index or {}
     result: Dict[int, Dict[str, Any]] = {}
-    run_index: Optional[int] = None
-    run_kind = ""
-    run_start = 0
-
-    def close_run(stop: int) -> None:
-        if run_index is None or run_index <= 0:
-            return
-        entry = result.setdefault(
-            run_index,
-            {"kind": run_kind or "seg", "frame_ranges": []},
-        )
-        entry["frame_ranges"].append([run_start, stop])
-
     for frame_index, image in enumerate(images):
         segment_index = int(getattr(image, "mep_seg_index", 0) or 0)
         segment_kind = str(getattr(image, "mep_seg_kind", "") or "seg")
-        if (segment_index, segment_kind) != (run_index, run_kind):
-            close_run(frame_index)
-            run_index = segment_index
-            run_kind = segment_kind
-            run_start = frame_index
-    close_run(len(images))
+        memberships = {
+            tag_to_index[tag]: kind
+            for tag, kind in getattr(image, "mep_shared_tags", {}).items()
+            if tag in tag_to_index
+        }
+        if segment_index > 0:
+            memberships[segment_index] = segment_kind
+        for index, kind in memberships.items():
+            entry = result.setdefault(index, {"kind": kind, "frame_ranges": []})
+            ranges = entry["frame_ranges"]
+            if ranges and ranges[-1][1] == frame_index:
+                ranges[-1][1] += 1
+            else:
+                ranges.append([frame_index, frame_index + 1])
 
     for entry in result.values():
         ranges = entry["frame_ranges"]
@@ -822,6 +832,7 @@ def _stitch_paths(
             emit(f"[{tag}] Covalent changes detected at interface — inserting a new recursive segment.", narrative=True)
             if adj_summary:
                 click.echo(textwrap.indent(adj_summary, prefix="  "))
+            right_tag = _first_known_seg_tag_from_images(imgs)
             sub = segment_builder(
                 tail,
                 head,
@@ -830,7 +841,6 @@ def _stitch_paths(
             )
             seg_imgs, seg_E = sub.images, sub.energies
             if segments_out is not None and getattr(sub, "segments", None):
-                right_tag = _first_known_seg_tag_from_images(imgs)
                 insert_pos = next(
                     (
                         index
@@ -842,11 +852,13 @@ def _stitch_paths(
                 segments_out[insert_pos:insert_pos] = list(sub.segments)
             if seg_imgs:
                 if _rmsd_between(all_imgs[-1], seg_imgs[0]) <= stitch_rmsd_thresh:
+                    _share_segment_tags(all_imgs[-1], seg_imgs[0])
                     seg_imgs = seg_imgs[1:]
                     seg_E = seg_E[1:]
                 all_imgs.extend(seg_imgs)
                 all_E.extend(seg_E)
             if _rmsd_between(all_imgs[-1], imgs[0]) <= stitch_rmsd_thresh:
+                _share_segment_tags(all_imgs[-1], imgs[0])
                 imgs = imgs[1:]
                 Es = Es[1:]
             all_imgs.extend(imgs)
@@ -855,6 +867,7 @@ def _stitch_paths(
 
         rmsd = _rmsd_between(tail, head)
         if rmsd <= stitch_rmsd_thresh:
+            _share_segment_tags(tail, head)
             all_imgs.extend(imgs[1:])
             all_E.extend(Es[1:])
         elif rmsd > bridge_rmsd_thresh:
@@ -876,6 +889,7 @@ def _stitch_paths(
                             mep_has_bond_changes=False, pair_index=bridge_pair_index)
                 b_imgs, b_E = br.images, br.energies
                 if _rmsd_between(all_imgs[-1], b_imgs[0]) <= stitch_rmsd_thresh:
+                    _share_segment_tags(all_imgs[-1], b_imgs[0])
                     b_imgs = b_imgs[1:]
                     b_E = b_E[1:]
                 if b_imgs:
@@ -916,6 +930,7 @@ def _stitch_paths(
                         segments_out.insert(insert_pos, bridge_report)
 
             if _rmsd_between(all_imgs[-1], imgs[0]) <= stitch_rmsd_thresh:
+                _share_segment_tags(all_imgs[-1], imgs[0])
                 imgs = imgs[1:]
                 Es = Es[1:]
             all_imgs.extend(imgs)
@@ -1887,10 +1902,10 @@ def _merge_pair_to_full(pair_images: List[Any],
             P_sel = np.array([P[j] for j in idx_sel], dtype=float)
             R, t = kabsch_R_t(Y, P_sel)
             Paligned = (P @ R) + t
-            for jj, pidx in enumerate(idx_sel):
+            for pidx in idx_sel:
                 full_i = match_tpl_idx[pidx]
                 if 0 <= full_i < Nfull:
-                    C[full_i] = Paligned[jj]
+                    C[full_i] = Paligned[pidx]
         else:
             P = np.array(pair_images[k].coords3d, dtype=float) * BOHR2ANG
             for j, full_i in enumerate(match_tpl_idx):
@@ -3142,18 +3157,16 @@ def cli(
             except Exception as e:
                 click.echo(f"[convert] WARNING: Failed to convert final MEP outputs: {e}", err=True)
 
+        frame_ranges = _frame_ranges_by_segment(combined_all.images, tag_to_index)
         # Pocket‑only per‑segment trajectories & HEIs (bond‑change segments only)
         try:
-            frame_seg_indices: List[int] = [int(getattr(im, "mep_seg_index", 0) or 0) for im in combined_all.images]
-            seg_to_frames: Dict[int, List[int]] = {}
-            for ii, sidx in enumerate(frame_seg_indices):
-                if sidx <= 0:
-                    continue
-                seg_to_frames.setdefault(int(sidx), []).append(ii)
-
             for s in combined_all.segments:
                 seg_idx = int(s.seg_index)
-                idxs = seg_to_frames.get(seg_idx, [])
+                idxs = [
+                    frame
+                    for start, stop in frame_ranges.get(seg_idx, {}).get("frame_ranges", [])
+                    for frame in range(start, stop)
+                ]
                 if not idxs:
                     continue
 
@@ -3327,7 +3340,6 @@ def cli(
         except Exception as e:
             click.echo(f"[diagram] WARNING: Failed to build energy diagram: {e}", err=True)
 
-        frame_ranges = _frame_ranges_by_segment(combined_all.images)
         summary = {
             "out_dir": str(out_dir_path),
             "n_images": len(combined_all.images),
@@ -3405,8 +3417,15 @@ def cli(
         _attach_outcomes(summary, truth=_path_truth, stage_outcomes=_path_leaves)
         record_completion(summary, command="path-search")
         from pdb2reaction.core.utils import calculator_provenance
+        from pdb2reaction.backends.xtb_alpb_correction import normalize_solvent_name
 
         summary.update(calculator_provenance(calc_cfg))
+        _citation_solvation = summary.get("solvation_correction")
+        _path_solvent = normalize_solvent_name(calc_cfg.get("solvent"))
+        if _path_solvent != "none" and str(summary.get("mlip_backend") or "").lower() != "dft":
+            _path_solvent_model = str(calc_cfg.get("solvent_model") or "alpb").lower()
+            if _path_solvent_model in {"alpb", "cpcmx"}:
+                _citation_solvation = {"method": _path_solvent_model, "solvent": _path_solvent}
         summary["charge"] = calc_cfg.get("charge")
         summary["spin"] = calc_cfg.get("spin")
         summary["command"] = command_str
@@ -3421,7 +3440,7 @@ def cli(
                 "mlip_backend": summary.get("mlip_backend"),
                 "mlip_model": summary.get("mlip_model"),
                 "mlip_task": summary.get("mlip_task"),
-                "solvation_correction": summary.get("solvation_correction"),
+                "solvation_correction": _citation_solvation,
             }
         )
         try:
@@ -3485,7 +3504,7 @@ def cli(
                 "mlip_model": mlip_model,
                 "mlip_model_label": _provenance["mlip_model_label"],
                 "mlip_task": _provenance["mlip_task"],
-                "solvation_correction": _provenance.get("solvation_correction"),
+                "solvation_correction": _citation_solvation,
                 "mlip_precision": _provenance["mlip_precision"],
                 "status": summary.get("status"),
                 "status_reasons": summary.get("status_reasons", []),

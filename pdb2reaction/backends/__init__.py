@@ -85,7 +85,7 @@ _BACKEND_ACCEPTED_KEYS: Dict[str, set] = {
         "model",
     },
     "dft": {
-        "freeze_atoms", "hessian_calc_mode", "return_partial_hessian",
+        "charge", "spin", "freeze_atoms", "hessian_calc_mode", "return_partial_hessian",
         "hessian_double", "out_hess_torch", "print_timing", "dft_settings",
     },
     "custom": {

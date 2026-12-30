@@ -327,12 +327,14 @@ Please cite the software and methods used:
 (5) Growing String Method (GSM):
 - Peters, B.; Heyden, A.; Bell, A. T.; Chakraborty, A. A growing string method for determining transition states: Comparison to the nudged elastic band and string methods. J. Chem. Phys. 120, 7877-7886 (2004). https://doi.org/10.1063/1.1691018
 - Zimmerman, P. M. Reliable Transition State Searches Integrated with the Growing String Method. J. Chem. Theory Comput. 9, 3043-3050 (2013). https://doi.org/10.1021/ct400319w
-(6) quasi-RRHO thermochemistry:
+(6) PySCF:
+- Sun, Q.; Berkelbach, T. C.; Blunt, N. S.; Booth, G. H.; Guo, S.; Li, Z.; Liu, J.; McClain, J. D.; Sayfutyarova, E. R.; Sharma, S.; Wouters, S.; Chan, G. K.-L. PySCF: The Python-Based Simulations of Chemistry Framework. WIREs Comput. Mol. Sci. 8, e1340 (2018). https://doi.org/10.1002/wcms.1340
+(7) quasi-RRHO thermochemistry:
 - Grimme, S. Supramolecular Binding Thermodynamics by Dispersion-Corrected Density Functional Theory. Chem. Eur. J. 18, 9955-9964 (2012). https://doi.org/10.1002/chem.201200497
-(7) Euler predictor-corrector IRC (EulerPC):
+(8) Euler predictor-corrector IRC (EulerPC):
 - Hratchian, H. P.; Frisch, M. J.; Schlegel, H. B. Steepest Descent Reaction Path Integration Using a First-Order Predictor-Corrector Method. J. Chem. Phys. 133, 224101 (2010). https://doi.org/10.1063/1.3514202
 - Hratchian, H. P.; Schlegel, H. B. Accurate Reaction Paths Using a Hessian-Based Predictor-Corrector Integrator. J. Chem. Phys. 120, 9918-9924 (2004). https://doi.org/10.1063/1.1724823
-(8) RFO / P-RFO:
+(9) RFO / P-RFO:
 - Banerjee, A.; Adams, N.; Simons, J.; Shepard, R. Search for stationary points on surfaces. J. Phys. Chem. 89, 52-57 (1985). https://doi.org/10.1021/j100247a015
-(9) RS-P-RFO:
+(10) RS-P-RFO:
 - Besalú, E.; Bofill, J. M. On the automatic restricted-step rational-function-optimization method. Theor. Chem. Acc. 100, 265-274 (1998). https://doi.org/10.1007/s002140050387

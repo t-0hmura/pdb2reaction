@@ -345,6 +345,12 @@ def _validate_freq_thermo_config(
     thermo_cfg["pressure_atm"] = _validated_thermo_condition(
         thermo_cfg.get("pressure_atm"), name="pressure_atm"
     )
+    sort_value = str(freq_cfg.get("sort", FREQ_KW["sort"])).strip().lower()
+    if sort_value not in {"value", "abs"}:
+        raise click.BadParameter(
+            "freq.sort must be one of: value, abs.", param_hint="--sort"
+        )
+    freq_cfg["sort"] = sort_value
     max_write_value = freq_cfg.get("max_write")
     n_frames_value = freq_cfg.get("n_frames")
     amplitude_value = freq_cfg.get("amplitude_ang")

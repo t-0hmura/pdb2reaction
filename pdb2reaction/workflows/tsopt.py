@@ -1297,6 +1297,19 @@ def _dump_terminal_hessian(path, geom, calc_kwargs: Dict[str, Any]) -> Optional[
     return _dump_hessian_file(path, entry["hessian"], geom, dofs, label="tsopt")
 
 
+class _DimerPlateauLBFGS(LBFGS):
+    energy_plateau_history: Sequence[float] = ()
+
+    def _energy_plateau_range(self):
+        missing = self.energy_plateau_window - len(self.energies)
+        if missing <= 0:
+            return super()._energy_plateau_range()
+        if len(self.energy_plateau_history) >= missing:
+            window = [*self.energy_plateau_history[-missing:], *self.energies]
+            return float(np.ptp(window))
+        return None
+
+
 class HessianDimer:
     """
     Hessian Guided Dimer TS search with periodic Hessian updates.
@@ -1388,6 +1401,7 @@ class HessianDimer:
 
         # Track total cycles globally across all loops/segments
         self._cycles_spent = 0
+        self._plateau_history: List[float] = []
 
         # Real convergence state of the last optimization loop that ran.
         # True iff that loop terminated because the optimizer reported
@@ -1603,8 +1617,17 @@ class HessianDimer:
             "out_dir": str(self.out_dir),
             "dump": self.dump,
         })
-        opt = LBFGS(self.geom, **lbfgs_kwargs)
-        opt.run()
+        if lbfgs_kwargs.get("energy_plateau"):
+            opt = _DimerPlateauLBFGS(self.geom, **lbfgs_kwargs)
+            opt.energy_plateau_history = self._plateau_history
+            opt.run()
+            if opt.energy_plateau_window > 1:
+                self._plateau_history = (self._plateau_history + opt.energies)[
+                    -(opt.energy_plateau_window - 1):
+                ]
+        else:
+            opt = LBFGS(self.geom, **lbfgs_kwargs)
+            opt.run()
         steps = opt.cur_cycle + 1
         converged = opt.is_converged
         direction = getattr(dimer, "N", None)
@@ -1670,6 +1693,7 @@ class HessianDimer:
         loop_converged = False
         self.is_stalled = False
         self.stop_reason = ""
+        self._plateau_history = []
         while True:
             remaining_global = (
                 None
@@ -3552,6 +3576,13 @@ def cli(
                     masses_amu = _safe_masses_amu(geometry.atomic_numbers)
                     roots = rsirfo_kwargs.get("roots", [0])
                     main_root = int(roots[0]) if roots else 0
+                    committed_trj_path = out_dir_path / "optimization_trj.xyz"
+                    committed_trj_text = (
+                        committed_trj_path.read_text(encoding="utf-8")
+                        if bool(opt_cfg["dump"]) and committed_trj_path.is_file()
+                        else ""
+                    )
+                    branch_trj_by_label: Dict[str, str] = {}
 
                     def _run_flatten_branch(
                         start_coords: np.ndarray,
@@ -3562,6 +3593,8 @@ def cli(
                         geometry.cart_coords = np.asarray(
                             start_coords, dtype=float
                         ).copy()
+                        if bool(opt_cfg["dump"]):
+                            committed_trj_path.unlink(missing_ok=True)
                         _attach_rsirfo_calc()
                         retry_kwargs = dict(rsirfo_kwargs)
                         retry_kwargs.pop("initial_hessian_is_guess", None)
@@ -3625,6 +3658,11 @@ def cli(
                             )
                             branch_n_imag = None
                             branch_ims = []
+                        branch_trj_by_label[branch_label] = (
+                            committed_trj_path.read_text(encoding="utf-8")
+                            if bool(opt_cfg["dump"]) and committed_trj_path.is_file()
+                            else ""
+                        )
                         return {
                             "label": branch_label,
                             "optimizer": branch_optimizer,
@@ -3744,6 +3782,7 @@ def cli(
                         # descent branch.  Energy alone cannot decide which
                         # branch retains the requested reaction mode.
                         primary_start = geometry.cart_coords.copy()
+                        branch_trj_by_label.clear()
                         primary_result = _run_flatten_branch(
                             primary_start,
                             flatten_reference_mode,
@@ -3811,6 +3850,12 @@ def cli(
                         rigid_projection_info.update(deepcopy(selected_result["projection"]))
                         n_imag = selected_result["n_imag"]
                         ims = list(selected_result["ims"])
+                        if bool(opt_cfg["dump"]):
+                            committed_trj_text += branch_trj_by_label.get(
+                                selected_result["label"], ""
+                            )
+                            if committed_trj_text:
+                                committed_trj_path.write_text(committed_trj_text, encoding="utf-8")
                         # Both signed trials share the same final filename.
                         # Restore it to the selected coordinates as well as the
                         # in-memory geometry.
@@ -4134,6 +4179,9 @@ def cli(
                         ),
                     },
                 }
+                _heavy_stop_reason = getattr(last_optimizer, "stop_reason", "") or ""
+                if _heavy_stop_reason:
+                    _tsopt_result_data["stop_reason"] = _heavy_stop_reason
                 # Convergence details from optimizer
                 _final_forces = optimizer_final_forces(last_optimizer)
                 if _final_forces is not None:

@@ -1104,10 +1104,14 @@ def cli(
                 yi = np.linspace(y_min, y_max, 50)
                 XI, YI = np.meshgrid(xi, yi)
 
+                x_span, y_span = (x_max - x_min) or 1.0, (y_max - y_min) or 1.0
                 rbf = Rbf(
-                    d1_points[mask], d2_points[mask], z_points[mask], function="multiquadric"
+                    (d1_points[mask] - x_min) / x_span,
+                    (d2_points[mask] - y_min) / y_span,
+                    z_points[mask],
+                    function="multiquadric",
                 )
-                ZI = rbf(XI, YI)
+                ZI = rbf((XI - x_min) / x_span, (YI - y_min) / y_span)
 
                 vmin = float(np.nanmin(ZI)) if zmin is None else float(zmin)
                 vmax = float(np.nanmax(ZI)) if zmax is None else float(zmax)

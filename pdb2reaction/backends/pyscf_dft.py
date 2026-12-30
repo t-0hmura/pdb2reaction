@@ -170,6 +170,10 @@ def _apply_attributes(obj: Any, values: Mapping[str, Any], path: str) -> None:
         if callable(current):
             raise BackendError(f"PySCF callable attribute {path}.{name} cannot be replaced.")
         try:
+            if isinstance(value, str) and (
+                isinstance(current, float) or (current is None and path == "pyscf.mf" and name == "conv_tol_grad")
+            ):
+                value = float(value)
             setattr(obj, name, deepcopy_value(value))
         except (TypeError, ValueError) as exc:
             raise BackendError(f"Invalid value for PySCF attribute {path}.{name}: {exc}") from exc
@@ -246,16 +250,15 @@ def _validated_checkpoint_record(
     }
 
 
-def _settings_from_mapping(values: Mapping[str, Any]) -> DFTSettings:
-    raw = dict(values)
-    return resolve_dft_settings(
-        {
-            "backend": "dft",
-            "charge": raw.get("charge", 0),
-            "spin": raw.get("multiplicity", 1),
-            "dft_settings": raw,
-        }
-    )
+def _settings_from_mapping(
+    values: Mapping[str, Any], *, charge: Optional[int] = None, spin: Optional[int] = None,
+) -> DFTSettings:
+    config: Dict[str, Any] = {"backend": "dft", "dft_settings": values}
+    if charge is not None:
+        config["charge"] = charge
+    if spin is not None:
+        config["spin"] = spin
+    return resolve_dft_settings(config)
 
 
 class PySCFDFTSession:
@@ -813,10 +816,10 @@ class PySCFDFTSession:
 class DFTCalculator(MLIPCalculator):
     """PySisyphus calculator adapter using a stateful PySCF session."""
 
-    def __init__(self, *, dft_settings: Mapping[str, Any], **kwargs):
-        settings = _settings_from_mapping(dft_settings)
-        kwargs.pop("charge", None)
-        kwargs.pop("spin", None)
+    def __init__(
+        self, *, dft_settings: Mapping[str, Any], charge=None, spin=None, **kwargs,
+    ):
+        settings = _settings_from_mapping(dft_settings, charge=charge, spin=spin)
         super().__init__(
             charge=settings.charge,
             spin=settings.multiplicity,
@@ -839,7 +842,15 @@ class DFTCalculator(MLIPCalculator):
         return energy_ev, forces_ev_ang
 
     def _supports_analytical_hessian(self) -> bool:
-        return not self.settings.embedcharge
+        if self.settings.embedcharge:
+            return False
+        if self.settings.multiplicity == 1 or self.settings.is_hf:
+            return True
+        from pyscf import dft, gto
+
+        method = dft.UKS(gto.M(verbose=0), xc=self.settings.functional)
+        method.nlc = self.settings.pyscf.get("mf", {}).get("nlc", method.nlc)
+        return not method.do_nlc()
 
     def _compute_analytical_hessian_ev(self, elem, coord_ang):
         hessian_au = self.session.hessian(elem, coord_ang)

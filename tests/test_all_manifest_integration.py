@@ -381,7 +381,9 @@ def test_path_search_cannot_consume_an_unchanged_prior_summary(
 
     assert result.exit_code != 0
     assert "did not produce 'path.summary'" in result.output
-    assert not (out_dir / "summary.json").exists()
+    summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
+    assert summary["execution_status"] == summary["scientific_status"] == "failed"
+    assert summary["error_type"] == "ArtifactClaimError"
 
 
 def test_all_stops_before_path_search_when_scan_outcome_failed(

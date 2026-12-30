@@ -20,7 +20,6 @@ import sys
 import traceback
 import textwrap
 import time
-from functools import reduce
 
 import click
 from pdb2reaction.core.output import emit
@@ -40,6 +39,7 @@ from pdb2reaction.core.utils import (
     YamlFlowList,
     cli_param_overridden,
     optional_positive_int,
+    yaml_freeze_to_internal,
 )
 from pdb2reaction.cli.decorators import load_merged_yaml_cfg, _write_error_json
 from pdb2reaction.core.defaults import GEOM_KW_DEFAULT, OUT_DIR_DFT
@@ -291,67 +291,22 @@ def _format_row_value_for_echo(x: Union[int, str, float, None]) -> str:
     return str(x)
 
 
-# This function is based on https://pyscf.org/_modules/pyscf/lo/iao.html
-def fast_iao_mullikan_spin_pop(mol, dm, iaos, verbose=None):
-    """
-    IAO-basis Mulliken spin population analysis.
+def _iao_atomic_properties(mol, mf, dm):
+    from pyscf.lo import iao as lo_iao
 
-    Args:
-        mol : Mole or Cell object
-        dm  : AO density matrix; for UKS/UHF, a (2, nao, nao) array
-        iaos: 2D array of IAO orbitals (orthogonal or non-orthogonal)
-        verbose: PySCF logger level
+    def charges(mo, occupancy, density):
+        iaos = lo_iao.iao(mol, mo[:, np.asarray(occupancy) > 0], minao="minao")
+        return lo_iao.fast_iao_mullikan_pop(mol, density, iaos, verbose=0)[1]
 
-    Returns:
-        (spin_pop_ao, Ms_by_atom)
-        spin_pop_ao : Mulliken spin population on each IAO
-        Ms_by_atom  : Mulliken spin density per atom (sum over IAOs on atom)
-    """
-    import numpy
-    from pyscf.lib import logger as pyscf_logger
-    from pyscf.lo.iao import reference_mol
-    from pyscf.scf import uhf as scf_uhf
-
-    if verbose is None:
-        verbose = pyscf_logger.DEBUG
-
-    pmol = reference_mol(mol)
-    # Overlap in the large basis
-    if getattr(mol, 'pbc_intor', None):  # cell?
-        ovlpS = mol.pbc_intor('int1e_ovlp')
-    else:
-        ovlpS = mol.intor_symmetric('int1e_ovlp')
-
-    # Transform DM in big basis to IAO basis
-    # |IAO> = |big> C
-    # DM_IAO = C^{-1} DM (C^{-1})^T = S_IAO^{-1} C^T S DM S C S_IAO^{-1}
-    cs = numpy.dot(iaos.T.conj(), ovlpS)
-    s_iao = numpy.dot(cs, iaos)
-    iao_inv = numpy.linalg.solve(s_iao, cs)
-
-    # Restricted case: spin density is identically zero
-    if isinstance(dm, numpy.ndarray) and dm.ndim == 2:
-        spin_pop_ao = numpy.zeros(s_iao.shape[0], dtype=float)
-        Ms = numpy.zeros(pmol.natm, dtype=float)
-        return spin_pop_ao, Ms
-
-    # Unrestricted: transform alpha/beta DM to IAO basis
-    dm_a = reduce(numpy.dot, (iao_inv, dm[0], iao_inv.conj().T))
-    dm_b = reduce(numpy.dot, (iao_inv, dm[1], iao_inv.conj().T))
-
-    return scf_uhf.mulliken_spin_pop(pmol, [dm_a, dm_b], s_iao, verbose)
-
-
-def _get_occupied_orbitals(mf) -> np.ndarray:
-    """Return occupied MO coefficients (AO→MO) for RKS or UKS/UHF."""
-    mo = mf.mo_coeff
-    mo_occ = mf.mo_occ
-    if isinstance(mo, np.ndarray) and mo.ndim == 2:
-        occ_idx = np.asarray(mo_occ) > 0
-        return mo[:, occ_idx]
-    else:
-        occ_idx = np.asarray(mo_occ[0]) > 0
-        return mo[0][:, occ_idx]
+    if dm.ndim == 2:
+        return charges(mf.mo_coeff, mf.mo_occ, dm), None
+    # Each IAO basis spans the occupied orbitals of its own spin channel.
+    alpha, beta = [
+        charges(mo, occ, density)
+        for mo, occ, density in zip(mf.mo_coeff, mf.mo_occ, dm)
+    ]
+    nuclei = lo_iao.reference_mol(mol).atom_charges()
+    return alpha + beta - nuclei, beta - alpha
 
 
 def _safe_array(label: str, what: str, func):
@@ -371,7 +326,6 @@ def _compute_atomic_charges(mol, mf) -> Dict[str, Optional[List[float]]]:
       - 'iao'      : lo.iao.fast_iao_mullikan_pop (failure → None)
     """
     from pyscf.scf import hf as scf_hf
-    from pyscf.lo import iao as lo_iao
 
     dm = mf.make_rdm1()
     S = mf.get_ovlp()
@@ -391,12 +345,7 @@ def _compute_atomic_charges(mol, mf) -> Dict[str, Optional[List[float]]]:
     iao_q: Optional[List[float]] = _safe_array(
         "[IAO]",
         "charges",
-        lambda: lo_iao.fast_iao_mullikan_pop(
-            mol,
-            dm,
-            lo_iao.iao(mol, _get_occupied_orbitals(mf), minao="minao"),
-            verbose=0,
-        )[1],
+        lambda: _iao_atomic_properties(mol, mf, dm)[0],
     )
 
     return {
@@ -411,10 +360,9 @@ def _compute_atomic_spin_densities(mol, mf) -> Dict[str, Optional[List[float]]]:
     Compute atomic spin densities (Ms) by three schemes:
       - 'mulliken' : scf.uhf.mulliken_spin_pop (RKS → zeros; failure → None)
       - 'lowdin'   : scf.uhf.mulliken_spin_pop_meta_lowdin_ao (RKS → zeros; failure → None)
-      - 'iao'      : fast_iao_mullikan_spin_pop (RKS → zeros; failure → None)
+      - 'iao'      : spin-resolved IAO Mulliken populations (RKS → zeros; failure → None)
     """
     from pyscf.scf import uhf as scf_uhf
-    from pyscf.lo import iao as lo_iao
 
     dm = mf.make_rdm1()
     S = mf.get_ovlp()
@@ -438,12 +386,7 @@ def _compute_atomic_spin_densities(mol, mf) -> Dict[str, Optional[List[float]]]:
     iao_ms: Optional[List[float]] = _safe_array(
         "[Spin IAO]",
         "spin densities",
-        lambda: fast_iao_mullikan_spin_pop(
-            mol,
-            dm,
-            lo_iao.iao(mol, _get_occupied_orbitals(mf), minao="minao"),
-            verbose=0,
-        )[1],
+        lambda: _iao_atomic_properties(mol, mf, dm)[1],
     )
 
     return {"mulliken": mull, "lowdin": low, "iao": iao_ms}
@@ -696,6 +639,12 @@ def cli(
                 ],
             )
 
+            freeze_atoms = geom_cfg.get("freeze_atoms")
+            if isinstance(freeze_atoms, str):
+                freeze_atoms = [item.strip() for item in freeze_atoms.split(",") if item.strip()]
+            if freeze_atoms is not None:
+                geom_cfg["freeze_atoms"] = yaml_freeze_to_internal(freeze_atoms)
+
             if cli_param_overridden(ctx, "conv_tol"):
                 dft_cfg["conv_tol"] = float(conv_tol)
             if cli_param_overridden(ctx, "max_cycle") and max_cycle is not None:
@@ -791,7 +740,8 @@ def cli(
                     "charge": int(resolved_charge),
                     "spin": multiplicity,
                     "dft": _settings_dft_cfg,
-                }
+                },
+                cli_values={"func_basis": func_basis} if cli_param_overridden(ctx, "func_basis") else None,
             )
             xc = resolved_settings.functional
             basis = resolved_settings.basis
@@ -946,6 +896,7 @@ def cli(
             engine_label = "pyscf(cpu)"
             make_ks = (lambda mod: mod.RKS(mol) if spin2s == 0 else mod.UKS(mol))
             stepwise_requested = bool(dft_cfg["scf_stepwise_grid"]) and not resolved_settings.is_hf
+            scf_xc = "HF" if resolved_settings.is_hf else xc
 
 
             # --- Detect Blackwell GPU and emit warning ---
@@ -999,9 +950,9 @@ def cli(
 
                     if rks_lowmem_mod is not None:
                         def build_mf():
-                            mf = rks_lowmem_mod.RKS(mol, xc=xc)
+                            mf = rks_lowmem_mod.RKS(mol, xc=scf_xc)
                             # density_fit is intentionally NotImplemented in rks_lowmem.
-                            mf = _configure_scf_object(mf, dft_cfg, xc, use_density_fit=False)
+                            mf = _configure_scf_object(mf, dft_cfg, scf_xc, use_density_fit=False)
                             if solvent_enabled:
                                 mf = _apply_implicit_solvent(mf, dft_cfg)
                             return mf
@@ -1022,7 +973,7 @@ def cli(
                             def build_mf():
                                 mf = make_ks(pdft)
                                 mf = _configure_scf_object(
-                                    mf, dft_cfg, xc,
+                                    mf, dft_cfg, scf_xc,
                                     use_density_fit=resolved_settings.density_fit,
                                 )
                                 mf = _apply_implicit_solvent(mf, dft_cfg)
@@ -1031,7 +982,7 @@ def cli(
                             def build_mf():
                                 mf = make_ks(gdf)
                                 return _configure_scf_object(
-                                    mf, dft_cfg, xc,
+                                    mf, dft_cfg, scf_xc,
                                     use_density_fit=resolved_settings.density_fit,
                                 )
                         using_gpu = True
@@ -1053,7 +1004,7 @@ def cli(
                 def build_mf():
                     mf = make_ks(pdft)
                     mf = _configure_scf_object(
-                        mf, dft_cfg, xc,
+                        mf, dft_cfg, scf_xc,
                         use_density_fit=resolved_settings.density_fit,
                     )
                     return _apply_implicit_solvent(mf, dft_cfg)

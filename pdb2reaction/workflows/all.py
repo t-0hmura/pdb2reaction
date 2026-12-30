@@ -7,6 +7,7 @@ from pdb2reaction.core.plotting import add_plot_option, plot_enabled
 from pdb2reaction.cli.completion import completion_guard, record_completion
 
 from copy import deepcopy
+from functools import wraps
 from pathlib import Path
 from collections import defaultdict
 from typing import List, Sequence, Optional, Tuple, Dict, Any, Mapping
@@ -2106,6 +2107,7 @@ def _enrich_summary(
     out_dir: Optional[Path] = None,
     manifest: Optional[InvocationManifest] = None,
     calculator_provenance_data: Optional[Mapping[str, Any]] = None,
+    post_dft_engine: Optional[str] = None,
 ) -> dict:
     """Add machine-readable metadata to summary dict for AI agent consumption.
 
@@ -2343,10 +2345,13 @@ def _enrich_summary(
             "preopt": citation_config.get("preopt"),
             "path_optimizers": summary.get("path_optimizers"),
             "post_segments": post_segments or [],
+            "post_dft_engine": post_dft_engine,
             "mlip_backend": mlip_backend,
             "mlip_model": mlip_model,
             "mlip_task": mlip_task,
-            "solvation_correction": summary.get("solvation_correction"),
+            "solvation_correction": (calculator_provenance_data or {}).get(
+                "citation_solvation", summary.get("solvation_correction")
+            ),
         }
     )
     if freeze_atoms:
@@ -4201,9 +4206,12 @@ def _irc_and_match(
     trajectory_key = f"{artifact_prefix}.trajectory"
     plot_key = f"{artifact_prefix}.plot"
     pdb_key = f"{artifact_prefix}.pdb"
-    trajectory_destination = irc_dir / "finished_irc_trj.xyz"
+    irc_config = load_yaml_dict(args_yaml).get("irc") or {}
+    prefix = _irc_cli._validated_irc_prefix(irc_config.get("prefix", ""))
+    filename_prefix = f"{prefix}_" if prefix else ""
+    trajectory_destination = irc_dir / f"{filename_prefix}finished_irc_trj.xyz"
     plot_destination = irc_dir / "irc_plot.png"
-    pdb_destination = irc_dir / "finished_irc.pdb"
+    pdb_destination = irc_dir / f"{filename_prefix}finished_irc.pdb"
     result_manifest = InvocationManifest()
     result_manifest.declare("irc.result", [irc_dir / "result.json"])
     manifest.declare(trajectory_key, [trajectory_destination])
@@ -4228,7 +4236,7 @@ def _irc_and_match(
     # endpoint optimization regardless of the recorded stop reason.
     irc_outcome = _read_irc_outcome(irc_dir)
 
-    finished_pdb = irc_dir / "finished_irc.pdb"
+    finished_pdb = pdb_destination
     finished_trj = manifest.claim_one(trajectory_key)
     if public_root is not None and _is_pipeline_public_destination(
         public_root, finished_trj
@@ -5698,6 +5706,7 @@ def cli(
         tsopt_opt_mode_default = "hess"
 
     citation_post_segments: List[Dict[str, Any]] = []
+    ts_only_dft_engine: Optional[str] = None
     path_optimizers: set[str] = set()
 
     def _all_method_citation_payload() -> Dict[str, Any]:
@@ -5712,10 +5721,11 @@ def cli(
             "mep_mode": mep_mode,
             "dmf_correlated": dmf_correlated_effective,
             "post_segments": citation_post_segments,
+            "post_dft_engine": ts_only_dft_engine,
             "mlip_backend": _mlip_backend_shared,
             "mlip_model": _mlip_model_shared,
             "mlip_task": _mlip_task_shared,
-            "solvation_correction": _shared_provenance.get("solvation_correction"),
+            "solvation_correction": citation_solvation,
         }
 
     def _summary_config(
@@ -6286,6 +6296,10 @@ def cli(
     # exact destination is written.  No root/segments traversal participates
     # in provenance admission.
     manifest = session.manifest
+    if not resuming:
+        summary_path = out_dir / "summary.json"
+        ctx.meta["all_summary_generation"] = (summary_path, manifest.run_id)
+        _write_summary_json(summary_path, {"status": "running", "run_id": manifest.run_id})
 
     def _declare_public(path: Path) -> str:
         return _declare_public_output(
@@ -6326,6 +6340,16 @@ def cli(
         if moved:
             _claim_public(dst)
         return moved
+
+    def _publish_segment_mep(segment_index: int, source: Path) -> None:
+        destination = out_dir / SEGMENTS_DIRNAME / f"seg_{segment_index:02d}" / "mep_trj.xyz"
+        ensure_dir(destination.parent)
+        if not _copy_public_logged(
+            source, destination, label=f"segment {segment_index:02d} MEP trajectory"
+        ):
+            raise click.ClickException(
+                f"Failed to publish segment {segment_index:02d} MEP trajectory."
+            )
 
     def _publish_root_summary(
         payload: Dict[str, Any],
@@ -6777,13 +6801,18 @@ def cli(
     }
     from pdb2reaction.backends.xtb_alpb_correction import normalize_solvent_name
 
+    citation_solvation = _shared_provenance.get("solvation_correction")
     _resume_solvent = normalize_solvent_name(calc_cfg_shared.get("solvent"))
     if _resume_solvent != "none":
+        solvent_model = str(calc_cfg_shared.get("solvent_model") or "alpb").lower()
         _resume_calculator_identity["solvent"] = {
             "name": _resume_solvent,
-            "model": str(calc_cfg_shared.get("solvent_model") or "alpb").lower(),
+            "model": solvent_model,
             "xtb_cmd": str(calc_cfg_shared.get("xtb_cmd") or "xtb"),
         }
+        if _mlip_backend_shared != "dft" and solvent_model in {"alpb", "cpcmx"}:
+            citation_solvation = {"method": solvent_model, "solvent": _resume_solvent}
+    _shared_provenance["citation_solvation"] = citation_solvation
     if calc_cfg_shared.get("calc_file"):
         _custom_source = Path(calc_cfg_shared["calc_file"]).expanduser().resolve()
         _resume_calculator_identity["calc_file"] = {
@@ -6869,7 +6898,13 @@ def cli(
                 f"{int(resume_segment):02d}."
             )
         _publish_root_summary(resume_checkpoint(previous_root_summary, int(resume_segment)))
+        ctx.meta["all_summary_generation"] = (out_dir / "summary.json", manifest.run_id)
         invalidate_from_segment(out_dir, int(resume_segment))
+        if refine_path:
+            for index in available_indices:
+                artifact = manifest.produced.get(f"path.mep.{index:02d}.trajectory")
+                if index >= int(resume_segment) and artifact is not None:
+                    _publish_segment_mep(index, artifact[0])
         _persist_run_manifest(manifest, out_dir)
         _echo(
             f"[all] Reusing the verified MEP and resuming post-processing at "
@@ -7393,6 +7428,7 @@ def cli(
         dG_R = dG_T = dG_P = None
         eR_dft = eT_dft = eP_dft = None
         dft_all_ok: Optional[bool] = None
+        dft_result_settings = None
         GR_dft_mlip = GT_dft_mlip = GP_dft_mlip = None
 
         endpoint_stop = _endpoint_not_converged_stop(
@@ -7551,6 +7587,9 @@ def cli(
             dR = dft_payloads.get("R") or {}
             dT = dft_payloads.get("TS") or {}
             dP = dft_payloads.get("P") or {}
+            dft_result_settings = _common_dft_settings(
+                [result.get(DFT_RESULT_SETTINGS_KEY) for result in (dR, dT, dP)]
+            )
             eR_dft = _dft_energy_ha(dR)
             eT_dft = _dft_energy_ha(dT)
             eP_dft = _dft_energy_ha(dP)
@@ -7580,9 +7619,7 @@ def cli(
                     if not ts_only:
                         dft_seg_energies.append((eR_dft, eT_dft, eP_dft))
                         record["dft"] = {
-                            "settings": _common_dft_settings(
-                                [result.get(DFT_RESULT_SETTINGS_KEY) for result in (dR, dT, dP)]
-                            ),
+                            "settings": dft_result_settings,
                             "labels": ["R", ts_label, "P"],
                             "energies_au": [eR_dft, eT_dft, eP_dft],
                             "energies_kcal": [
@@ -7670,6 +7707,7 @@ def cli(
             thermo_payloads=thermo_payloads,
             G=(GR, GT, GP),
             dft_energies=(eR_dft, eT_dft, eP_dft),
+            dft_engine=(dft_result_settings or {}).get("engine"),
             dft_all_ok=dft_all_ok,
             G_dft_mlip=(GR_dft_mlip, GT_dft_mlip, GP_dft_mlip),
             endpoint_stop=endpoint_stop,
@@ -7819,7 +7857,7 @@ def cli(
                 "mlip_model": _mlip_model_shared,
                 "mlip_model_label": _mlip_model_label_shared,
                 "mlip_task": _mlip_task_shared,
-                "solvation_correction": _shared_provenance.get("solvation_correction"),
+                "solvation_correction": citation_solvation,
                 "mlip_precision": _mlip_precision_shared,
                 "mlip_precision_post": _mlip_precision_post,
                 "execution_status": summary.get("execution_status"),
@@ -7963,6 +8001,7 @@ def cli(
         thermo_payloads = post["thermo_payloads"]
         GR, GT, GP = post["G"]
         eR_dft, eT_dft, eP_dft = post["dft_energies"]
+        ts_only_dft_engine = post["dft_engine"]
         _dft_all_ok = post["dft_all_ok"]
         GR_dft_mlip, GT_dft_mlip, GP_dft_mlip = post["G_dft_mlip"]
         # Set when an endpoint did not converge and freq and DFT were skipped.
@@ -8190,7 +8229,7 @@ def cli(
                     "mlip_model": _mlip_model_shared,
                     "mlip_model_label": _mlip_model_label_shared,
                     "mlip_task": _mlip_task_shared,
-                    "solvation_correction": _shared_provenance.get("solvation_correction"),
+                    "solvation_correction": citation_solvation,
                     "mlip_precision": _mlip_precision_shared,
                     "mlip_precision_post": _mlip_precision_post,
                     "command": command_str,
@@ -8201,6 +8240,7 @@ def cli(
                     "segments": summary.get("segments", []),
                     "energy_diagrams": summary.get("energy_diagrams", []),
                     "post_segments": [segment_log],
+                    "post_dft_engine": ts_only_dft_engine,
                     "key_files": {},
                     "current_output_paths": [
                         path.relative_to(out_dir).as_posix()
@@ -8247,6 +8287,7 @@ def cli(
                     spin=spin,
                     command=command_str,
                     post_segments=[segment_log],
+                    post_dft_engine=ts_only_dft_engine,
                     config=_summary_config(
                         dft_status=_ts_only_dft_status, dft_stage_done=_endpoint_stop is None
                     ),
@@ -9147,7 +9188,7 @@ def cli(
                 "mlip_model": _mlip_model_shared,
                 "mlip_model_label": _mlip_model_label_shared,
                 "mlip_task": _mlip_task_shared,
-                "solvation_correction": _shared_provenance.get("solvation_correction"),
+                "solvation_correction": citation_solvation,
                 "mlip_precision": _mlip_precision_shared,
                 "mlip_precision_post": _mlip_precision_post,
                 "command": command_str,
@@ -9425,21 +9466,7 @@ def cli(
                     )
 
             for segment_index, segment_mep in segment_mep_publications:
-                destination = (
-                    out_dir
-                    / SEGMENTS_DIRNAME
-                    / f"seg_{segment_index:02d}"
-                    / "mep_trj.xyz"
-                )
-                ensure_dir(destination.parent)
-                if not _copy_public_logged(
-                    segment_mep,
-                    destination,
-                    label=f"segment {segment_index:02d} MEP trajectory",
-                ):
-                    raise click.ClickException(
-                        f"Failed to publish segment {segment_index:02d} MEP trajectory."
-                    )
+                _publish_segment_mep(segment_index, segment_mep)
 
             # The root keeps the fail-closed provisional verdict until
             # post-processing re-authors it; the path_dir summary is re-read
@@ -9599,6 +9626,7 @@ def cli(
             freeze_atoms=_freeze_atoms_for_log(),
             post_segment_logs=post_segment_logs,
         )
+        summary_payload["solvation_correction"] = citation_solvation
         current_public = _refresh_current_public_outputs(manifest, out_dir)
         current_public_set = set(current_public)
         summary_payload["current_output_paths"] = [
@@ -10026,4 +10054,45 @@ def cli(
 
 _hide_advanced_options(cli, _ALL_PRIMARY_HELP_OPTIONS)
 
-cli.callback = completion_guard(cli.callback)
+def _record_all_summary_failure(callback):
+    @wraps(callback)
+    def run(*args, **kwargs):
+        ctx = click.get_current_context()
+        try:
+            return callback(*args, **kwargs)
+        except (Exception, KeyboardInterrupt, SystemExit) as exc:
+            generation = ctx.meta.get("all_summary_generation")
+            if generation is not None and not (isinstance(exc, SystemExit) and not exc.code):
+                path, run_id = generation
+                try:
+                    summary = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    summary = {}
+                if not isinstance(summary, dict) or summary.get("run_id") != run_id:
+                    summary = {}
+                if summary.get("execution_status") != "failed":
+                    summary["status"] = "error"
+                if summary.get("scientific_status") not in {"partial", "failed"}:
+                    summary["scientific_status"] = "failed"
+                summary.setdefault("command", "all")
+                summary.update(
+                    execution_status="failed",
+                    run_id=run_id,
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                    error_class_chain=[cls.__name__ for cls in type(exc).__mro__ if cls is not object],
+                    error_module=type(exc).__module__,
+                    error_label="all",
+                )
+                try:
+                    _write_summary_json(path, summary)
+                except OSError as write_error:
+                    logger.warning("Could not write failed summary %s: %s", path, write_error)
+            raise
+        finally:
+            ctx.meta.pop("all_summary_generation", None)
+
+    return run
+
+
+cli.callback = completion_guard(_record_all_summary_failure(cli.callback))

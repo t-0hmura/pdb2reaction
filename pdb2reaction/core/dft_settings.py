@@ -504,8 +504,9 @@ def resolve_dft_settings(
     raw = {**nested, **explicit}
 
     func_basis = raw.get("func_basis")
-    functional = raw.get("functional", raw.get("func"))
-    basis = raw.get("basis")
+    split = explicit if "func_basis" in explicit else raw
+    functional = split.get("functional", split.get("func"))
+    basis = split.get("basis")
     if func_basis is not None:
         parsed_functional, parsed_basis = parse_func_basis(str(func_basis))
         if functional is not None and not _same_value(functional, parsed_functional):
@@ -555,12 +556,17 @@ def resolve_dft_settings(
     for name, (section, attribute, default, cast) in convenience.items():
         direct = raw.get(name)
         detailed = pyscf_cfg.get(section, {}).get(attribute)
-        if direct is not None and detailed is not None and not _same_value(direct, detailed):
-            raise click.BadParameter(
-                f"calc.dft.{name} conflicts with calc.dft.pyscf.{section}.{attribute}."
-            )
-        value = direct if direct is not None else detailed if detailed is not None else default
         try:
+            if cast is float:
+                if detailed is not None:
+                    detailed = pyscf_cfg[section][attribute] = float(detailed)
+                if direct is not None:
+                    direct = float(direct)
+            if direct is not None and detailed is not None and not _same_value(direct, detailed):
+                raise click.BadParameter(
+                    f"calc.dft.{name} conflicts with calc.dft.pyscf.{section}.{attribute}."
+                )
+            value = direct if direct is not None else detailed if detailed is not None else default
             resolved_simple[name] = (
                 _exact_int(value, f"calc.dft.{name}")
                 if cast is int

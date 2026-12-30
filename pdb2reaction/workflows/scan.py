@@ -424,12 +424,11 @@ def cli(
                     root = _load_scan_spec_root(Path(raw))
                     pairs = root.get("pairs")
                     expected_len = len(pairs) if isinstance(pairs, (list, tuple)) else 0
-                    parsed, _, resolved_one_based = parse_scan_spec_quads(
+                    parsed, _, _ = parse_scan_spec_quads(
                         Path(raw), expected_len=expected_len,
                         one_based_default=one_based, atom_meta=pdb_atom_meta,
                         option_name="--scan-lists",
                     )
-                    one_based = resolved_one_based
                     low_stage = tuple((*coordinate_atoms(entry, is_range=True), float(entry[-2])) for entry in parsed)
                     high_stage = tuple((*coordinate_atoms(entry, is_range=True), float(entry[-1])) for entry in parsed)
                     first_stage = len(range_stages)
@@ -702,7 +701,7 @@ def cli(
 
 
             all_trj_blocks: List[str] = []
-            _bidir_saved_geom = None
+            _bidir_saved_coords = None
             _bidir_pass1_trj: List[str] = []
             _bidir_center_trj = ""
 
@@ -711,16 +710,16 @@ def cli(
                 stage_idx_0 = k - 1  # 0-based
                 # Bidirectional support: snapshot before pass 1
                 if stage_idx_0 in _bidir_snapshot_before:
-                    _bidir_saved_geom = _snapshot_geometry(geom)
+                    _bidir_saved_coords = geom.cart_coords.copy()
                     _bidir_pass1_trj = []
                     _bidir_center_trj = xyz_string_with_energy(
                         geom,
                         energy=unbiased_energy_hartree(geom, base_calc),
                     )
                 # Bidirectional support: restore geometry before pass 2
-                if stage_idx_0 in _bidir_reset_before and _bidir_saved_geom is not None:
+                if stage_idx_0 in _bidir_reset_before and _bidir_saved_coords is not None:
                     emit("[bidir] Restoring initial geometry for reverse-direction pass.", narrative=True)
-                    geom.coords = _bidir_saved_geom.coords.copy()
+                    geom.cart_coords = _bidir_saved_coords
 
                 stage_dir = _ensure_stage_dir(out_dir_path, k)
                 emit(f"[stage] Stage {k}/{K}", narrative=True)
@@ -1072,8 +1071,8 @@ def cli(
                 stage_entry: Dict[str, Any] = {
                     "index": srec["index"],
                     "n_steps": srec["num_steps"],
-                    "converged": srec.get("converged"),
                     "bond_changes": srec.get("bond_change", {}),
+                    "coordinates": srec.get("coordinates", []),
                     "pairs_1based": srec.get("pairs_1based"),
                     "initial_distances_angstrom": srec.get("initial_distances_A"),
                     "target_distances_angstrom": srec.get("target_distances_A"),
@@ -1089,7 +1088,6 @@ def cli(
                     stage_entry["optimizer_status"] = srec["optimizer_status"]
                 if srec.get("stop_reason"):
                     stage_entry["stop_reason"] = srec["stop_reason"]
-                json_stages.append(stage_entry)
 
                 # the stage leaf is usable only when EVERY step converged
                 # and (when requested) the endopt converged. A converged final
@@ -1101,6 +1099,8 @@ def cli(
                     _stage_conv = _combine_step_convergence(
                         _steps + [_eo if isinstance(_eo, bool) else None]
                     )
+                stage_entry["converged"] = _stage_conv
+                json_stages.append(stage_entry)
                 _fe = srec.get("final_energy_hartree")
                 _energy_valid = (
                     isinstance(_fe, (int, float, np.integer, np.floating))

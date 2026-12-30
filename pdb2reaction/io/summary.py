@@ -369,6 +369,31 @@ _CITATION_RECORDS: Dict[str, tuple[str, str]] = {
         "arXiv:2505.08762. "
         "https://doi.org/10.48550/arXiv.2505.08762",
     ),
+    "pyscf": (
+        "PySCF",
+        "Sun, Q.; Berkelbach, T. C.; Blunt, N. S.; Booth, G. H.; Guo, S.; Li, Z.; "
+        "Liu, J.; McClain, J. D.; Sayfutyarova, E. R.; Sharma, S.; Wouters, S.; "
+        "Chan, G. K.-L. PySCF: The Python-Based Simulations of Chemistry Framework. "
+        "WIREs Comput. Mol. Sci. 8, e1340 (2018). https://doi.org/10.1002/wcms.1340",
+    ),
+    "gpu4pyscf": (
+        "GPU4PySCF",
+        "Li, R.; Sun, Q.; Zhang, X.; Chan, G. K.-L. Introducing GPU Acceleration into "
+        "the Python-Based Simulations of Chemistry Framework. J. Phys. Chem. A "
+        "129, 1459-1468 (2025). https://doi.org/10.1021/acs.jpca.4c05876",
+    ),
+    "alpb": (
+        "ALPB",
+        "Ehlert, S.; Stahn, M.; Spicher, S.; Grimme, S. Robust and Efficient Implicit "
+        "Solvation Model for Fast Semiempirical Methods. J. Chem. Theory Comput. "
+        "17, 4250-4261 (2021). https://doi.org/10.1021/acs.jctc.1c00471",
+    ),
+    "cpcmx": (
+        "CPCM-X",
+        "Stahn, M.; Ehlert, S.; Grimme, S. Extended Conductor-like Polarizable "
+        "Continuum Solvation Model (CPCM-X) for Semiempirical Methods. "
+        "J. Phys. Chem. A 127, 7036-7043 (2023). https://doi.org/10.1021/acs.jpca.3c04382",
+    ),
     "aimnet2": (
         "AIMNet2",
         "Anstine, D. M.; Zubatyuk, R.; Isayev, O. AIMNet2: A Neural Network "
@@ -500,8 +525,10 @@ def _method_citation_record_keys(payload: Dict[str, Any]) -> List[str]:
     elif mlip_backend == "aimnet2":
         keys.append("aimnet2")
     solvation = payload.get("solvation_correction")
-    if isinstance(solvation, dict) and solvation.get("method") == "anysolv":
-        keys.append("anysolv")
+    if isinstance(solvation, dict):
+        solvent_model = solvation.get("method")
+        if solvent_model in ("anysolv", "alpb", "cpcmx"):
+            keys.append(solvent_model)
     pipeline_mode = str(payload.get("pipeline_mode") or "").strip().lower()
     if pipeline_mode != "tsopt-only":
         mep_mode = str(payload.get("mep_mode") or "").strip().lower()
@@ -525,6 +552,20 @@ def _method_citation_record_keys(payload: Dict[str, Any]) -> List[str]:
                 keys.append("rfo")
 
     post_segments = payload.get("post_segments") or []
+    dft_runs = [
+        segment["dft"] for segment in post_segments
+        if isinstance(segment, dict) and isinstance(segment.get("dft"), dict) and segment["dft"]
+    ]
+    post_dft_engine = payload.get("post_dft_engine")
+    if mlip_backend == "dft" or dft_runs or post_dft_engine:
+        keys.append("pyscf")
+        engines = [(result.get("settings") or {}).get("engine") for result in dft_runs]
+        engines.append(post_dft_engine)
+        if mlip_backend == "dft":
+            engines.append((payload.get("dft_settings") or {}).get("engine") or mlip_task)
+        if any(str(engine).strip().lower() in {"gpu", "gpu4pyscf", "gpu4pyscf(rks_lowmem)"} for engine in engines):
+            keys.append("gpu4pyscf")
+
     tsopt_used = bool(payload.get("tsopt_executed")) or any(
         isinstance(segment, dict) and "tsopt" in segment
         for segment in post_segments
@@ -1532,10 +1573,16 @@ def write_summary_log(dest: Path, payload: Dict[str, Any]) -> None:
                 and (method_key == "mep" or n_reactive <= 1)
             ):
                 diag_by_method[method_key] = diag_payload
-            if not state_order and labels:
-                state_order = list(labels)
     else:
         lines.append("  (no energy diagrams recorded)")
+
+    for diagram in diag_by_method.values():
+        position = len(state_order)
+        for label in reversed(diagram.get("labels", [])):
+            if label in state_order:
+                position = state_order.index(label)
+            else:
+                state_order.insert(position, label)
 
     if state_order and diag_by_method:
         lines.append("")

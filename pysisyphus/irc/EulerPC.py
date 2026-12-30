@@ -157,6 +157,7 @@ class EulerPC(IRC):
 
         if self.cur_cycle > 0:
             if self.hessian_recalc and (self.cur_cycle % self.hessian_recalc == 0):
+                hessian_device = getattr(self.mw_hessian, "device", None)
                 H_new = self.geometry.hessian
                 act_n = len(self._act_dofs)
                 if H_new.shape[0] != act_n:
@@ -166,7 +167,7 @@ class EulerPC(IRC):
                 del _old_mw_hessian
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
-                self.mw_hessian = self._mw_hessian_active(H_new)
+                self.mw_hessian = self._mw_hessian_active(H_new, device=hessian_device)
                 self.geometry.clear()
                 self.log("Calculated exact hessian")
             else:
