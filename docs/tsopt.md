@@ -75,7 +75,8 @@ How the run ended decides what you get:
 
 | How it ended | `[tsopt]` verdict line on the console | Exit code | What `tsopt` leaves | What `all` does next |
 | --- | --- | --- | --- | --- |
-| Converged | `[tsopt] Converged (n_imag=1).`; with n_imag ≥ 2, `[tsopt] WARNING: Higher-order stationary point (n_imag=N, …)`; with n_imag = 0, `[tsopt] No imaginary mode detected. …` | 0 | Final geometry, n_imag, and the imaginary modes | Continues to IRC if n_imag ≥ 1; stops before IRC if n_imag = 0 |
+| Converged (n_imag ≥ 1) | `[tsopt] Converged (n_imag=1).`; with n_imag ≥ 2, `[tsopt] WARNING: Higher-order stationary point (n_imag=N, …)` | 0 | Final geometry, n_imag, and the imaginary modes | Continues to IRC |
+| Relaxed to a minimum (n_imag = 0) | `[tsopt] ERROR: No imaginary mode detected (relaxed to a minimum). Try all --refine-path.` | 1 | Final geometry, `n_imaginary_modes: 0`, `saddle_validation: "no_imaginary"`, and `stop_reason` | Stops before IRC |
 | Stopped on an energy plateau | `[tsopt] ERROR: Not converged (plateau stop, n_imag=N).` | 1 | Final geometry and n_imag | Stops before IRC |
 | Stopped without converging, usually at `--max-cycles` | `[tsopt] ERROR: Not converged.` | 1 | Final geometry; no Hessian | Stops before IRC |
 | Converged with `--skip-final-freq` | `[tsopt] Converged; terminal PHVA is unavailable.` | 0 | Final geometry; no Hessian | Stops before IRC |

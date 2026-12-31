@@ -75,7 +75,8 @@ pdb2reaction tsopt -i ts_cand.pdb -q 0 -m 1 --read-hess ts_cand_hess.npy --out-d
 
 | 終わり方 | 端末の `[tsopt]` の判定の行 | 終了コード | `tsopt` が残すもの | `all` の次の動作 |
 | --- | --- | --- | --- | --- |
-| 収束 | `[tsopt] Converged (n_imag=1).`。n_imag ≥ 2 では `[tsopt] WARNING: Higher-order stationary point (n_imag=N, …)`、n_imag = 0 では `[tsopt] No imaginary mode detected. …` | 0 | final geometry、n_imag、虚振動モード | n_imag ≥ 1 なら IRC へ進み、n_imag = 0 なら IRC の前で止まる |
+| 収束（n_imag ≥ 1） | `[tsopt] Converged (n_imag=1).`。n_imag ≥ 2 では `[tsopt] WARNING: Higher-order stationary point (n_imag=N, …)` | 0 | final geometry、n_imag、虚振動モード | IRC へ進む |
+| 極小点へ緩和（n_imag = 0） | `[tsopt] ERROR: No imaginary mode detected (relaxed to a minimum). Try all --refine-path.` | 1 | final geometry、`n_imaginary_modes: 0`、`saddle_validation: "no_imaginary"`、`stop_reason` | IRC の前で止まる |
 | エネルギーが変わらなくなって停止 | `[tsopt] ERROR: Not converged (plateau stop, n_imag=N).` | 1 | final geometry と n_imag | IRC の前で止まる |
 | 未収束で停止（多くは `--max-cycles` に達したとき） | `[tsopt] ERROR: Not converged.` | 1 | final geometry（Hessian なし） | IRC の前で止まる |
 | `--skip-final-freq` を付けて収束 | `[tsopt] Converged; terminal PHVA is unavailable.` | 0 | final geometry（Hessian なし） | IRC の前で止まる |
