@@ -6208,7 +6208,7 @@ def cli(
                         True if scan_one_based is None else bool(scan_one_based)
                     ),
                     selection=selection,
-                    forbid_int_indices=prepared_all_inputs[0].has_altloc_removed,
+                    forbid_int_indices=bool(getattr(prepared_all_inputs[0], "has_altloc_removed", False)),
                     altloc_source=prepared_all_inputs[0].display_path,
                 )
             _cs = _ex.get("charge_summary", {}) if isinstance(_ex, dict) else {}
@@ -8463,7 +8463,7 @@ def cli(
                 scan_lists_raw,
                 atom_meta=scan_atom_meta,
                 one_based=scan_one_based_effective,
-                forbid_int_indices=prepared_all_inputs[0].has_altloc_removed,
+                forbid_int_indices=bool(getattr(prepared_all_inputs[0], "has_altloc_removed", False)),
                 altloc_source=prepared_all_inputs[0].display_path,
             )
         else:
@@ -8475,7 +8475,7 @@ def cli(
                 scan_input_pdb,
                 one_based=scan_one_based_effective,
                 selection=selection,
-                forbid_int_indices=prepared_all_inputs[0].has_altloc_removed,
+                forbid_int_indices=bool(getattr(prepared_all_inputs[0], "has_altloc_removed", False)),
                 altloc_source=prepared_all_inputs[0].display_path,
             )
             _echo_detail(

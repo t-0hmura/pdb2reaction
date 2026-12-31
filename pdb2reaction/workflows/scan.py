@@ -424,7 +424,7 @@ def cli(
                 cli_scan_values,
                 one_based=one_based,
                 atom_meta=pdb_atom_meta,
-                forbid_int_indices=prepared_input.has_altloc_removed,
+                forbid_int_indices=bool(getattr(prepared_input, "has_altloc_removed", False)),
                 altloc_source=prepared_input.display_path,
             )
         else:
@@ -440,7 +440,7 @@ def cli(
                         Path(raw), expected_len=expected_len,
                         one_based_default=one_based, atom_meta=pdb_atom_meta,
                         option_name="--scan-lists",
-                        forbid_int_indices=prepared_input.has_altloc_removed,
+                        forbid_int_indices=bool(getattr(prepared_input, "has_altloc_removed", False)),
                         altloc_source=prepared_input.display_path,
                     )
                     low_stage = tuple((*coordinate_atoms(entry, is_range=True), float(entry[-2])) for entry in parsed)
@@ -459,7 +459,7 @@ def cli(
                 parsed, _ = parse_scan_list_quads_checked(
                     raw, expected_len=len(obj), one_based=one_based,
                     atom_meta=pdb_atom_meta, option_name=f"--scan-lists #{value_index}",
-                    forbid_int_indices=prepared_input.has_altloc_removed,
+                    forbid_int_indices=bool(getattr(prepared_input, "has_altloc_removed", False)),
                     altloc_source=prepared_input.display_path,
                 )
                 low_stage = tuple((*coordinate_atoms(entry, is_range=True), float(entry[-2])) for entry in parsed)

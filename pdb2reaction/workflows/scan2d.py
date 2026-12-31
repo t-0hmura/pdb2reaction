@@ -521,7 +521,7 @@ def cli(
             dimensions=2,
             one_based=one_based,
             atom_meta=pdb_atom_meta,
-            forbid_int_indices=prepared_input.has_altloc_removed,
+            forbid_int_indices=bool(getattr(prepared_input, "has_altloc_removed", False)),
             altloc_source=prepared_input.display_path,
         )
 
