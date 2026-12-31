@@ -288,6 +288,9 @@ class Optimizer(metaclass=abc.ABCMeta):
         self.energy_plateau = energy_plateau
         self.energy_plateau_thresh = float(energy_plateau_thresh)
         self.energy_plateau_window = int(energy_plateau_window)
+        self.energy_plateau_requires_forces = False
+        self.energy_plateau_history = []
+        self.stopped_on_energy_plateau = False
 
         self.logger = logging.getLogger("optimizer")
         self.is_cos = issubclass(type(self.geometry), ChainOfStates)
@@ -537,10 +540,32 @@ class Optimizer(metaclass=abc.ABCMeta):
         the caller decides whether that plateau should stall.
         """
         W = self.energy_plateau_window
-        if not self.energy_plateau or self.is_cos or len(self.energies) < W:
+        if not self.energy_plateau or self.is_cos or W < 1:
             return None
         e_window = self.energies[-W:]
+        if len(e_window) < W:
+            missing = W - len(e_window)
+            e_window = list(self.energy_plateau_history[-missing:]) + list(e_window)
+        if len(e_window) < W:
+            return None
         return float(np.max(e_window) - np.min(e_window))
+
+    def energy_plateau_candidate(self, conv_info, *, curvature_ok=True):
+        """Return the plateau range if this geometry can stop on a plateau."""
+        if self.is_stalled or self.stop_requested or self.thresh == "never":
+            return None
+        if self.energy_plateau_requires_forces and not (
+            all(key in self.convergence for key in ("max_force_thresh", "rms_force_thresh"))
+            and conv_info.max_force_converged
+            and conv_info.rms_force_converged
+        ):
+            return None
+        if not curvature_ok:
+            return None
+        e_range = self._energy_plateau_range()
+        if e_range is not None and e_range < self.energy_plateau_thresh:
+            return e_range
+        return None
 
     def _maybe_request_energy_plateau_stall(self, conv_info, *, curvature_ok):
         """Transition to the additive 'stalled' outcome for an energy plateau.
@@ -551,12 +576,8 @@ class Optimizer(metaclass=abc.ABCMeta):
         when a stall was requested.  A plateau never makes a failed configured
         force or step boolean true.
         """
-        if self.is_stalled or self.stop_requested or self.thresh == "never":
-            return False
-        if not curvature_ok:
-            return False
-        e_range = self._energy_plateau_range()
-        if e_range is None or e_range >= self.energy_plateau_thresh:
+        e_range = self.energy_plateau_candidate(conv_info, curvature_ok=curvature_ok)
+        if e_range is None:
             return False
         failed = [
             label
@@ -581,6 +602,7 @@ class Optimizer(metaclass=abc.ABCMeta):
             "converged)."
         )
         self.request_stall(reason)
+        self.stopped_on_energy_plateau = self.energy_plateau_requires_forces
         return True
 
     def _rollback_trial_state(self):

@@ -65,6 +65,7 @@ from pdb2reaction.core.utils import (
     build_sopt_kwargs,
     make_sopt_optimizer,
     unbiased_energy_hartree,
+    xyz_string_with_energy,
     values_from_bounds,
     pretty_block,
     strip_inherited_keys,
@@ -91,6 +92,7 @@ from pdb2reaction.core.utils import (
     yaml_freeze_to_internal,
     _parse_freeze_atoms,
     merge_freeze_atom_indices,
+    reject_altloc_integer_indices,
     echo_resolved_device,
 )
 from pdb2reaction.workflows.scan_common import (
@@ -109,6 +111,7 @@ from pdb2reaction.domain.scan_coordinates import (
     coordinate_unit,
     coordinate_value,
     format_coordinate,
+    unwrap_dihedral_plot_values,
 )
 from pdb2reaction.cli.decorators import (
     _write_error_json,
@@ -518,13 +521,19 @@ def cli(
             dimensions=2,
             one_based=one_based,
             atom_meta=pdb_atom_meta,
+            forbid_int_indices=prepared_input.has_altloc_removed,
+            altloc_source=prepared_input.display_path,
         )
 
         tmp_root = None
         out_dir_path = Path(out_dir).resolve()
         if dry_run:
             freeze = _dry_run_freeze_atoms(
-                merged_yaml_cfg, source_path, freeze_links, freeze_atoms_text,
+                merged_yaml_cfg,
+                source_path,
+                freeze_links,
+                freeze_atoms_text,
+                prepared_input=prepared_input,
             )
             validate_scan_coordinate_mobility(scan_request.pairs, freeze, is_range=True)
             click.echo("[scan2d] --dry-run: input, charge/spin parity, and --scan-lists parse OK.")
@@ -587,6 +596,12 @@ def cli(
                 freeze_atoms_cli = _parse_freeze_atoms(freeze_atoms_text)
             except click.BadParameter:
                 raise
+            yaml_freeze_raw = (merged_yaml_cfg.get("geom") or {}).get("freeze_atoms") if isinstance(merged_yaml_cfg, dict) else None
+            reject_altloc_integer_indices(
+                prepared_input,
+                yaml_freeze_raw or freeze_atoms_cli,
+                option_name="--freeze-atoms / geom.freeze_atoms",
+            )
             if freeze_atoms_cli:
                 merge_freeze_atom_indices(geom_cfg, freeze_atoms_cli)
                 freeze = list(geom_cfg.get("freeze_atoms", []))
@@ -730,12 +745,20 @@ def cli(
                 d1_tag = distance_tag(d1_ref)
                 d2_tag = distance_tag(d2_ref)
 
+                try:
+                    E_pre_h = unbiased_energy_hartree(geom_outer, base_calc)
+                except Exception as e:
+                    click.echo(
+                        f"[reference] WARNING: failed to evaluate the unbiased "
+                        f"reference energy: {e}",
+                        err=True,
+                    )
+                    E_pre_h = float("nan")
+
                 preopt_xyz_path = grid_dir / f"preopt_i{d1_tag}_j{d2_tag}.xyz"
                 preopt_artifact_written = False
                 try:
-                    s = geom_outer.as_xyz()
-                    if not s.endswith("\n"):
-                        s += "\n"
+                    s = xyz_string_with_energy(geom_outer, energy=E_pre_h)
                     with open(preopt_xyz_path, "w") as f:
                         f.write(s)
                     preopt_artifact_written = True
@@ -754,16 +777,6 @@ def cli(
                         f"'{preopt_xyz_path.name}': {e}",
                         err=True,
                     )
-
-                try:
-                    E_pre_h = unbiased_energy_hartree(geom_outer, base_calc)
-                except Exception as e:
-                    click.echo(
-                        f"[reference] WARNING: failed to evaluate the unbiased "
-                        f"reference energy: {e}",
-                        err=True,
-                    )
-                    E_pre_h = float("nan")
 
                 records.append(
                     {
@@ -940,12 +953,10 @@ def cli(
                     )
                     xyz_path = grid_dir / f"{point_stem}.xyz"
                     _artifact_written = False
+                    xyz_block = xyz_string_with_energy(geom_inner, energy=E_h)
                     try:
-                        s = geom_inner.as_xyz()
-                        if not s.endswith("\n"):
-                            s += "\n"
                         with open(xyz_path, "w") as f:
-                            f.write(s)
+                            f.write(xyz_block)
                         _artifact_written = True
                         convert_xyz_like_outputs(
                             xyz_path,
@@ -962,10 +973,7 @@ def cli(
                         )
 
                     if dump and trj_blocks is not None:
-                        sblock = geom_inner.as_xyz()
-                        if not sblock.endswith("\n"):
-                            sblock += "\n"
-                        trj_blocks.append(sblock)
+                        trj_blocks.append(xyz_block)
 
                     coords_realized = np.asarray(geom_inner.coords3d, dtype=float)
                     d1_realized = coordinate_value(coords_realized, axis1, is_range=True)
@@ -1070,6 +1078,20 @@ def cli(
                 (final_dir / plot_name).unlink(missing_ok=True)
             d1_points = df["d1_A"].to_numpy(dtype=float)
             d2_points = df["d2_A"].to_numpy(dtype=float)
+            if kind1 == "dihedral":
+                d1_targets = (
+                    df["target_d1_A"].to_numpy(dtype=float)
+                    if "target_d1_A" in df.columns
+                    else None
+                )
+                d1_points = unwrap_dihedral_plot_values(d1_points, d1_targets)
+            if kind2 == "dihedral":
+                d2_targets = (
+                    df["target_d2_A"].to_numpy(dtype=float)
+                    if "target_d2_A" in df.columns
+                    else None
+                )
+                d2_points = unwrap_dihedral_plot_values(d2_points, d2_targets)
             z_points = df["energy_kcal"].to_numpy(dtype=float)
             mask = (
                 np.isfinite(d1_points)

@@ -30,11 +30,10 @@ from pdb2reaction.cli import cli as root_cli
 from pdb2reaction.workflows.tsopt import _build_rsirfo_kwargs
 
 
-def test_shipped_default_is_plateau_off() -> None:
-    """Sweep every config block, not just ``OPT_BASE_KW``: a derived block that
-    re-declared the key would reintroduce the default-on behavior for exactly
-    one optimizer."""
+def test_shipped_default_enables_plateau_only_for_ts() -> None:
+    """Only TS optimizer defaults enable the force-gated energy plateau stop."""
     seen = 0
+    ts_blocks = {"RSIRFO_KW", "LBFGS_TS_KW", "HESSIAN_DIMER_CLI_KW['lbfgs']"}
     for name, value in vars(defaults_mod).items():
         if not isinstance(value, dict):
             continue
@@ -44,7 +43,7 @@ def test_shipped_default_is_plateau_off() -> None:
             if "energy_plateau" not in cfg:
                 continue
             seen += 1
-            assert cfg["energy_plateau"] is False, cfg_name
+            assert cfg["energy_plateau"] is (cfg_name in ts_blocks), cfg_name
     assert seen >= 2, "no optimizer config block declares energy_plateau"
     assert defaults_mod.OPT_BASE_KW["energy_plateau"] is False
     assert defaults_mod.OPT_BASE_KW["energy_plateau_thresh"] == 1e-4
@@ -61,7 +60,7 @@ def test_bundled_optimizer_default_is_plateau_off() -> None:
 
 
 @pytest.mark.parametrize("command", ["opt", "tsopt", "all"])
-def test_toggle_is_exposed_with_default_off(command: str) -> None:
+def test_toggle_is_exposed_with_command_default(command: str) -> None:
     ctx = click.Context(root_cli)
     cmd = root_cli.get_command(ctx, command)
     params = {p.name: p for p in cmd.params if isinstance(p, click.Option)}
@@ -71,7 +70,7 @@ def test_toggle_is_exposed_with_default_off(command: str) -> None:
     assert toggle.opts == ["--stop-plateau"]
     assert toggle.secondary_opts == ["--no-stop-plateau"]
     assert toggle.is_bool_flag is True
-    assert toggle.default is False
+    assert toggle.default is (command == "tsopt")
 
     for name, type_name in (
         ("stop_plateau_thresh", "float"),

@@ -49,6 +49,7 @@ from pdb2reaction.core.utils import (
     format_elapsed,
     merge_freeze_atom_indices,
     prepare_input_structure,
+    reject_altloc_integer_indices,
     resolve_charge_spin,
     resolve_freeze_atoms,
     validate_charge_spin_for_prepared,
@@ -256,6 +257,11 @@ def cli(
         freeze_atoms_cli = _parse_freeze_atoms(freeze_atoms_text)
         if freeze_atoms_cli:
             merge_freeze_atom_indices(geom_cfg, freeze_atoms_cli)
+        reject_altloc_integer_indices(
+            prepared_inputs,
+            geom_cfg.get("freeze_atoms"),
+            option_name="--freeze-atoms / geom.freeze_atoms",
+        )
 
         resolved_charge, resolved_spin = resolve_charge_spin(
             prepared_inputs, charge=charge, spin=spin,

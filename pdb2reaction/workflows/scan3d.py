@@ -62,6 +62,7 @@ from pdb2reaction.core.utils import (
     axis_label_html,
     make_sopt_optimizer,
     unbiased_energy_hartree,
+    xyz_string_with_energy,
     values_from_bounds,
     pretty_block,
     emit_dry_run_complete,
@@ -82,6 +83,7 @@ from pdb2reaction.core.utils import (
     set_freeze_atoms_or_warn,
     _parse_freeze_atoms,
     merge_freeze_atom_indices,
+    reject_altloc_integer_indices,
     echo_resolved_device,
 )
 from pdb2reaction.workflows.scan_common import (
@@ -100,6 +102,8 @@ from pdb2reaction.domain.scan_coordinates import (
     coordinate_unit,
     coordinate_value,
     format_coordinate,
+    is_dihedral_axis_series,
+    unwrap_dihedral_plot_values,
 )
 from pdb2reaction.workflows.scan2d import _build_scan_context
 from pdb2reaction.workflows.scan import _dry_run_freeze_atoms
@@ -375,6 +379,12 @@ def cli(
             freeze_atoms_cli = _parse_freeze_atoms(freeze_atoms_text)
         except click.BadParameter:
             raise
+        yaml_freeze_raw = (merged_yaml_cfg.get("geom") or {}).get("freeze_atoms") if isinstance(merged_yaml_cfg, dict) else None
+        reject_altloc_integer_indices(
+            prepared_input,
+            yaml_freeze_raw or freeze_atoms_cli,
+            option_name="--freeze-atoms / geom.freeze_atoms",
+        )
         if freeze_atoms_cli:
             merge_freeze_atom_indices(geom_cfg, freeze_atoms_cli)
             freeze = list(geom_cfg.get("freeze_atoms", []))
@@ -534,12 +544,11 @@ def cli(
             preopt_tag_i = distance_tag(d1_ref)
             preopt_tag_j = distance_tag(d2_ref)
             preopt_tag_k = distance_tag(d3_ref)
+            E_pre_h = unbiased_energy_hartree(geom_outer, base_calc)
             preopt_xyz_path = grid_dir / f"preopt_i{preopt_tag_i}_j{preopt_tag_j}_k{preopt_tag_k}.xyz"
             preopt_artifact_written = False
             try:
-                s_pre = geom_outer.as_xyz()
-                if not s_pre.endswith("\n"):
-                    s_pre += "\n"
+                s_pre = xyz_string_with_energy(geom_outer, energy=E_pre_h)
                 with open(preopt_xyz_path, "w") as f:
                     f.write(s_pre)
                 preopt_artifact_written = True
@@ -556,7 +565,6 @@ def cli(
                 context=f"'{preopt_xyz_path.name}' to PDB/CIF/GJF",
             )
 
-            E_pre_h = unbiased_energy_hartree(geom_outer, base_calc)
             preopt_record = {
                 "i": -1,
                 "j": -1,
@@ -783,12 +791,10 @@ def cli(
                         )
                         xyz_path = grid_dir / f"{point_stem}.xyz"
                         _artifact_written = False
+                        xyz_block = xyz_string_with_energy(geom_inner, energy=E_h)
                         try:
-                            s = geom_inner.as_xyz()
-                            if not s.endswith("\n"):
-                                s += "\n"
                             with open(xyz_path, "w") as f:
-                                f.write(s)
+                                f.write(xyz_block)
                             _artifact_written = True
                         except Exception as e:
                             click.echo(f"[write] WARNING: failed to write {xyz_path.name}: {e}", err=True)
@@ -803,10 +809,7 @@ def cli(
                             )
 
                         if dump and trj_blocks is not None:
-                            sblock = geom_inner.as_xyz()
-                            if not sblock.endswith("\n"):
-                                sblock += "\n"
-                            trj_blocks.append(sblock)
+                            trj_blocks.append(xyz_block)
 
                         coords_realized = np.asarray(geom_inner.coords3d, dtype=float)
                         d1_realized = coordinate_value(coords_realized, axis1, is_range=True)
@@ -982,6 +985,41 @@ def cli(
             d1_points = df["d1_A"].to_numpy(dtype=float)
             d2_points = df["d2_A"].to_numpy(dtype=float)
             d3_points = df["d3_A"].to_numpy(dtype=float)
+            _axis_kinds3 = tuple(kinds) if csv_path is None else None
+            _unwrapped_axes = []
+            for _axis_idx, (_pts, _lbl) in enumerate(
+                (
+                    (d1_points, d1_label_csv),
+                    (d2_points, d2_label_csv),
+                    (d3_points, d3_label_csv),
+                ),
+                start=1,
+            ):
+                _tgt_col = (
+                    f"target_d{_axis_idx}_A"
+                    if f"target_d{_axis_idx}_A" in df.columns
+                    else (
+                        f"target_q{_axis_idx}"
+                        if f"target_q{_axis_idx}" in df.columns
+                        else None
+                    )
+                )
+                _tgts = df[_tgt_col].to_numpy(dtype=float) if _tgt_col else None
+                _unit_col = f"q{_axis_idx}_unit"
+                _unit_val = None
+                if _unit_col in df.columns:
+                    _non_null = df[_unit_col].dropna()
+                    if not _non_null.empty:
+                        _unit_val = str(_non_null.iloc[0])
+                _is_dih = (
+                    _axis_kinds3[_axis_idx - 1] == "dihedral"
+                    if _axis_kinds3 is not None
+                    else is_dihedral_axis_series(_lbl, _unit_val, _tgts)
+                )
+                _unwrapped_axes.append(
+                    unwrap_dihedral_plot_values(_pts, _tgts) if _is_dih else _pts
+                )
+            d1_points, d2_points, d3_points = _unwrapped_axes
             z_points = df["energy_kcal"].to_numpy(dtype=float)
 
             mask = (
@@ -1364,10 +1402,16 @@ def cli(
                     dimensions=3,
                     one_based=one_based,
                     atom_meta=scan_atom_meta,
+                    forbid_int_indices=prepared_input.has_altloc_removed,
+                    altloc_source=prepared_input.display_path,
                 )
                 if dry_run:
                     freeze = _dry_run_freeze_atoms(
-                        merged_yaml_cfg, prepared_input.source_path, freeze_links, freeze_atoms_text,
+                        merged_yaml_cfg,
+                        prepared_input.source_path,
+                        freeze_links,
+                        freeze_atoms_text,
+                        prepared_input=prepared_input,
                     )
                     validate_scan_coordinate_mobility(scan_request.pairs, freeze, is_range=True)
                     click.echo("[scan3d] --dry-run: input, charge/spin parity, and --scan-lists parse OK.")

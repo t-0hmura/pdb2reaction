@@ -68,6 +68,7 @@ from pdb2reaction.core.utils import (
     yaml_freeze_to_internal,
     _parse_freeze_atoms,
     merge_freeze_atom_indices,
+    reject_altloc_integer_indices,
     echo_resolved_device,
     emit_optimizer_terminal_status,
     optimizer_cycle_count,
@@ -132,6 +133,9 @@ def _parse_dist_freeze_args(
     raw_args: Sequence[str],
     one_based: bool,
     atom_meta: Optional[Sequence[Dict[str, Any]]],
+    *,
+    forbid_int_indices: bool = False,
+    altloc_source: Optional[Path] = None,
 ) -> List[Tuple[int, int, Optional[float]]]:
     """Parse all ``--distance-restraint`` arguments (inline literal or spec file).
 
@@ -148,12 +152,16 @@ def _parse_dist_freeze_args(
                 Path(raw),
                 one_based_default=one_based,
                 atom_meta=atom_meta,
+                forbid_int_indices=forbid_int_indices,
+                altloc_source=altloc_source,
             ))
         else:
             all_pairs.extend(parse_dist_freeze_list(
                 raw,
                 one_based=one_based,
                 atom_meta=atom_meta,
+                forbid_int_indices=forbid_int_indices,
+                altloc_source=altloc_source,
             ))
     return all_pairs
 
@@ -709,7 +717,11 @@ def cli(
                 pdb_atom_meta = load_pdb_atom_metadata(source_path)
 
             dist_freeze = _parse_dist_freeze_args(
-                dist_freeze_raw, one_based=bool(one_based), atom_meta=pdb_atom_meta,
+                dist_freeze_raw,
+                one_based=bool(one_based),
+                atom_meta=pdb_atom_meta,
+                forbid_int_indices=prepared_input.has_altloc_removed,
+                altloc_source=prepared_input.display_path,
             )
 
             geom_cfg = dict(GEOM_KW_DEFAULT)
@@ -838,6 +850,11 @@ def cli(
                 raise
             if freeze_atoms_cli:
                 merge_freeze_atom_indices(geom_cfg, freeze_atoms_cli)
+            reject_altloc_integer_indices(
+                prepared_input,
+                geom_cfg.get("freeze_atoms"),
+                option_name="--freeze-atoms / geom.freeze_atoms",
+            )
             # Normalize freeze_atoms and optionally add link-parent indices for PDB inputs
             resolve_freeze_atoms(geom_cfg, source_path, freeze_links)
             calc_cfg["freeze_atoms"] = list(geom_cfg.get("freeze_atoms", []))

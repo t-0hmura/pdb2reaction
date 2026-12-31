@@ -324,9 +324,6 @@ def test_serial_uma_batch_stays_on_cpu_for_fairchem_lazy_initialization():
     core.spin = 1
     core.task_name = "omol"
     core.precision = "fp32"
-    core._max_neigh = None
-    core._radius = None
-    core._r_edges = False
 
     batch = core._ase_to_batch(Atoms("H", positions=[[0.0, 0.0, 0.0]]))
 

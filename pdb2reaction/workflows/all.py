@@ -104,6 +104,7 @@ from pdb2reaction.core.utils import (
     optional_positive_int,
     merge_freeze_atom_groups,
     prepare_input_structure,
+    reject_altloc_integer_indices,
     normalize_freeze_atoms,
     yaml_freeze_to_internal,
     set_convert_file_enabled,
@@ -961,6 +962,8 @@ def _parse_scan_lists_literals(
     atom_meta: Optional[Sequence[Dict[str, Any]]] = None,
     *,
     one_based: bool = True,
+    forbid_int_indices: bool = False,
+    altloc_source: Optional[Path] = None,
 ) -> List[List[Tuple[Any, ...]]]:
     """Parse ``--scan-lists`` literals, interpreting them per ``one_based``.
 
@@ -975,6 +978,8 @@ def _parse_scan_lists_literals(
             atom_meta=atom_meta,
             option_name=f"--scan-lists #{idx_stage}",
             return_one_based=True,
+            forbid_int_indices=forbid_int_indices,
+            altloc_source=altloc_source,
         )
         if not tuples:
             raise click.BadParameter(
@@ -996,6 +1001,8 @@ def _convert_scan_lists_to_model_indices(
     *,
     one_based: bool = True,
     selection: str = "radius",
+    forbid_int_indices: bool = False,
+    altloc_source: Optional[Path] = None,
 ) -> List[List[Tuple[Any, ...]]]:
     """
     Convert user-provided atom indices (based on the full input PDB) to model indices.
@@ -1014,7 +1021,11 @@ def _convert_scan_lists_to_model_indices(
     )
     full_atom_meta = load_pdb_atom_metadata(full_input_pdb)
     stages = _parse_scan_lists_literals(
-        scan_lists_raw, atom_meta=full_atom_meta, one_based=one_based
+        scan_lists_raw,
+        atom_meta=full_atom_meta,
+        one_based=one_based,
+        forbid_int_indices=forbid_int_indices,
+        altloc_source=altloc_source,
     )
 
     mapping_context = _full_to_model_atom_index_context(full_input_pdb, model_pdb)
@@ -3487,6 +3498,7 @@ def _tsopt_continuation_decision(
     if reaction_mode_frequency is not None and not np.isfinite(reaction_mode_frequency):
         reaction_mode_frequency = None
 
+    stopped_on_energy_plateau = payload.get("stopped_on_energy_plateau") is True
     reaction_mode_overlap = payload.get("reaction_mode_overlap")
     reaction_mode_source = payload.get("reaction_mode_source")
     continue_irc = False
@@ -3495,7 +3507,7 @@ def _tsopt_continuation_decision(
     mode_fallback_reason = None
     if optimization_status != "converged":
         reason = f"ts_optimization_{optimization_status}"
-    elif skip_final_freq:
+    elif skip_final_freq and not stopped_on_energy_plateau:
         reason = "terminal_hessian_explicitly_skipped"
     elif hessian_status != "completed":
         reason = f"terminal_hessian_{hessian_status}"
@@ -3503,6 +3515,8 @@ def _tsopt_continuation_decision(
         reason = "imaginary_mode_count_unavailable"
     elif n_imaginary <= 0:
         reason = "no_imaginary_reaction_mode"
+    elif stopped_on_energy_plateau and n_imaginary != 1:
+        reason = "plateau_not_first_order_saddle"
     else:
         continue_irc = True
         # Preserve the frequency producer's classification and all counts.
@@ -3550,6 +3564,7 @@ def _tsopt_continuation_decision(
         "continue_irc": continue_irc,
         "reason": reason,
         "optimization_status": optimization_status,
+        **({"stopped_on_energy_plateau": True} if stopped_on_energy_plateau else {}),
         "saddle_validation": saddle_validation,
         "hessian_status": hessian_status,
         "hessian_error": payload.get("hessian_error"),
@@ -4937,11 +4952,11 @@ _ALL_PRIMARY_HELP_OPTIONS = frozenset(
     "--stop-plateau/--no-stop-plateau",
     "stop_plateau",
     default=False,
-    show_default=True,
+    show_default="enabled for TS, disabled for endpoints",
     help=(
-        "Stop when the energy stops changing while the convergence criteria are "
-        "still unmet, and report the run as stalled. It never signals "
-        "convergence; each stage's own cycle limit remains the real bound."
+        "Control the plateau stop in TS and endpoint optimization. "
+        "TS optimization requires both force criteria and verifies saddle order "
+        "with an exact terminal Hessian."
     ),
 )
 @click.option(
@@ -5633,6 +5648,11 @@ def cli(
         prepared_all_inputs.append(prepared)
         session.resources.own_cleanup(prepared)
     input_paths = tuple(prepared.source_path for prepared in prepared_all_inputs)
+    reject_altloc_integer_indices(
+        prepared_all_inputs,
+        _FREEZE_ATOMS_YAML,
+        option_name="--freeze-atoms / geom.freeze_atoms",
+    )
     for user_path, prepared in zip(user_input_paths, prepared_all_inputs):
         if prepared.source_path != user_path:
             _echo(
@@ -6188,6 +6208,8 @@ def cli(
                         True if scan_one_based is None else bool(scan_one_based)
                     ),
                     selection=selection,
+                    forbid_int_indices=prepared_all_inputs[0].has_altloc_removed,
+                    altloc_source=prepared_all_inputs[0].display_path,
                 )
             _cs = _ex.get("charge_summary", {}) if isinstance(_ex, dict) else {}
             _q_total_raw = _cs.get("total_charge", None)
@@ -7121,6 +7143,16 @@ def cli(
                 "right_energy_hartree": float(eR_raw),
                 "tie_rule": "on equal energy (eL == eR) the left endpoint is the reactant",
             }
+            if (
+                flipped
+                and plot_enabled()
+                and isinstance(irc_trj_path, Path)
+                and irc_trj_path.is_file()
+                and isinstance(irc_plot_path, Path)
+            ):
+                _merge_irc_trajectories_to_single_plot(
+                    [(irc_trj_path, True)], irc_plot_path
+                )
         else:
             # _irc_and_match already oriented left/right to the MEP endpoints;
             # ``reverse_irc`` records that the IRC direction was swapped.
@@ -8431,6 +8463,8 @@ def cli(
                 scan_lists_raw,
                 atom_meta=scan_atom_meta,
                 one_based=scan_one_based_effective,
+                forbid_int_indices=prepared_all_inputs[0].has_altloc_removed,
+                altloc_source=prepared_all_inputs[0].display_path,
             )
         else:
             scan_input_pdb = Path(model_outputs[0]).resolve()
@@ -8441,6 +8475,8 @@ def cli(
                 scan_input_pdb,
                 one_based=scan_one_based_effective,
                 selection=selection,
+                forbid_int_indices=prepared_all_inputs[0].has_altloc_removed,
+                altloc_source=prepared_all_inputs[0].display_path,
             )
             _echo_detail(
                 "[all] Remapped --scan-lists indices from the full PDB to the active site model ordering."

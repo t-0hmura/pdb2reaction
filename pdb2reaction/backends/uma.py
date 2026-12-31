@@ -96,12 +96,64 @@ def _check_uma_precision(precision: Any) -> str:
     return value
 
 
+_UMA_SET_FIELDS = frozenset({
+    "predict_untrained_forces",
+    "predict_untrained_stress",
+    "predict_untrained_hessian",
+})
+
+
+def _normalize_uma_inference_settings_overrides(
+    overrides: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Validate and normalize user YAML overrides for FAIR-Chem InferenceSettings."""
+    if overrides is None:
+        return {}
+    if not isinstance(overrides, dict):
+        raise BackendError(
+            "calc.uma_inference_settings must be a mapping of FAIR-Chem "
+            f"InferenceSettings fields, got {type(overrides).__name__}."
+        )
+    fields = getattr(_UMAInferenceSettings, "__dataclass_fields__", None)
+    if fields:
+        unknown = sorted(set(overrides) - set(fields))
+        if unknown:
+            valid = ", ".join(sorted(fields))
+            raise BackendError(
+                f"Unknown FAIR-Chem InferenceSettings field(s) in "
+                f"calc.uma_inference_settings: {', '.join(unknown)}. "
+                f"Valid fields: {valid}."
+            )
+    normalized: Dict[str, Any] = {}
+    for key, value in overrides.items():
+        if key in _UMA_SET_FIELDS and isinstance(value, (list, tuple, set, frozenset)):
+            normalized[key] = set(value)
+        else:
+            normalized[key] = value
+    return normalized
+
+
+def _normalize_uma_predictor_overrides(
+    overrides: Optional[Dict[str, Any]],
+) -> Optional[Dict[str, Any]]:
+    """Validate optional FAIR-Chem predictor config overrides (Hydra dict)."""
+    if overrides is None:
+        return None
+    if not isinstance(overrides, dict):
+        raise BackendError(
+            "calc.uma_overrides must be a mapping of FAIR-Chem predictor overrides, "
+            f"got {type(overrides).__name__}."
+        )
+    return dict(overrides)
+
+
 def _uma_inference_settings(
     precision: str,
     *,
     analytical_hessian: bool,
     parallel: bool,
     compile_model: bool = False,
+    uma_inference_settings: Optional[Dict[str, Any]] = None,
 ):
     """Explicit FAIR-Chem InferenceSettings for a UMA precision token.
 
@@ -118,15 +170,19 @@ def _uma_inference_settings(
 
     The analytical Hessian needs a double backward that the compiled model does
     not support, so that route keeps FAIR-Chem's defaults, uncompiled, at every
-    precision.
+    precision. Any key in ``uma_inference_settings`` overrides the corresponding
+    FAIR-Chem ``InferenceSettings`` field.
     """
+    user_overrides = _normalize_uma_inference_settings_overrides(uma_inference_settings)
     tf32 = precision == "tf32"
     if analytical_hessian:
-        return _UMAInferenceSettings(
+        kwargs: Dict[str, Any] = dict(
             tf32=tf32,
             compile=False,
             base_precision_dtype="float64" if precision == "fp64" else "float32",
         )
+        kwargs.update(user_overrides)
+        return _UMAInferenceSettings(**kwargs)
     kwargs = dict(
         tf32=tf32,
         activation_checkpointing=False,
@@ -140,6 +196,7 @@ def _uma_inference_settings(
     if tf32 and not parallel and "nitro" in getattr(_UMAInferenceSettings, "__dataclass_fields__", {}):
         kwargs["nitro"] = True
         kwargs["compile"] = False
+    kwargs.update(user_overrides)
     return _UMAInferenceSettings(**kwargs)
 
 
@@ -220,13 +277,16 @@ def _local_uma_checkpoint(model: str) -> Optional[_LocalUMACheckpoint]:
     return _LocalUMACheckpoint(str(checkpoint), **references)
 
 
-def _uma_serial_predictor(model: str, *, device: str, settings: Any) -> Any:
+def _uma_serial_predictor(
+    model: str, *, device: str, settings: Any, overrides: Optional[Dict[str, Any]] = None
+) -> Any:
     """The in-process UMA predictor (workers=1), from PDB2REACTION_MODEL_DIR when
     the checkpoint is there and from FAIR-Chem's download otherwise."""
+    extra = {"overrides": overrides} if overrides is not None else {}
     local = _local_uma_checkpoint(model)
     if local is None:
         return pretrained_mlip.get_predict_unit(
-            model, device=device, workers=1, inference_settings=settings
+            model, device=device, workers=1, inference_settings=settings, **extra
         )
     if load_predict_unit is None:
         raise ImportError(
@@ -242,14 +302,22 @@ def _uma_serial_predictor(model: str, *, device: str, settings: Any) -> Any:
         device=device,
         atom_refs=local.atom_refs,
         form_elem_refs=None if form_elem_refs is None else form_elem_refs["refs"],
+        **extra,
     )
 
 
 def _uma_parallel_predictor(
-    model: str, *, device: str, settings: Any, workers: int, workers_per_node: int
+    model: str,
+    *,
+    device: str,
+    settings: Any,
+    workers: int,
+    workers_per_node: int,
+    overrides: Optional[Dict[str, Any]] = None,
 ) -> Any:
     """The Ray-backed UMA predictor (workers > 1), from PDB2REACTION_MODEL_DIR when
     the checkpoint is there and from FAIR-Chem's download otherwise."""
+    extra = {"overrides": overrides} if overrides is not None else {}
     local = _local_uma_checkpoint(model)
     if local is None:
         path = pretrained_mlip.pretrained_checkpoint_path_from_name(model)
@@ -265,6 +333,7 @@ def _uma_parallel_predictor(
         form_elem_refs=form_elem_refs,
         num_workers=workers,
         num_workers_per_node=workers_per_node,
+        **extra,
     )
 
 
@@ -278,18 +347,21 @@ def _uma_reference_energies(model: str, reference_type: str):
     return pretrained_mlip.get_reference_energies(model, reference_type=reference_type)
 
 
-def _verify_uma_precision(predictor: Any, precision: str) -> None:
+def _verify_uma_precision(
+    predictor: Any, precision: str, *, expected_tf32: Optional[bool] = None
+) -> None:
     """Fail if the loaded predictor does not run the requested matmul mode."""
     settings = getattr(predictor, "inference_settings", None)
     if settings is None:
         return
     loaded = bool(getattr(settings, "tf32", False))
-    if loaded != (precision == "tf32"):
+    target_tf32 = (precision == "tf32") if expected_tf32 is None else bool(expected_tf32)
+    if loaded != target_tf32:
         raise BackendError(
             f"UMA was loaded with tf32={loaded}, but --precision {precision} was "
             "requested; the run would not have the requested precision."
         )
-    if precision == "fp32":
+    if precision == "fp32" and not target_tf32:
         warnings.filterwarnings("ignore", message=_TF32_HINT, category=UserWarning)
 
 
@@ -387,12 +459,11 @@ class UMAcore:
         device: str = "auto",
         workers: int = 1,
         workers_per_node: int = 1,
-        max_neigh: Optional[int] = None,
-        radius: Optional[float] = None,
-        r_edges: bool = False,
         precision: str = "fp32",
         analytical_hessian: bool = False,
         compile_model: bool = False,
+        uma_inference_settings: Optional[Dict[str, Any]] = None,
+        uma_overrides: Optional[Dict[str, Any]] = None,
     ):
         if device == "auto":
             device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -409,11 +480,13 @@ class UMAcore:
         # base inference and can change TSopt + Hessian numerics non-trivially;
         # tf32 trades matmul precision for speed (opt-in only).
         self.precision = _check_uma_precision(precision)
-        uma_inference_settings = _uma_inference_settings(
+        predictor_overrides = _normalize_uma_predictor_overrides(uma_overrides)
+        uma_settings = _uma_inference_settings(
             self.precision,
             analytical_hessian=analytical_hessian,
             parallel=self.parallel_predict,
             compile_model=compile_model,
+            uma_inference_settings=uma_inference_settings,
         )
 
         self._AtomicData = AtomicData
@@ -429,15 +502,23 @@ class UMAcore:
             self.predict = _uma_parallel_predictor(
                 model,
                 device=self.device_str,
-                settings=uma_inference_settings,
+                settings=uma_settings,
                 workers=self.workers,
                 workers_per_node=self.workers_per_node,
+                overrides=predictor_overrides,
             )
         else:
             self.predict = _uma_serial_predictor(
-                model, device=self.device_str, settings=uma_inference_settings
+                model,
+                device=self.device_str,
+                settings=uma_settings,
+                overrides=predictor_overrides,
             )
-        _verify_uma_precision(self.predict, self.precision)
+        _verify_uma_precision(
+            self.predict,
+            self.precision,
+            expected_tf32=bool(getattr(uma_settings, "tf32", self.precision == "tf32")),
+        )
 
         self.has_torch_model = hasattr(self.predict, "model") and isinstance(
             getattr(self.predict, "model", None), nn.Module
@@ -452,9 +533,6 @@ class UMAcore:
         self.charge = charge
         self.spin = spin
         self.task_name = task_name
-        self._max_neigh = max_neigh
-        self._radius = radius
-        self._r_edges = r_edges
 
     @property
     def compiled(self) -> bool:
@@ -471,13 +549,10 @@ class UMAcore:
 
     def _atomic_data(self, atoms: Atoms):
         backbone = self._model_backbone()
-        default_max_neigh = getattr(backbone, "max_neighbors", None) if backbone is not None else None
-        default_radius = getattr(backbone, "cutoff", None) if backbone is not None else None
-        if default_radius is None:
-            default_radius = 6.0
-        max_neigh = self._max_neigh if self._max_neigh is not None else default_max_neigh
-        radius = self._radius if self._radius is not None else default_radius
-        r_edges = self._r_edges
+        max_neigh = getattr(backbone, "max_neighbors", None) if backbone is not None else None
+        radius = getattr(backbone, "cutoff", None) if backbone is not None else None
+        if radius is None:
+            radius = 6.0
 
         atoms.info.update({"charge": self.charge, "spin": self.spin if self.task_name == "omol" else 0})
         # When the inference path uses fp64, hand AtomicData the matching
@@ -497,7 +572,7 @@ class UMAcore:
             atoms,
             max_neigh=max_neigh,
             radius=radius,
-            r_edges=r_edges,
+            r_edges=False,
             target_dtype=target_dtype,
             r_data_keys=["spin", "charge"],
         )
@@ -598,11 +673,10 @@ class UMACalculator(MLIPCalculator):
         task_name: str = "omol",
         workers: int = 1,
         workers_per_node: int = 1,
-        max_neigh: Optional[int] = None,
-        radius: Optional[float] = None,
-        r_edges: bool = False,
         precision: str = "fp32",
         compile_model: CompileRequest = False,
+        uma_inference_settings: Optional[Dict[str, Any]] = None,
+        uma_overrides: Optional[Dict[str, Any]] = None,
         out_hess_torch: bool = True,
         print_vram: bool = True,
         # Base class parameters
@@ -654,12 +728,11 @@ class UMACalculator(MLIPCalculator):
             device=device,
             workers=worker_count,
             workers_per_node=worker_count_per_node,
-            max_neigh=max_neigh,
-            radius=radius,
-            r_edges=r_edges,
             precision=precision,
             analytical_hessian=(mode == "Analytical"),
             compile_model=compile_on,
+            uma_inference_settings=uma_inference_settings,
+            uma_overrides=uma_overrides,
         )
         self.out_hess_torch = out_hess_torch
         self.print_vram = bool(print_vram)
@@ -1019,6 +1092,8 @@ class UMAASECalculator(FAIRChemCalculator):
         workers_per_node: int = 1,
         precision: str = "fp32",
         compile_model: CompileRequest = False,
+        uma_inference_settings: Optional[Dict[str, Any]] = None,
+        uma_overrides: Optional[Dict[str, Any]] = None,
     ):
         if device == "auto":
             device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -1028,15 +1103,17 @@ class UMAASECalculator(FAIRChemCalculator):
         )
 
         precision = _check_uma_precision(precision)
+        predictor_overrides = _normalize_uma_predictor_overrides(uma_overrides)
         compile_on = resolve_compile(
             compile_model, backend="uma", device=device, analytical_hessian=False,
             uma_tf32_single_worker=(precision == "tf32" and num_workers == 1),
         )
-        uma_inference_settings = _uma_inference_settings(
+        uma_settings = _uma_inference_settings(
             precision,
             analytical_hessian=False,
             parallel=num_workers > 1,
             compile_model=compile_on,
+            uma_inference_settings=uma_inference_settings,
         )
 
         if num_workers > 1:
@@ -1048,15 +1125,31 @@ class UMAASECalculator(FAIRChemCalculator):
             predictor = _uma_parallel_predictor(
                 model,
                 device=device,
-                settings=uma_inference_settings,
+                settings=uma_settings,
                 workers=num_workers,
                 workers_per_node=num_workers_per_node,
+                overrides=predictor_overrides,
             )
         else:
             predictor = _uma_serial_predictor(
-                model, device=device, settings=uma_inference_settings
+                model,
+                device=device,
+                settings=uma_settings,
+                overrides=predictor_overrides,
             )
-        _verify_uma_precision(predictor, precision)
+        expected_tf32 = (
+            bool(uma_settings.tf32)
+            if uma_inference_settings and "tf32" in uma_inference_settings
+            else None
+        )
+        if expected_tf32 is None:
+            _verify_uma_precision(predictor, precision)
+        else:
+            _verify_uma_precision(
+                predictor,
+                precision,
+                expected_tf32=expected_tf32,
+            )
         task_name = str(task_name)
         super().__init__(predictor, task_name=task_name)
         if task_name != "omol":

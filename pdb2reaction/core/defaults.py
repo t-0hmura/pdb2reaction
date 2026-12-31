@@ -60,9 +60,8 @@ CALC_KW_DEFAULT: Dict[str, Any] = {
     "model": DEFAULT_UMA_MODEL,
     "task_name": "omol",
     "device": "auto",
-    "max_neigh": None,
-    "radius": None,
-    "r_edges": False,
+    "uma_inference_settings": None,
+    "uma_overrides": None,
     "workers": 1,
     "workers_per_node": 1,
     # "auto" (resolve per backend: uma/aimnet2 fp32, orb/mace fp64 — see
@@ -172,8 +171,8 @@ OPT_BASE_KW: Dict[str, Any] = {
     "overachieve_factor": 0.0,
     "check_eigval_structure": False,
     # Opt-in: an energy plateau is a wasted-cycle heuristic, not physics.
-    # It never signals convergence; when enabled it reports `stalled`.
-    # `max_cycles` remains the real bound. CLI: --stop-plateau.
+    # Ordinary minimizations report `stalled` on an opt-in energy plateau.
+    # TS optimizers enable a force-gated plateau stop in their own defaults.
     "energy_plateau": False,
     "energy_plateau_thresh": 1e-4,
     "energy_plateau_window": 50,
@@ -491,6 +490,9 @@ HESSIAN_DIMER_KW: Dict[str, Any] = {
 
 LBFGS_TS_KW: Dict[str, Any] = {
     **LBFGS_KW,
+    # Stop on a plateau only after both force criteria pass. TSOPT then
+    # verifies saddle order with the exact terminal Hessian.
+    "energy_plateau": True,
     "thresh": "baker",
     # A dimer follows an effective saddle-search force; physical energy need
     # not decrease monotonically along that trajectory.
@@ -531,6 +533,9 @@ _RFO_ONLY_KEYS = {
 
 RSIRFO_KW: Dict[str, Any] = {
     **{k: v for k, v in RFO_KW.items() if k not in _RFO_ONLY_KEYS},
+    # Stop on a plateau only after both force criteria pass. TSOPT then
+    # verifies saddle order with the exact terminal Hessian.
+    "energy_plateau": True,
     "thresh": "baker",
     "check_eigval_structure": False,
     "trust_max": 0.10,

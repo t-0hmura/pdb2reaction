@@ -785,13 +785,11 @@ def test_exact_saddle_does_not_override_never_threshold(tmp_path) -> None:
     assert converged is False
 
 
-def test_energy_plateau_with_exact_saddle_but_failed_force_stalls(
+def test_energy_plateau_with_exact_saddle_but_failed_force_keeps_running(
     tmp_path,
 ) -> None:
-    # Required curvature is present (a verified first-order saddle at these
-    # exact coordinates) and the energy is flat over the window, but the
-    # configured current force/step criteria fail: this is a stalled outcome,
-    # never a converged saddle.
+    # Even a flat window with a verified saddle does not override either force
+    # threshold on a TS optimizer (energy_plateau_requires_forces=True).
     geom, opt = _ts_optimizer(
         tmp_path, 0.0, energy_plateau=True, energy_plateau_window=3
     )
@@ -808,9 +806,9 @@ def test_energy_plateau_with_exact_saddle_but_failed_force_stalls(
     converged, conv_info = opt.check_convergence()
 
     assert converged is False
-    assert opt.is_stalled is True
-    assert opt.termination_status == "stalled"
-    assert "energy plateau" in opt.stop_reason
+    assert opt.is_stalled is False
+    assert opt.termination_status == "not_converged"
+    assert not opt.stop_requested
     assert not bool(conv_info.max_force_converged)
 
 
@@ -824,7 +822,7 @@ def test_energy_plateau_provisional_check_does_not_stall_ts_optimizer(
     )
     opt.cur_cycle = 3
     opt.last_cycle = 0
-    opt.forces = [np.full(3, 1.0)]
+    opt.forces = [np.zeros(3)]
     opt.energies = [0.0, 0.0, 0.0]
     opt.steps = [np.full(3, 1.0)]
     opt.ts_mode_eigvals = np.array([-4.0])

@@ -40,6 +40,7 @@ from pdb2reaction.core.utils import (
     cli_param_overridden,
     optional_positive_int,
     yaml_freeze_to_internal,
+    reject_altloc_integer_indices,
 )
 from pdb2reaction.cli.decorators import load_merged_yaml_cfg, _write_error_json
 from pdb2reaction.core.defaults import GEOM_KW_DEFAULT, OUT_DIR_DFT
@@ -644,6 +645,11 @@ def cli(
                 freeze_atoms = [item.strip() for item in freeze_atoms.split(",") if item.strip()]
             if freeze_atoms is not None:
                 geom_cfg["freeze_atoms"] = yaml_freeze_to_internal(freeze_atoms)
+            reject_altloc_integer_indices(
+                prepared_input,
+                geom_cfg.get("freeze_atoms"),
+                option_name="geom.freeze_atoms",
+            )
 
             if cli_param_overridden(ctx, "conv_tol"):
                 dft_cfg["conv_tol"] = float(conv_tol)

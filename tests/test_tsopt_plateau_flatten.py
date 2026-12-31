@@ -36,15 +36,17 @@ def get_calculator(**_kwargs):
 def test_flatten_runs_after_a_plateau_stop(tmp_path, monkeypatch, with_reference):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "calc.py").write_text(POTENTIAL)
-    # x is the reaction mode, y an extra imaginary mode with minima at y = +-1.12.
+    # x is the reaction mode, y an extra imaginary mode (near (0,0,0) forces are
+    # already below gau_vtight while y is a 2nd-order saddle so the force-gated
+    # plateau fires with n_imag=2 and hands off to the flatten loop).
     (tmp_path / "in.xyz").write_text(
-        "4\n\nC 3.0 0.0 0.0\nC 0.0 3.0 0.0\nC 0.0 0.0 3.0\nH 0.01 0.02 0.01\n")
+        "4\n\nC 3.0 0.0 0.0\nC 0.0 3.0 0.0\nC 0.0 0.0 3.0\nH 1e-8 1e-6 1e-8\n")
     reference = np.zeros(12)
     reference[9] = 1.0
     np.save("ref.npy", reference)
     result = CliRunner().invoke(tsopt.cli, [
         "-i", "in.xyz", "--calc-file", "calc.py", "-q", "0", "-m", "2", "--freeze-atoms", "1,2,3",
-        "--flatten", "--stop-plateau", "--stop-plateau-window", "3", "--thresh", "gau_vtight",
+        "--flatten", "--stop-plateau", "--stop-plateau-window", "3", "--thresh", "baker",
         "--max-cycles", "120", "--out-json", "-o", "out", *(["--ref-mode", "ref.npy"] if with_reference else [])])
     assert "starting RSIRFO flatten loop" in result.output, result.output
     assert "target mode sign never determined" not in result.output

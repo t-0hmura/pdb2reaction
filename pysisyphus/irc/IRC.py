@@ -258,9 +258,25 @@ class IRC:
         Atoms at rest lower the RMS but not the largest component, so the RMS
         alone can pass on a steep part of the path of a large system.
         """
+        active_grad = np.asarray(self.active_gradient(), dtype=float)
+        max_grad = float(np.abs(active_grad).max()) if active_grad.size else 0.0
         return bool(
             rms_grad <= self.rms_grad_thresh
-            and np.abs(self.active_gradient()).max() <= self.max_grad_thresh
+            and max_grad <= self.max_grad_thresh
+        )
+
+    def _past_inflection_reached(self, rms_grad):
+        """Whether the active gradient has left the flat TS neighborhood.
+
+        Checks both the active RMS gradient and the largest active gradient
+        component against their respective thresholds so stationary spectator
+        atoms cannot dilute the RMS below threshold in large systems.
+        """
+        active_grad = np.asarray(self.active_gradient(), dtype=float)
+        max_grad = float(np.abs(active_grad).max()) if active_grad.size else 0.0
+        return bool(
+            rms_grad >= self.rms_grad_thresh
+            or max_grad >= self.max_grad_thresh
         )
 
     def _gradient_converged(self, rms_grad):
@@ -882,9 +898,9 @@ class IRC:
 
             # Only update once
             if not self.past_inflection:
-                self.past_inflection = rms_grad >= self.rms_grad_thresh
+                self.past_inflection = self._past_inflection_reached(rms_grad)
                 _ = "" if self.past_inflection else "not yet"
-                self.log(f"(rms(grad) > threshold) {_} fullfilled!")
+                self.log(f"(grad >= threshold) {_} fullfilled!")
 
             irc_length = np.linalg.norm(self.irc_mw_coords[0] - self.irc_mw_coords[-1])
             dE = self.irc_energies[-1] - self.irc_energies[-2]
@@ -917,12 +933,24 @@ class IRC:
                 last_energy, this_energy
             )
             self.energy_converged = abs(last_energy - this_energy) <= self.energy_thresh
-            # Numerical/integration failure has unconditional priority, and an
-            # ordinary-mode energy rise outranks physical convergence; otherwise
-            # the same macrostep could be reported as converged.
+            # Non-finite evaluations already broke out above. When the predictor
+            # stops early on a flat region, an accepted geometry with no energy
+            # rise that already satisfies gradient convergence (and optional
+            # positive-definiteness) counts as converged instead of a stop error.
             energy_increase_msg = self._energy_increase_stop_message()
             if self.integration_stop_requested:
-                break_msg = self.integration_stop_reason
+                if (
+                    not energy_increase_msg
+                    and self._gradient_converged(rms_grad)
+                    and (
+                        not self.require_pos_def_hessian
+                        or self._exact_endpoint_is_pos_def()
+                    )
+                ):
+                    break_msg = "rms(grad) converged!"
+                    self.converged = True
+                else:
+                    break_msg = self.integration_stop_reason
             elif energy_increase_msg:
                 break_msg = energy_increase_msg
             elif self._gradient_converged(rms_grad):

@@ -75,6 +75,7 @@ from pdb2reaction.core.utils import (
     yaml_freeze_to_internal,
     _parse_freeze_atoms,
     merge_freeze_atom_indices,
+    reject_altloc_integer_indices,
     echo_resolved_device,
     is_scan_spec_file,
     _load_scan_spec_root,
@@ -197,12 +198,19 @@ def _assemble_bidirectional_trajectory(
     return [*reversed(first_pass), center_frame, *second_pass]
 
 
-def _dry_run_freeze_atoms(yaml_cfg, source_path, freeze_links, freeze_atoms_text):
+def _dry_run_freeze_atoms(
+    yaml_cfg, source_path, freeze_links, freeze_atoms_text, prepared_input=None,
+):
     geom_cfg = dict(GEOM_KW_DEFAULT)
     apply_yaml_overrides(yaml_cfg, [(geom_cfg, (("geom",),))])
     if geom_cfg.get("freeze_atoms"):
         geom_cfg["freeze_atoms"] = yaml_freeze_to_internal(geom_cfg["freeze_atoms"])
     merge_freeze_atom_indices(geom_cfg, _parse_freeze_atoms(freeze_atoms_text))
+    reject_altloc_integer_indices(
+        prepared_input,
+        geom_cfg.get("freeze_atoms"),
+        option_name="--freeze-atoms / geom.freeze_atoms",
+    )
     return resolve_freeze_atoms(geom_cfg, source_path, freeze_links)
 
 
@@ -413,7 +421,11 @@ def cli(
             distance_targets = True
         if target_mode or distance_targets or (spec_root is not None and "stages" in spec_root):
             scan_request = parse_staged_scan_request(
-                cli_scan_values, one_based=one_based, atom_meta=pdb_atom_meta,
+                cli_scan_values,
+                one_based=one_based,
+                atom_meta=pdb_atom_meta,
+                forbid_int_indices=prepared_input.has_altloc_removed,
+                altloc_source=prepared_input.display_path,
             )
         else:
             range_stages: list[tuple[tuple[Any, ...], ...]] = []
@@ -428,6 +440,8 @@ def cli(
                         Path(raw), expected_len=expected_len,
                         one_based_default=one_based, atom_meta=pdb_atom_meta,
                         option_name="--scan-lists",
+                        forbid_int_indices=prepared_input.has_altloc_removed,
+                        altloc_source=prepared_input.display_path,
                     )
                     low_stage = tuple((*coordinate_atoms(entry, is_range=True), float(entry[-2])) for entry in parsed)
                     high_stage = tuple((*coordinate_atoms(entry, is_range=True), float(entry[-1])) for entry in parsed)
@@ -445,6 +459,8 @@ def cli(
                 parsed, _ = parse_scan_list_quads_checked(
                     raw, expected_len=len(obj), one_based=one_based,
                     atom_meta=pdb_atom_meta, option_name=f"--scan-lists #{value_index}",
+                    forbid_int_indices=prepared_input.has_altloc_removed,
+                    altloc_source=prepared_input.display_path,
                 )
                 low_stage = tuple((*coordinate_atoms(entry, is_range=True), float(entry[-2])) for entry in parsed)
                 high_stage = tuple((*coordinate_atoms(entry, is_range=True), float(entry[-1])) for entry in parsed)
@@ -460,7 +476,11 @@ def cli(
             )
         if dry_run:
             freeze = _dry_run_freeze_atoms(
-                merged_yaml_cfg, source_path, freeze_links, freeze_atoms_text,
+                merged_yaml_cfg,
+                source_path,
+                freeze_links,
+                freeze_atoms_text,
+                prepared_input=prepared_input,
             )
             for index, stage in enumerate(scan_request.stages, start=1):
                 validate_scan_coordinate_mobility(stage, freeze, stage=index)
@@ -552,6 +572,11 @@ def cli(
                 raise
             if freeze_atoms_cli:
                 merge_freeze_atom_indices(geom_cfg, freeze_atoms_cli)
+            reject_altloc_integer_indices(
+                prepared_input,
+                geom_cfg.get("freeze_atoms"),
+                option_name="--freeze-atoms / geom.freeze_atoms",
+            )
             # Resolve freeze list before logging so printed config matches runtime.
             freeze = resolve_freeze_atoms(geom_cfg, source_path, freeze_links)
             calc_cfg["freeze_atoms"] = list(geom_cfg.get("freeze_atoms", []))

@@ -286,7 +286,7 @@ def test_gaussian_bohr_output_retains_template_units(tmp_path):
     xyz.write_text(f"1\n\nH 0 0 {2.5 * BOHR2ANG}\n")
     convert_xyz_to_gjf(xyz, parse_gjf_template(template), output)
     assert "# HF Units=Bohr" in output.read_text()
-    assert "2.50000" in output.read_text()
+    assert "2.500000" in output.read_text()
 
 
 @pytest.mark.parametrize("input_kind", ["xyz", "pdb"])

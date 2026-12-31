@@ -42,7 +42,7 @@ def test_dropped_calc_keys_are_reported(monkeypatch, capsys) -> None:
 
     monkeypatch.setattr(backends_mod, "_import_cls", lambda backend, key: _Calculator)
 
-    backends_mod.create_calculator("orb", nonexistent_knob=1, radius=6.0)
+    backends_mod.create_calculator("orb", nonexistent_knob=1, uma_inference_settings=None)
 
     assert "nonexistent_knob" not in built[0]
     err = capsys.readouterr().err
@@ -64,11 +64,10 @@ def test_unusable_calc_keys_are_reported_but_seeded_defaults_are_not() -> None:
 
     # The measured seeded noise: UMA accepts these, the others do not.
     noise = {
-        "max_neigh": 30,
         "print_vram": True,
-        "r_edges": True,
-        "radius": 6.0,
         "task_name": "omol",
+        "uma_inference_settings": None,
+        "uma_overrides": None,
         "workers": 1,
         "workers_per_node": 1,
     }

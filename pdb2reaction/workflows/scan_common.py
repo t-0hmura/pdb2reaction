@@ -101,6 +101,8 @@ def parse_staged_scan_request(
     one_based: bool,
     atom_meta: Sequence[dict[str, Any]],
     option_name: str = "--scan-lists",
+    forbid_int_indices: bool = False,
+    altloc_source: Path | None = None,
 ) -> StagedScanRequest:
     """Parse one complete staged request before dry-run or execution branches."""
 
@@ -126,6 +128,8 @@ def parse_staged_scan_request(
             atom_meta=atom_meta,
             option_name=option_name,
             return_bidirectional_markers=True,
+            forbid_int_indices=forbid_int_indices,
+            altloc_source=altloc_source,
         )
         snapshot_before.update(snapshot_before_spec)
         reset_before.update(reset_before_spec)
@@ -138,6 +142,8 @@ def parse_staged_scan_request(
                 one_based=scan_one_based,
                 atom_meta=atom_meta,
                 option_name=f"{option_name} #{value_index}",
+                forbid_int_indices=forbid_int_indices,
+                altloc_source=altloc_source,
             )
             stages.append(parsed)
 
@@ -158,6 +164,8 @@ def parse_grid_scan_request(
     one_based: bool,
     atom_meta: Sequence[dict[str, Any]],
     option_name: str = "--scan-lists",
+    forbid_int_indices: bool = False,
+    altloc_source: Path | None = None,
 ) -> GridScanRequest:
     """Parse one literal or YAML/JSON grid request exactly once."""
 
@@ -174,6 +182,8 @@ def parse_grid_scan_request(
             one_based_default=one_based,
             atom_meta=atom_meta,
             option_name=option_name,
+            forbid_int_indices=forbid_int_indices,
+            altloc_source=altloc_source,
         )
         source = f"{option_name} ({spec_path})"
     else:
@@ -183,6 +193,8 @@ def parse_grid_scan_request(
             one_based=scan_one_based,
             atom_meta=atom_meta,
             option_name=option_name,
+            forbid_int_indices=forbid_int_indices,
+            altloc_source=altloc_source,
         )
     return GridScanRequest(
         pairs=tuple(parsed),

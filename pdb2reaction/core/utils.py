@@ -870,7 +870,7 @@ def xyz_string_with_energy(geom: Any, energy: Optional[float] = None) -> str:
     s = geom.as_xyz()
     lines = s.splitlines()
     if energy is not None and len(lines) >= 2 and lines[0].strip().isdigit():
-        lines[1] = f"{energy:.12f}"
+        lines[1] = f"{energy:.12f}" if math.isfinite(float(energy)) else ""
         s = "\n".join(lines)
     if not s.endswith("\n"):
         s += "\n"
@@ -1849,7 +1849,7 @@ def _format_like(template: str, value: float) -> str:
     elif any(ch in stripped for ch in "eEdD"):
         mantissa = stripped.replace("d", "e").replace("D", "E")
         mantissa_only, _, _ = mantissa.partition("E")
-        decimals = _count_decimals(mantissa_only)
+        decimals = max(6, _count_decimals(mantissa_only))
         formatted = f"{value:.{decimals}E}"
         if "d" in template:
             formatted = formatted.replace("E", "d")
@@ -1858,7 +1858,7 @@ def _format_like(template: str, value: float) -> str:
         elif "e" in template:
             formatted = formatted.replace("E", "e")
     else:
-        decimals = _count_decimals(stripped)
+        decimals = max(6, _count_decimals(stripped))
         formatted = f"{value:.{decimals}f}"
     if len(formatted) < width:
         formatted = formatted.rjust(width)
@@ -2074,6 +2074,7 @@ class PreparedInputStructure:
     structure_template: Optional[CoordinateTemplate] = None
     _tmp_geom_path: Optional[Path] = None
     _normalized_structures: List[Tuple[Path, Path]] = field(default_factory=list)
+    altloc_removed_count: int = 0
 
     @property
     def is_gjf(self) -> bool:
@@ -2085,6 +2086,10 @@ class PreparedInputStructure:
             self.original_path is not None
             and self.original_path.suffix.lower() in CIF_SUFFIXES
         )
+
+    @property
+    def has_altloc_removed(self) -> bool:
+        return int(self.altloc_removed_count) > 0
 
     @property
     def display_path(self) -> Path:
@@ -2250,6 +2255,7 @@ def _prepare_altloc_pdb(
                 original_path=original_path,
                 structure_template=structure_template,
                 _normalized_structures=[(internal, norm_dir), (resolved, tmp_dir)],
+                altloc_removed_count=int(removed),
             )
     except BaseException:
         shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -2259,6 +2265,7 @@ def _prepare_altloc_pdb(
         geom_path=resolved,
         original_path=original_path,
         _normalized_structures=[(resolved, tmp_dir)],
+        altloc_removed_count=int(removed),
     )
 
 
@@ -2306,6 +2313,7 @@ def _prepare_first_model_pdb(path: Path) -> PreparedInputStructure:
                 geom_path=internal,
                 structure_template=structure_template,
                 _normalized_structures=[(internal, norm_dir)],
+                altloc_removed_count=int(getattr(structure_template, "altloc_removed_count", 0)),
             )
         else:
             prepared = PreparedInputStructure(source_path=first, geom_path=first)
@@ -2363,6 +2371,7 @@ def _prepare_input_structure(path: Path) -> PreparedInputStructure:
             geom_path=path,
             original_path=registered_template.source_path,
             structure_template=registered_template,
+            altloc_removed_count=int(getattr(registered_template, "altloc_removed_count", 0)),
         )
     if suffix == ".pdb" and pdb_model_count(path) > 1:
         return _prepare_first_model_pdb(path)
@@ -2376,6 +2385,7 @@ def _prepare_input_structure(path: Path) -> PreparedInputStructure:
             original_path=path.resolve(),
             structure_template=structure_template,
             _normalized_structures=[(internal, tmp_dir)],
+            altloc_removed_count=int(getattr(structure_template, "altloc_removed_count", 0)),
         )
     if suffix != ".gjf":
         return PreparedInputStructure(source_path=path, geom_path=path, original_path=path)
@@ -3208,6 +3218,35 @@ def axis_label_html(label: str) -> str:
     return label
 
 
+def reject_altloc_integer_indices(
+    prepared_inputs: Optional[PreparedInputStructure | Sequence[PreparedInputStructure]],
+    indices: Optional[Sequence[Any]],
+    *,
+    option_name: str,
+    allow_selector_hint: bool = False,
+) -> None:
+    """Reject integer atom-index specifications when altloc conformer removal shifted atom numbering."""
+    if not prepared_inputs or not indices:
+        return
+    if isinstance(prepared_inputs, PreparedInputStructure):
+        items: Sequence[PreparedInputStructure] = (prepared_inputs,)
+    else:
+        items = prepared_inputs
+    for prepared in items:
+        if getattr(prepared, "has_altloc_removed", False):
+            hint = (
+                " Run 'pdb2reaction fix-altloc' first and re-run with the cleaned PDB, "
+                "or specify atoms by residue/atom selector (e.g., 'A:SER:123:OG')."
+                if allow_selector_hint
+                else " Run 'pdb2reaction fix-altloc' first and re-run with the cleaned PDB."
+            )
+            raise click.BadParameter(
+                f"{option_name} uses integer atom indices, which are not allowed for PDB input "
+                f"'{prepared.display_path}' containing alternate locations "
+                f"({prepared.altloc_removed_count} atom record(s) removed; atom order shifts).{hint}"
+            )
+
+
 def parse_scan_list_quads_checked(
     raw: str,
     *,
@@ -3215,6 +3254,8 @@ def parse_scan_list_quads_checked(
     one_based: bool,
     atom_meta: Optional[Sequence[Dict[str, Any]]],
     option_name: str,
+    forbid_int_indices: bool = False,
+    altloc_source: Optional[Path] = None,
 ) -> Tuple[List[Tuple[int, int, float, float]], List[Tuple[Any, Any, float, float]]]:
     parsed, raw_pairs = parse_scan_list_quads(
         raw,
@@ -3222,6 +3263,8 @@ def parse_scan_list_quads_checked(
         one_based=one_based,
         atom_meta=atom_meta,
         option_name=option_name,
+        forbid_int_indices=forbid_int_indices,
+        altloc_source=altloc_source,
     )
     return parsed, raw_pairs
 
@@ -3233,6 +3276,8 @@ def parse_scan_list_triples(
     atom_meta: Optional[Sequence[Dict[str, Any]]],
     option_name: str,
     return_one_based: bool = False,
+    forbid_int_indices: bool = False,
+    altloc_source: Optional[Path] = None,
 ) -> Tuple[List[Tuple[Any, ...]], List[Tuple[Any, ...]]]:
     """Parse distance, angle, or dihedral target tuples."""
     try:
@@ -3249,13 +3294,27 @@ def parse_scan_list_triples(
         canonical_axis_key, coordinate_atoms, coordinate_kind,
         parse_coordinate_entry,
     )
+    _resolve = (
+        (
+            lambda value, *, one_based, atom_meta, context: resolve_scan_index(
+                value,
+                one_based=one_based,
+                atom_meta=atom_meta,
+                context=context,
+                forbid_int_indices=forbid_int_indices,
+                altloc_source=altloc_source,
+            )
+        )
+        if forbid_int_indices
+        else resolve_scan_index
+    )
     parsed: list[tuple[Any, ...]] = []
     seen_axes: set[tuple[str, tuple[int, ...]]] = set()
     for entry_idx, t in enumerate(obj, start=1):
         entry = parse_coordinate_entry(
             t, is_range=False, one_based=one_based, atom_meta=atom_meta,
             context=f"{option_name} entry {entry_idx}",
-            resolve_index=resolve_scan_index,
+            resolve_index=_resolve,
         )
         kind = coordinate_kind(entry)
         atoms = coordinate_atoms(entry)
@@ -3278,6 +3337,8 @@ def parse_dist_freeze_list(
     one_based: bool,
     atom_meta: Optional[Sequence[Dict[str, Any]]],
     option_name: str = "--distance-restraint",
+    forbid_int_indices: bool = False,
+    altloc_source: Optional[Path] = None,
 ) -> List[Tuple[int, int, Optional[float]]]:
     """Parse distance-restraint entries: ``(i,j)`` or ``(i,j,target_A)``.
 
@@ -3307,10 +3368,14 @@ def parse_dist_freeze_list(
         i = resolve_scan_index(
             t[0], one_based=one_based, atom_meta=atom_meta,
             context=f"{option_name} entry {entry_idx} (i)",
+            forbid_int_indices=forbid_int_indices,
+            altloc_source=altloc_source,
         )
         j = resolve_scan_index(
             t[1], one_based=one_based, atom_meta=atom_meta,
             context=f"{option_name} entry {entry_idx} (j)",
+            forbid_int_indices=forbid_int_indices,
+            altloc_source=altloc_source,
         )
         if i == j:
             raise click.BadParameter(
@@ -3343,6 +3408,8 @@ def parse_dist_freeze_spec(
     one_based_default: bool,
     atom_meta: Optional[Sequence[Dict[str, Any]]],
     option_name: str = "--distance-restraint",
+    forbid_int_indices: bool = False,
+    altloc_source: Optional[Path] = None,
 ) -> List[Tuple[int, int, Optional[float]]]:
     """Parse a YAML/JSON dist-freeze spec file.
 
@@ -3372,6 +3439,8 @@ def parse_dist_freeze_spec(
         one_based=one_based,
         atom_meta=atom_meta,
         option_name=f"{option_name} {key}",
+        forbid_int_indices=forbid_int_indices,
+        altloc_source=altloc_source,
     )
 
 
@@ -3532,9 +3601,19 @@ def resolve_scan_index(
     one_based: bool,
     atom_meta: Optional[Sequence[Dict[str, Any]]],
     context: str,
+    forbid_int_indices: bool = False,
+    altloc_source: Optional[Path] = None,
 ) -> int:
     """Resolve an index or atom-spec string for scan lists with consistent errors."""
     if isinstance(value, Integral):
+        if forbid_int_indices:
+            src_label = f" '{altloc_source}'" if altloc_source is not None else ""
+            raise click.BadParameter(
+                f"{context} uses an integer atom index ({int(value)}), which is not allowed for "
+                f"PDB input{src_label} containing alternate locations because removing alternate "
+                "conformers shifts atom order. Run 'pdb2reaction fix-altloc' first and re-run "
+                "with the cleaned PDB, or specify atoms by residue/atom selector (e.g., 'A:SER:123:OG')."
+            )
         idx_val = int(value)
         if one_based:
             idx_val -= 1
@@ -3571,6 +3650,8 @@ def parse_scan_list_quads(
     one_based: bool,
     atom_meta: Optional[Sequence[Dict[str, Any]]],
     option_name: str,
+    forbid_int_indices: bool = False,
+    altloc_source: Optional[Path] = None,
 ) -> Tuple[List[Tuple[Any, ...]], List[Tuple[Any, ...]]]:
     """Parse distance, angle, or dihedral range tuples into 0-based indices."""
     try:
@@ -3586,13 +3667,27 @@ def parse_scan_list_quads(
         canonical_axis_key, coordinate_atoms, coordinate_kind,
         parse_coordinate_entry,
     )
+    _resolve = (
+        (
+            lambda value, *, one_based, atom_meta, context: resolve_scan_index(
+                value,
+                one_based=one_based,
+                atom_meta=atom_meta,
+                context=context,
+                forbid_int_indices=forbid_int_indices,
+                altloc_source=altloc_source,
+            )
+        )
+        if forbid_int_indices
+        else resolve_scan_index
+    )
     parsed: List[Tuple[Any, ...]] = []
     seen_axes: set[tuple[str, tuple[int, ...]]] = set()
     for entry_idx, q in enumerate(obj, start=1):
         entry = parse_coordinate_entry(
             q, is_range=True, one_based=one_based, atom_meta=atom_meta,
             context=f"{option_name} entry {entry_idx}",
-            resolve_index=resolve_scan_index,
+            resolve_index=_resolve,
         )
         kind = coordinate_kind(entry, is_range=True)
         atoms = coordinate_atoms(entry, is_range=True)
@@ -3688,6 +3783,8 @@ def parse_scan_spec_stages(
     atom_meta: Optional[_Sequence[Dict[str, Any]]],
     option_name: str = "--scan-lists",
     return_bidirectional_markers: bool = False,
+    forbid_int_indices: bool = False,
+    altloc_source: Optional[Path] = None,
 ) -> Any:
     """Parse staged distance targets and internal-coordinate ranges."""
     spec_cfg = _load_scan_spec_root(spec_path, option_name=option_name)
@@ -3716,6 +3813,8 @@ def parse_scan_spec_stages(
             parsed, _ = parse_scan_list_triples(
                 repr(list(stage_raw)), one_based=one_based, atom_meta=atom_meta,
                 option_name=f"{option_name} {stages_key}[{stage_idx}]",
+                forbid_int_indices=forbid_int_indices,
+                altloc_source=altloc_source,
             )
             stages.append(parsed)
             continue
@@ -3724,6 +3823,8 @@ def parse_scan_spec_stages(
                 parsed_target, _ = parse_scan_list_triples(
                     repr([entry]), one_based=one_based, atom_meta=atom_meta,
                     option_name=f"{option_name} {stages_key}[{stage_idx}] entry {entry_idx}",
+                    forbid_int_indices=forbid_int_indices,
+                    altloc_source=altloc_source,
                 )
                 stages.append(parsed_target)
                 continue
@@ -3736,6 +3837,8 @@ def parse_scan_spec_stages(
                 repr([entry]), expected_len=1, one_based=one_based,
                 atom_meta=atom_meta,
                 option_name=f"{option_name} {stages_key}[{stage_idx}] entry {entry_idx}",
+                forbid_int_indices=forbid_int_indices,
+                altloc_source=altloc_source,
             )
             parsed_entry = parsed_range[0]
             atoms = tuple(parsed_entry[:-2])
@@ -3761,6 +3864,8 @@ def parse_scan_spec_quads(
     one_based_default: bool,
     atom_meta: Optional[_Sequence[Dict[str, Any]]],
     option_name: str = "--scan-lists",
+    forbid_int_indices: bool = False,
+    altloc_source: Optional[Path] = None,
 ) -> Tuple[List[Tuple[Any, ...]], List[Tuple[Any, ...]], bool]:
     """Parse 2D/3D scan spec into 0-based coordinate ranges."""
     spec_cfg = _load_scan_spec_root(spec_path, option_name=option_name)
@@ -3779,6 +3884,8 @@ def parse_scan_spec_quads(
         one_based=one_based,
         atom_meta=atom_meta,
         option_name=f"{option_name} {pairs_key}",
+        forbid_int_indices=forbid_int_indices,
+        altloc_source=altloc_source,
     )
     return parsed, raw_pairs, one_based
 
@@ -4022,6 +4129,7 @@ def write_result_json(
     elapsed_seconds: Optional[float] = None,
     filename: str = "result.json",
     also_write_summary_json: bool = True,
+    backup_existing_summary: bool = False,
 ) -> Path:
     """Write a machine-readable result.json for a subcommand.
 
@@ -4108,7 +4216,16 @@ def write_result_json(
     dest = Path(out_dir) / filename
     mirrors: tuple[Path, ...] = ()
     if also_write_summary_json and Path(filename).name != "summary.json":
-        mirrors = (Path(out_dir) / "summary.json",)
+        summary_path = Path(out_dir) / "summary.json"
+        if backup_existing_summary and summary_path.is_file():
+            backup_path = Path(out_dir) / "summary.json.bk"
+            shutil.copy2(summary_path, backup_path)
+            click.echo(
+                f"[{command}] WARNING: Existing '{summary_path}' backed up to "
+                f"'{backup_path}' and overwritten.",
+                err=True,
+            )
+        mirrors = (summary_path,)
     return commit_json(dest, data, mirrors=mirrors)
 
 

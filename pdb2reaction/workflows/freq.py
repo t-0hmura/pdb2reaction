@@ -68,6 +68,7 @@ from pdb2reaction.core.utils import (
     yaml_freeze_to_internal,
     _parse_freeze_atoms,
     merge_freeze_atom_indices,
+    reject_altloc_integer_indices,
     echo_resolved_device,
 )
 from pdb2reaction.cli.common_options import add_ml_charge_spin_options, add_precision_option, add_compile_option, add_backend_model_option, add_calc_file_option, add_deterministic_option, add_allow_charge_mult_mismatch_option, add_dft_calculator_options, add_solvent_xtb_cmd_option, apply_solvent_xtb_cmd_override
@@ -756,6 +757,11 @@ def cli(
         raise
     if freeze_atoms_cli:
         merge_freeze_atom_indices(geom_cfg, freeze_atoms_cli)
+    reject_altloc_integer_indices(
+        prepared_input,
+        geom_cfg.get("freeze_atoms"),
+        option_name="--freeze-atoms / geom.freeze_atoms",
+    )
     # Normalize freeze_atoms and optionally add link-parent indices for PDB inputs
     resolve_freeze_atoms(geom_cfg, source_path, freeze_links, on_error="warn")
 

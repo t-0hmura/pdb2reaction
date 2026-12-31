@@ -88,6 +88,7 @@ from pdb2reaction.core.utils import (
     yaml_freeze_to_internal,
     _parse_freeze_atoms,
     merge_freeze_atom_indices,
+    reject_altloc_integer_indices,
     echo_resolved_device,
     PreparedInputStructure,
     emit_optimizer_terminal_status,
@@ -918,7 +919,7 @@ def _matching_optimizer_mode_index(optimizer, freqs_cm, projection_info, cutoff_
     """Return an optimizer index only in the terminal basis used to select it."""
     source = projection_info.get("source")
     if source != "optimizer_terminal_exact_phva" and not (
-        source == "tsopt_exact" and getattr(optimizer, "is_stalled", False)
+        source == "tsopt_exact" and getattr(optimizer, "stopped_on_energy_plateau", False)
     ):
         return None
     if getattr(optimizer, "_last_exact_target_mode_is_negative", None) is False:
@@ -1414,8 +1415,9 @@ class HessianDimer:
         # result.json status reflects whether the TS-opt actually converged.
         self.is_converged = False
 
-        # Stall state of the last optimization loop; a stall is never converged.
+        # Dimer plateaus require a separate exact saddle-order verdict.
         self.is_stalled = False
+        self.stopped_on_energy_plateau = False
         self.stop_reason = ""
         # Why a requested flatten loop stopped early or never ran (result.json).
         self.flatten_skip_reason: Optional[str] = None
@@ -1615,23 +1617,26 @@ class HessianDimer:
         # LBFGS kwargs: enforce thresh/max_cycles/out_dir/dump; allow others
         lbfgs_kwargs = _force_ts_reject_uphill_off(self.lbfgs_kwargs)
         lbfgs_kwargs["line_search"] = False
+        # The loose prepass cannot certify a stop at the final force thresholds.
+        plateau_enabled = (
+            bool(lbfgs_kwargs.get("energy_plateau")) and threshold == self.thresh
+        )
         lbfgs_kwargs.update({
             "max_cycles": n_steps,
             "thresh": threshold,
             "out_dir": str(self.out_dir),
             "dump": self.dump,
+            "energy_plateau": plateau_enabled,
         })
-        if lbfgs_kwargs.get("energy_plateau"):
-            opt = _DimerPlateauLBFGS(self.geom, **lbfgs_kwargs)
+        opt = LBFGS(self.geom, **lbfgs_kwargs)
+        opt.energy_plateau_requires_forces = True
+        if plateau_enabled:
             opt.energy_plateau_history = self._plateau_history
-            opt.run()
-            if opt.energy_plateau_window > 1:
-                self._plateau_history = (self._plateau_history + opt.energies)[
-                    -(opt.energy_plateau_window - 1):
-                ]
-        else:
-            opt = LBFGS(self.geom, **lbfgs_kwargs)
-            opt.run()
+        opt.run()
+        if plateau_enabled and opt.energy_plateau_window > 1:
+            self._plateau_history = (self._plateau_history + opt.energies)[
+                -(opt.energy_plateau_window - 1):
+            ]
         steps = opt.cur_cycle + 1
         converged = opt.is_converged
         direction = getattr(dimer, "N", None)
@@ -1651,6 +1656,9 @@ class HessianDimer:
         # Propagate an energy-plateau stall from the child LBFGS.
         if getattr(opt, "is_stalled", False):
             self.is_stalled = True
+            self.stopped_on_energy_plateau = bool(
+                getattr(opt, "stopped_on_energy_plateau", False)
+            )
             self.stop_reason = getattr(opt, "stop_reason", "") or self.stop_reason
         self.geom.set_calculator(None)
 
@@ -1696,6 +1704,7 @@ class HessianDimer:
         zero_step_converged = False
         loop_converged = False
         self.is_stalled = False
+        self.stopped_on_energy_plateau = False
         self.stop_reason = ""
         self._plateau_history = []
         while True:
@@ -2589,12 +2598,11 @@ def _validate_reference_mode_optimizer(
 @click.option(
     "--stop-plateau/--no-stop-plateau",
     "stop_plateau",
-    default=False,
+    default=RSIRFO_KW["energy_plateau"],
     show_default=True,
     help=(
-        "Stop when the energy stops changing while the convergence criteria are "
-        "still unmet, and report the run as stalled. It never signals "
-        "convergence; --max-cycles remains the real bound."
+        "Stop a flat-energy TS optimization when both force criteria pass. "
+        "An exact terminal Hessian verifies whether there is one imaginary mode."
     ),
 )
 @click.option(
@@ -2877,6 +2885,11 @@ def cli(
             raise
         if freeze_atoms_cli:
             merge_freeze_atom_indices(geom_cfg, freeze_atoms_cli)
+        reject_altloc_integer_indices(
+            prepared_input,
+            geom_cfg.get("freeze_atoms"),
+            option_name="--freeze-atoms / geom.freeze_atoms",
+        )
         # Normalize freeze_atoms and optionally add link-parent indices for PDB inputs
         resolve_freeze_atoms(geom_cfg, source_path, freeze_links)
 
@@ -3460,7 +3473,8 @@ def cli(
                     freqs_local, modes_local = _calc_freqs_and_modes(raw_hessian)
                     match_mode = getattr(current_optimizer, "record_plateau_target_mode", None)
                     if match_mode and (
-                        geometry.internal is not None or getattr(current_optimizer, "is_stalled", False)
+                        geometry.internal is not None
+                        or getattr(current_optimizer, "stopped_on_energy_plateau", False)
                     ):
                         # A plateau stop has no exact check of its own; name the
                         # reaction mode here so that --flatten can keep it.
@@ -3735,7 +3749,13 @@ def cli(
                             else float("inf")
                         )
                         return (
-                            0 if getattr(branch_optimizer, "is_converged", False) else 1,
+                            0 if (
+                                getattr(branch_optimizer, "is_converged", False)
+                                or (
+                                    getattr(branch_optimizer, "stopped_on_energy_plateau", False)
+                                    and result["n_imag"] == 1
+                                )
+                            ) else 1,
                             0 if target_negative else 1,
                             (
                                 abs(int(result["n_imag"]) - 1)
@@ -4274,8 +4294,36 @@ def cli(
                 _terminal_saddle_verified = bool(_hessian_saddle_verified)
                 _terminal_n_negative = _n_negative_modes
 
+            stopped_on_energy_plateau = bool(
+                getattr(_terminal_optimizer, "stopped_on_energy_plateau", False)
+            )
+            if (
+                stopped_on_energy_plateau
+                and _terminal_hessian_ready
+                and _terminal_n_imaginary == 1
+            ):
+                _tsopt_result_data["status"] = "converged"
+                _tsopt_result_data["optimization_status"] = "converged"
+                emit(
+                    "[tsopt] Accepted the force-converged plateau after exact saddle validation.",
+                    narrative=True,
+                )
+            elif (
+                getattr(_terminal_optimizer, "is_stalled", False)
+                and not stopped_on_energy_plateau
+            ):
+                _terminal_saddle_verified = False
+                _tsopt_result_data["saddle_order_verified"] = False
+            if stopped_on_energy_plateau:
+                _tsopt_result_data["stopped_on_energy_plateau"] = True
+
             _terminal_numerically_converged = bool(
                 getattr(_terminal_optimizer, "is_converged", False)
+                or (
+                    stopped_on_energy_plateau
+                    and _terminal_hessian_ready
+                    and _terminal_n_imaginary == 1
+                )
             )
             _tsopt_failed = (
                 not _terminal_numerically_converged

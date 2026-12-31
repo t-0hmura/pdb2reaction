@@ -76,6 +76,7 @@ from pdb2reaction.core.utils import (
     yaml_freeze_to_internal,
     _parse_freeze_atoms,
     merge_freeze_atom_indices,
+    reject_altloc_integer_indices,
     echo_resolved_device,
     lossless_int,
     optional_positive_int,
@@ -1163,6 +1164,11 @@ def cli(
             raise
         if freeze_atoms_cli:
             merge_freeze_atom_indices(geom_cfg, freeze_atoms_cli)
+        reject_altloc_integer_indices(
+            prepared_inputs,
+            geom_cfg.get("freeze_atoms"),
+            option_name="--freeze-atoms / geom.freeze_atoms",
+        )
 
         # Use external Kabsch alignment; keep internal align disabled.
         stopt_cfg["align"] = False

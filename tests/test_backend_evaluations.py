@@ -15,7 +15,6 @@ def test_uma_task_spin(task, spin):
     backend = UMAcore.__new__(UMAcore)
     backend.task_name = task
     backend.charge, backend.spin, backend.precision = 0, 3, "fp32"
-    backend._max_neigh, backend._radius, backend._r_edges = None, None, False
     backend._model_backbone = lambda: None
     backend._AtomicData = SimpleNamespace(
         from_ase=lambda atoms, **kwargs: SimpleNamespace(spin=atoms.info["spin"])
