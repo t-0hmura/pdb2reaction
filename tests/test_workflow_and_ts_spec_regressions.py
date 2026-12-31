@@ -684,7 +684,8 @@ def test_p2r_plateau_unified_with_mlmm():
 # ---------------------------------------------------------------------------
 # UMA unused args removed + uma_inference_settings / uma_overrides YAML
 # ---------------------------------------------------------------------------
-def test_uma_removed_unused_args_and_yaml_passthrough():
+def test_uma_removed_unused_args_and_yaml_passthrough(monkeypatch):
+    from dataclasses import dataclass, field
     from pdb2reaction.core.defaults import UMA_CALC_KW
 
     for removed in ("max_neigh", "radius", "r_edges"):
@@ -693,13 +694,25 @@ def test_uma_removed_unused_args_and_yaml_passthrough():
     assert "uma_overrides" in UMA_CALC_KW
 
     pytest.importorskip("fairchem.core")
+    from pdb2reaction.backends import uma as uma_mod
     from pdb2reaction.backends.base import BackendError
-    from pdb2reaction.backends.uma import (
-        _normalize_uma_predictor_overrides,
-        _uma_inference_settings,
-    )
 
-    settings = _uma_inference_settings(
+    if uma_mod._UMAInferenceSettings is None:
+        @dataclass
+        class _FakeInferenceSettings:
+            tf32: bool = False
+            activation_checkpointing: bool = False
+            merge_mole: bool = True
+            compile: bool = False
+            external_graph_gen: bool = False
+            internal_graph_gen_version: int = 2
+            base_precision_dtype: str = "float32"
+            max_atoms: int | None = None
+            predict_untrained_forces: set[str] = field(default_factory=set)
+
+        monkeypatch.setattr(uma_mod, "_UMAInferenceSettings", _FakeInferenceSettings)
+
+    settings = uma_mod._uma_inference_settings(
         "fp32",
         analytical_hessian=False,
         parallel=False,
@@ -709,19 +722,19 @@ def test_uma_removed_unused_args_and_yaml_passthrough():
     assert settings.predict_untrained_forces == {"omol"}
 
     with pytest.raises((ValueError, BackendError), match="uma_inference_settings"):
-        _uma_inference_settings(
+        uma_mod._uma_inference_settings(
             "fp32",
             analytical_hessian=False,
             parallel=False,
             uma_inference_settings={"nonexistent_flag": True},
         )
 
-    assert _normalize_uma_predictor_overrides(None) is None
-    assert _normalize_uma_predictor_overrides({"backbone": {"cutoff": 6.0}}) == {
+    assert uma_mod._normalize_uma_predictor_overrides(None) is None
+    assert uma_mod._normalize_uma_predictor_overrides({"backbone": {"cutoff": 6.0}}) == {
         "backbone": {"cutoff": 6.0}
     }
     with pytest.raises((ValueError, BackendError), match="uma_overrides must be a mapping"):
-        _normalize_uma_predictor_overrides(["bad"])
+        uma_mod._normalize_uma_predictor_overrides(["bad"])
 
 
 # ---------------------------------------------------------------------------

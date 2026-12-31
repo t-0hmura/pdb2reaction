@@ -173,6 +173,10 @@ def _uma_inference_settings(
     precision. Any key in ``uma_inference_settings`` overrides the corresponding
     FAIR-Chem ``InferenceSettings`` field.
     """
+    if _UMAInferenceSettings is None:
+        raise BackendError(
+            "UMA requires fairchem.core.units.mlip_unit.api.inference.InferenceSettings."
+        )
     user_overrides = _normalize_uma_inference_settings_overrides(uma_inference_settings)
     tf32 = precision == "tf32"
     if analytical_hessian:
