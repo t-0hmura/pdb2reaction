@@ -148,7 +148,7 @@ First check the TS candidate: a successful TS optimization gives one imaginary m
 - **Cause**: MLIP force noise and flatness can keep a force threshold out of reach; the level depends on the backend, model, precision, system, and hardware.
 - **Fix**: inspect the final geometry and the forces, then rerun:
   - Loosen the convergence preset with `--thresh gau_loose`. The defaults are `gau` for `opt` and [`baker`](tsopt.md#how-it-works) for `tsopt`.
-  - To end such a run early instead of at `--max-cycles`, add `--stop-plateau`. The run then stops as `stalled` (**not converged**) once the energy range over the last `--stop-plateau-window` steps (default 50) falls below `--stop-plateau-thresh` (default `1×10⁻⁴ au`).
+  - To end `opt` or the endpoint optimizations of `all` early instead of at `--max-cycles`, add `--stop-plateau`. The run then stops as `stalled` (**not converged**) once the energy range over the last `--stop-plateau-window` steps (default 50) falls below `--stop-plateau-thresh` (default `1×10⁻⁴ au`). TS optimization stops on a plateau by default, but only after both force criteria are met, so a TS optimization whose forces stay above the threshold still runs to `--max-cycles`.
 
 (troubleshooting-ts)=
 ### TS optimization does not converge / multiple imaginary modes remain

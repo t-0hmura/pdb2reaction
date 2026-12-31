@@ -41,7 +41,7 @@ The `[tsopt]` verdict line tells how the run ended:
 | `[tsopt] Converged (n_imag=1).` | First-order saddle. Check that the mode moves the reacting atoms, then run IRC |
 | `[tsopt] WARNING: Higher-order stationary point (n_imag=N, …)` | Converged with extra imaginary modes; not yet a TS |
 | `[tsopt] No imaginary mode detected. …` | Converged toward a minimum |
-| `[tsopt] ERROR: Not converged (plateau stop, n_imag=N).` | Stopped on an energy plateau (`--stop-plateau`). Not converged, but the Hessian is always computed and n_imag reported |
+| `[tsopt] ERROR: Not converged (plateau stop, n_imag=N).` | Stopped on a force-converged energy plateau (`--stop-plateau`, on by default for TS) with n_imag ≠ 1; when n_imag = 1 it is accepted as converged (`[tsopt] Converged (n_imag=1).`) |
 | `[tsopt] ERROR: Not converged.` | Stopped without converging, usually at `--max-cycles`. No Hessian is computed, so n_imag is not reported |
 | `[tsopt] Converged; terminal PHVA is unavailable.` | `--skip-final-freq` (post-convergence frequency analysis skipped) or a failed final Hessian. Neither case reports `n_imag`. RS-P-RFO/RS-I-RFO/TRIM still run the optimizer's saddle check when `rsirfo.verify_saddle` is on (the default). |
 

@@ -142,7 +142,7 @@ IPOPT/MUMPS が並列版 BLIS を使う環境では、入れ子の並列化で�
 - **原因**：MLIP の力のノイズや平坦さで、力の閾値に届かないことがあります。その程度はバックエンド、モデル、精度、系、ハードウェアで変わります。
 - **対処**：final geometry と力を確かめてから、次の方法で再実行してください。
   - 収束の基準を `--thresh gau_loose` に緩めます。デフォルトは `opt` では `gau`、`tsopt` では [`baker`](tsopt.md#処理の仕組みと計算仕様) です。
-  - `--max-cycles` まで続けずに早く止めたいときは、`--stop-plateau` を付けます。直近 `--stop-plateau-window`（デフォルト 50）ステップのエネルギーの幅が `--stop-plateau-thresh`（デフォルト `1×10⁻⁴ au`）を下回ると、`stalled`（**未収束**）として止まります。
+  - `opt` や `all` の端点最適化を `--max-cycles` より早く止めたいときは、`--stop-plateau` を付けます。直近 `--stop-plateau-window`（デフォルト 50）ステップのエネルギーの幅が `--stop-plateau-thresh`（デフォルト `1×10⁻⁴ au`）を下回ると、`stalled`（**未収束**）として止まります。TS 最適化ではデフォルトで有効ですが、力の最大値と RMS の条件を満たした後だけ止まるため、力が閾値を上回り続ける場合は `--max-cycles` まで走ります。
 
 (ja-troubleshooting-ts)=
 ### TS 最適化が収束しない・虚振動が複数残る

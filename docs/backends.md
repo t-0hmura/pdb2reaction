@@ -412,7 +412,8 @@ solvent keys, are listed in [YAML Reference › calc](yaml-reference.md#calc).
 | `task_name` | Task tag recorded in UMA batches. | `"omol"` |
 | `device` | "cuda", "cpu", or automatic selection. | `"auto"` |
 | `workers` / `workers_per_node` | Parallel UMA predictors (UMA backend; ORB / MACE / AIMNet2 ignore them with a warning). | `1` / `1` |
-| `max_neigh`, `radius`, `r_edges` | Optional overrides for UMA neighborhood construction. | `None`, `None`, `False` |
+| `uma_inference_settings` | Optional dict overriding fields of `fairchem.core`'s `InferenceSettings` for UMA. | _None_ |
+| `uma_overrides` | Optional dict passed as `overrides` to UMA `get_predict_unit` / `load_predict_unit`. | _None_ |
 | `freeze_atoms` | List of 0-based atom indices for the direct Python API (CLI/YAML are 1-based). | _None_ |
 | `hessian_calc_mode` | "Analytical" or "FiniteDifference" for Hessian evaluation. | `"FiniteDifference"` |
 | `return_partial_hessian` | Return the Hessian of the movable atoms only instead of the full matrix. | `True` |

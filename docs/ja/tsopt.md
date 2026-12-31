@@ -63,7 +63,7 @@ pdb2reaction tsopt -i ts_cand.pdb -q 0 -m 1 --read-hess ts_cand_hess.npy --out-d
 
 1. **構造の読み込みと境界の固定**: {ref}`電荷 <ja-charge-specification>`は `-q` または `-l` から決まります。`--freeze-links`（デフォルト有効）では、切り出したクラスターの{ref}`キャップ水素 <ja-link-hydrogen-and-frozen-atoms>`の親原子を固定し、可動原子だけで Hessian を扱います（PHVA: 部分 Hessian 振動解析）。PDB のモデルから得た `.xyz` の候補では、その PDB を `--ref-pdb` で渡すと、`--freeze-links` で{ref}`境界を固定 <ja-freeze-atoms-and-restraints>`できます。
 2. **最適化法の選択**（`--opt-mode`）: `hess`（デフォルト）は完全な Hessian を使う **RS-P-RFO**（restricted-step partitioned rational function optimization）を実行し、`rsirfo` と `trim` はそれぞれ RS-I-RFO（restricted-step image RFO）と TRIM（trust-region image minimization）を選びます。`dimer`（または `grad`）は **Hessian-guided Dimer** 法で、勾配を使って最低固有モードを追い、定期的に厳密な Hessian で方向を更新します。
-3. **反応モードに沿った探索**: 反応モードの方向にはエネルギーを上げ、それ以外の方向には下げながら、収束条件（`--thresh`）を満たすまで構造を動かします。RS-P-RFO は Bofill 式で Hessian を更新し、1 ステップを信頼半径 0.1 bohr 以内に収めます。デフォルトの `baker` は、力の最大値 3 × 10⁻⁴ 未満、力の RMS 2 × 10⁻⁴ 未満、ステップの最大値 3 × 10⁻⁴ 未満、ステップの RMS 2 × 10⁻⁴ 未満（原子単位）、エネルギー変化 10⁻⁶ hartree 未満の 5 つをすべて同時に求めます。どれも Gaussian のデフォルト（`gau`）より厳しい条件です。
+3. **反応モードに沿った探索**: 反応モードの方向にはエネルギーを上げ、それ以外の方向には下げながら、収束条件（`--thresh`）を満たすまで構造を動かします。RS-P-RFO は Bofill 式で Hessian を更新し、1 ステップを信頼半径 0.1 bohr 以内に収めます。デフォルトの `baker` は、力の最大値 3 × 10⁻⁴ 未満、力の RMS 2 × 10⁻⁴ 未満、ステップの最大値 3 × 10⁻⁴ 未満、ステップの RMS 2 × 10⁻⁴ 未満（原子単位）、エネルギー変化 10⁻⁶ hartree 未満の 5 つをすべて同時に求めます。どれも Gaussian のデフォルト（`gau`）より厳しい条件です。力の最大値と RMS の条件を満たした後、直近 50 サイクルのエネルギーの幅が 1 × 10⁻⁴ hartree 未満になったときにも止まります（`--stop-plateau`、デフォルト有効）。
 4. **最後の確認**: 収束すると、final geometry で Hessian を計算して n_imag を数え、各虚振動モードをアニメーションとして書き出します。ν < −5.00 cm⁻¹ のモードを虚振動として数え、−5.00 以上 0 cm⁻¹ 未満の値は数値誤差として扱います。この閾値は YAML の `freq.zero_cutoff_cm` で変えられます。固定原子の扱いは [`freq`](freq.md#固定境界での剛体モード) と同じです。
 5. **余分な虚振動の除去（`--flatten`）**: 虚振動が 2 つ以上残る場合は、余分なモードに沿って構造をずらして最適化し直し、1 つになるか回数の上限に達するまで繰り返します。Dimer 法では、各回でダイマー方向も更新し、短い Dimer + L-BFGS の区間を実行します。
 
@@ -77,7 +77,7 @@ pdb2reaction tsopt -i ts_cand.pdb -q 0 -m 1 --read-hess ts_cand_hess.npy --out-d
 | --- | --- | --- | --- | --- |
 | 収束（n_imag ≥ 1） | `[tsopt] Converged (n_imag=1).`。n_imag ≥ 2 では `[tsopt] WARNING: Higher-order stationary point (n_imag=N, …)` | 0 | final geometry、n_imag、虚振動モード | IRC へ進む |
 | 極小点へ緩和（n_imag = 0） | `[tsopt] ERROR: No imaginary mode detected (relaxed to a minimum). Try all --refine-path.` | 1 | final geometry、`n_imaginary_modes: 0`、`saddle_validation: "no_imaginary"`、`stop_reason` | IRC の前で止まる |
-| エネルギーが変わらなくなって停止 | `[tsopt] ERROR: Not converged (plateau stop, n_imag=N).` | 1 | final geometry と n_imag | IRC の前で止まる |
+| 力の最大値と RMS の条件を満たした後、エネルギーが変わらなくなって停止 | n_imag = 1 なら `[tsopt] Converged (n_imag=1).`、それ以外は `[tsopt] ERROR: Not converged (plateau stop, n_imag=N).` | n_imag = 1 なら 0、それ以外は 1 | final geometry、n_imag、`stopped_on_energy_plateau: true`（n_imag = 1 なら `optimization_status: converged`） | n_imag = 1 なら IRC へ進み、それ以外は IRC の前で止まる |
 | 未収束で停止（多くは `--max-cycles` に達したとき） | `[tsopt] ERROR: Not converged.` | 1 | final geometry（Hessian なし） | IRC の前で止まる |
 | `--skip-final-freq` を付けて収束 | `[tsopt] Converged; terminal PHVA is unavailable.` | 0 | final geometry（Hessian なし） | IRC の前で止まる |
 | 最後の Hessian の計算に失敗 | `[tsopt] Converged; terminal PHVA is unavailable.` | 1 | final geometry と、`hessian_status: failed` とその理由 | 実行全体が止まる（終了コード 1） |
@@ -199,7 +199,7 @@ result_tsopt/
 | `--freeze-atoms` | 文字列 | `None` | 固定する原子（1 始まり、カンマ区切り: 例 `'1,3,5'`） |
 | `--thresh` | プリセット | `baker` | 収束条件（`gau_loose`, `gau`, `gau_tight`, `gau_vtight`, `baker`, `never`） |
 | `--max-cycles` | 整数 | `100000` | 最適化サイクルの上限 |
-| `--stop-plateau/--no-stop-plateau` | フラグ | `False` | エネルギーが変わらなくなったら（直近 50 サイクルの幅が 1e-4 hartree 未満）止め、Hessian を計算 |
+| `--stop-plateau/--no-stop-plateau` | フラグ | `True` | 力の最大値と RMS の条件を満たした後、エネルギーが変わらなくなったら（直近 50 サイクルの幅が 1e-4 hartree 未満）止め、Hessian を計算。n_imag = 1 なら収束とする |
 | `--skip-final-freq/--no-skip-final-freq` | フラグ | `False` | 収束後の振動解析と振動モードの出力を省く |
 | `--read-hess` | パス | `None` | Hessian を計算せず `.npy` ファイルから読んで開始（Cartesian、Hartree/bohr²、全原子または可動原子だけ） |
 | `--dump-hess` | パス | `None` | final geometry の Hessian を `.npy` ファイルに保存（`freq`・`tsopt`・`irc` の `--read-hess` 用）。最後の Hessian を計算したときだけ書く |

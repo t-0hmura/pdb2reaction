@@ -148,9 +148,8 @@ calc:
  compile_model: null # UMA と ORB。true で有効、null と false で無効。解析 Hessian では無効
  task_name: omol # Task tag recorded in UMA batches
  device: auto # Device: "cuda", "cpu", or "auto"
- max_neigh: null # Maximum neighbors for graph construction
- radius: null # Cutoff radius for neighbor search
- r_edges: false # Store radial edges
+ uma_inference_settings: null # UMA の fairchem.core InferenceSettings の各フィールドを上書きする辞書
+ uma_overrides: null # UMA 予測器ローダーの overrides へ渡す辞書
  workers: 1 # UMA inference workers
  workers_per_node: 1 # Workers per node for parallel predictor
  out_hess_torch: true # Return Hessian as torch.Tensor
@@ -212,7 +211,7 @@ opt:
  overachieve_factor: 0.0 # 0.0 = off; >0: converge when forces < thresh/factor, ignoring step (not used by baker)
  check_eigval_structure: false # Validate Hessian eigenstructure
  line_search: true # Enable line search
- energy_plateau: false # opt-in: エネルギー地形が平坦になった場合に stalled として停止（下記注記を参照）
+ energy_plateau: false # 最小化では opt-in（--stop-plateau。TS 最適化は下記）: エネルギー地形が平坦になった場合に stalled として停止
  energy_plateau_thresh: 1.0e-04 # au (~0.06 kcal/mol); 平坦判定のレンジ閾値
  energy_plateau_window: 50 # 平坦判定に用いる直近ステップ数
  dump: false # Dump trajectory/restart data
@@ -221,7 +220,7 @@ opt:
  out_dir: ./result_opt/ # Output directory
 ```
 
-**平坦なエネルギー地形による停止（デフォルト無効）:** `opt` / `tsopt` / `all` の `--stop-plateau` で `energy_plateau` を有効にし、`--stop-plateau-thresh` / `--stop-plateau-window` で `energy_plateau_thresh` / `energy_plateau_window` を設定します。有効にすると、直近 `energy_plateau_window` ステップのエネルギーレンジ（max − min）が `energy_plateau_thresh` を下回ったとき、オプティマイザは収束扱いにせず `stalled` として停止します。エネルギーが平坦になっても MLIP の力のノイズで力が `baker` の閾値を下回らないときに使ってください。`tsopt` がプラトーで止まったときも Hessian を計算して n_imag を出します。TS 最適化が収束しないまま `max_cycles` に達したときは Hessian を計算しません。GSM と DMF の経路最適化はこの停止を使いません。
+**平坦なエネルギー地形による停止:** 最小化では `energy_plateau` のデフォルトは `false` です。`opt` / `all` の `--stop-plateau` で有効にし（`all` では端点最適化に適用）、`--stop-plateau-thresh` / `--stop-plateau-window` で `energy_plateau_thresh` / `energy_plateau_window` を設定します。最小化で有効にすると、直近 `energy_plateau_window` ステップのエネルギーレンジ（max − min）が `energy_plateau_thresh` を下回ったとき、収束扱いにせず `stalled` として停止します。TS 最適化ではデフォルトで有効です（`rsirfo.energy_plateau` と `hessian_dimer.lbfgs.energy_plateau` が `true`、`--no-stop-plateau` で無効化）。ただし止まるのは力の最大値と RMS の条件を満たした後だけです。その後、厳密な Hessian で虚振動の数を数え、ちょうど 1 つなら収束（`stopped_on_energy_plateau: true`）とし、それ以外は `stalled` とします。TS 最適化が収束しないまま `max_cycles` に達したときは Hessian を計算しません。GSM と DMF の経路最適化はこの停止を使いません。
 
 **収束プリセット**（デカルト座標では力は Hartree/Bohr、ステップは Bohr。角度は Hartree/rad と rad）:
 

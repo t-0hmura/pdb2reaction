@@ -98,7 +98,7 @@ Full structure(s) (PDB / mmCIF / XYZ / GJF)
 | Converged, n_imag = 1 | Runs IRC and optimizes both IRC ends. |
 | Converged, n_imag ≥ 2 | Runs IRC, with a warning, along the imaginary mode that best matches the MEP direction (the lowest one when none matches). The result is `partial`. |
 | Converged, n_imag = 0 | Stops before IRC. |
-| Not converged (cycle limit or `--stop-plateau`), or frequency analysis skipped with `--skip-final-freq` | Stops before IRC. |
+| Not converged (cycle limit, or `--stop-plateau` with n_imag ≠ 1), or frequency analysis skipped with `--skip-final-freq` | Stops before IRC. |
 | The final Hessian fails with an error | Stops the whole run (`execution_status` `failed`, exit 1); no later segment is processed. |
 
 A segment that stops before IRC skips IRC and the later stages, and the result is not `success`; its TS files stay in `segments/seg_NN/ts/`. The other segments are still post-processed. `irc_plot_all.png` is drawn only when every segment has an IRC. The full table of how a TS optimization can end is in [`tsopt` → Reading the TS result](tsopt.md#reading-the-ts-result).
@@ -203,7 +203,7 @@ The number in a TS label of the diagrams (TS1, TS2, ...) is the number of its se
 | `--preopt/--no-preopt` | flag | `True` | Optimize the input structures before the scan and the MEP search |
 | `--flatten/--no-flatten` | flag | `False` | Remove extra imaginary modes left after the TS optimization. Not used for the IRC endpoint optimizations, because it can move R or P to another minimum that the IRC does not connect to the TS |
 | `--hess-device` | `auto` / `cuda` / `cpu` | `auto` | Device for Hessian storage and matrix operations in `tsopt`, `irc`, `freq`, and RFO endpoint optimization |
-| `--stop-plateau/--no-stop-plateau` | flag | `False` | Stop an optimization when the energy stops changing before convergence; the run is reported as stalled, not converged |
+| `--stop-plateau/--no-stop-plateau` | flag | `True` for TS, `False` for endpoints | Control the energy-plateau stop in TS and endpoint optimization; TS optimization requires both force criteria and verifies saddle order with an exact terminal Hessian |
 | `--tsopt-max-cycles` | integer | `100000` | Cycle limit of the TS optimization |
 | `--resume/--no-resume` | flag | `False` | Resume from the first unfinished segment using the saved MEP |
 | `--resume-segment` | integer | `None` | Redo the post-processing from segment N, reusing the MEP in `--out-dir` (example 4) |

@@ -301,7 +301,8 @@ calculator の主な引数です。YAML の `calc` 節のキーと同じです�
 | `task_name` | UMA のバッチに記録するタスクの名前 | `"omol"` |
 | `device` | `"cuda"`、`"cpu"`、または自動選択 | `"auto"` |
 | `workers` / `workers_per_node` | 並列の UMA 予測器（UMA だけ。ORB・MACE・AIMNet2 は警告を出して無視します） | `1` / `1` |
-| `max_neigh`, `radius`, `r_edges` | UMA の近傍の作り方の上書き | `None`, `None`, `False` |
+| `uma_inference_settings` | UMA の `fairchem.core` `InferenceSettings` の各フィールドを上書きする辞書 | _None_ |
+| `uma_overrides` | UMA の `get_predict_unit` / `load_predict_unit` へ `overrides` として渡す辞書 | _None_ |
 | `freeze_atoms` | 固定する原子の番号。Python API では 0 始まり（CLI と YAML は 1 始まり） | _None_ |
 | `hessian_calc_mode` | Hessian の計算方式（`"Analytical"` か `"FiniteDifference"`） | `"FiniteDifference"` |
 | `return_partial_hessian` | 全体の行列でなく、動ける原子の Hessian だけを返す | `True` |

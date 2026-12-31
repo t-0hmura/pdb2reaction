@@ -148,9 +148,8 @@ calc:
  compile_model: null # UMA and ORB: true enables compilation; null and false leave the model uncompiled. Analytical Hessians use uncompiled models.
  task_name: omol # Task tag recorded in UMA batches
  device: auto # Device: "cuda", "cpu", or "auto"
- max_neigh: null # Maximum neighbors for graph construction
- radius: null # Cutoff radius for neighbor search
- r_edges: false # Store radial edges
+ uma_inference_settings: null # Optional dict overriding fairchem.core InferenceSettings fields (UMA only)
+ uma_overrides: null # Optional dict passed as overrides to UMA predictor loaders
  workers: 1 # UMA inference workers
  workers_per_node: 1 # Workers per node for parallel predictor
  out_hess_torch: true # Return Hessian as torch.Tensor
@@ -212,7 +211,7 @@ opt:
  overachieve_factor: 0.0 # 0.0 = off; >0: converge when forces < thresh/factor, ignoring step (not used by baker)
  check_eigval_structure: false # Validate Hessian eigenstructure
  line_search: true # Enable line search
- energy_plateau: false # Opt-in: stop as stalled when the energy range flattens (see note below)
+ energy_plateau: false # Opt-in for minimizations (--stop-plateau; TS optimization: see below): stop as stalled when the energy range flattens
  energy_plateau_thresh: 1.0e-04 # au (~0.06 kcal/mol); stalled-state threshold for the plateau check
  energy_plateau_window: 50 # Number of most recent steps inspected for the plateau check
  dump: false # Dump trajectory/restart data
@@ -221,16 +220,20 @@ opt:
  out_dir: ./result_opt/ # Output directory
 ```
 
-**Energy plateau stop (off by default):**
-`--stop-plateau` on `opt` / `tsopt` / `all` turns `energy_plateau` on, and
+**Energy plateau stop:**
+`energy_plateau` is `false` by default for minimizations; `--stop-plateau` on
+`opt` / `all` turns it on (for endpoint optimizations in `all`), and
 `--stop-plateau-thresh` / `--stop-plateau-window` set `energy_plateau_thresh` / `energy_plateau_window`.
-The optimizer then stops as `stalled`, not converged, when the energy range
-(max − min) over the last `energy_plateau_window` steps falls below
-`energy_plateau_thresh`. Use it when MLIP force noise keeps the force above the
-`baker` threshold after the energy has flattened. When `tsopt` stops on a
-plateau, it still computes the Hessian and reports n_imag; a TS optimization
-that reaches `max_cycles` without converging skips the Hessian. GSM and DMF
-path optimizations do not use this stop.
+When enabled on a minimization, the optimizer stops as `stalled` (never converged)
+when the energy range (max − min) over the last `energy_plateau_window` steps falls
+below `energy_plateau_thresh`.
+In TS optimization, the plateau stop is enabled by default (`rsirfo.energy_plateau`
+and `hessian_dimer.lbfgs.energy_plateau` are `true`; `--no-stop-plateau` disables it),
+but it fires only after both the max and RMS force criteria are met. `tsopt` then
+computes the exact terminal Hessian and counts n_imag: if n_imag = 1 the run is
+accepted as `converged` (with `stopped_on_energy_plateau: true`), and otherwise it
+remains `stalled`. A TS optimization that reaches `max_cycles` without converging
+skips the Hessian. GSM and DMF path optimizations do not use this stop.
 
 **Convergence Presets** (forces in Hartree/Bohr and steps in Bohr in Cartesian coordinates; Hartree/rad and rad for angles):
 

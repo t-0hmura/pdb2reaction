@@ -98,7 +98,7 @@ N より前のセグメントはそのまま残し、セグメント N 以降の
 | 収束、n_imag = 1 | IRC を実行し、IRC の両端を最適化します。 |
 | 収束、n_imag ≥ 2 | 警告を出し、MEP の方向に最もよく合う虚振動（合うものが無ければ最も低い虚振動）に沿って IRC を実行します。結果は `partial` です。 |
 | 収束、n_imag = 0 | IRC の前で止まります。 |
-| 未収束（サイクル上限か `--stop-plateau`）、`--skip-final-freq` で収束後の振動解析を省略 | IRC の前で止まります。 |
+| 未収束（サイクル上限、または `--stop-plateau` で n_imag ≠ 1）、`--skip-final-freq` で収束後の振動解析を省略 | IRC の前で止まります。 |
 | 最後の Hessian がエラーで失敗 | 実行全体が止まり（`execution_status` が `failed`、終了コード 1）、後のセグメントは処理しません。 |
 
 IRC の前で止まったセグメントは IRC とその後の段を行わず、結果は `success` になりません。TS のファイルは `segments/seg_NN/ts/` に残ります。ほかのセグメントは後処理を続けます。`irc_plot_all.png` は全セグメントに IRC があるときだけ描きます。TS 最適化の終わり方の一覧は [`tsopt` の「TS の判定」](tsopt.md#ts-の判定) にあります。
@@ -203,7 +203,7 @@ result_all/
 | `--preopt/--no-preopt` | フラグ | `True` | スキャンと MEP 探索の前に入力構造を最適化 |
 | `--flatten/--no-flatten` | フラグ | `False` | TS 最適化の後に残った余分な虚振動を消す。R や P が、IRC で TS とつながらない別の極小へ移ることがあるので、IRC の端点の最適化には使わない |
 | `--hess-device` | `auto` / `cuda` / `cpu` | `auto` | `tsopt`・`irc`・`freq` と端点の RFO 最適化で Hessian を保持し、行列演算を行うデバイス |
-| `--stop-plateau/--no-stop-plateau` | フラグ | `False` | 収束の前にエネルギーが変わらなくなったら最適化を止める。収束ではなく stalled として報告する |
+| `--stop-plateau/--no-stop-plateau` | フラグ | TS は `True`、端点は `False` | TS 最適化と端点最適化のプラトー停止を制御。TS 最適化では力の最大値・RMS 条件を満たした後に停止し、最後の Hessian で 1 次鞍点を検証する |
 | `--tsopt-max-cycles` | 整数 | `100000` | TS 最適化のサイクル上限 |
 | `--resume/--no-resume` | フラグ | `False` | 保存済みの MEP を使い、最初の未完了セグメントから再開 |
 | `--resume-segment` | 整数 | `None` | `--out-dir` の MEP を使い、セグメント N から後処理をやり直す（例 4） |
