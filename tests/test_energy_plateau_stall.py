@@ -321,7 +321,8 @@ def test_tsopt_terminal_outcome_messages_separate_numerical_and_saddle_status():
         n_negative_modes=0,
     )
     assert converged_minimum == (
-        "[tsopt] No imaginary mode detected. Try all --refine-path."
+        "[tsopt] ERROR: No imaginary mode detected (relaxed to a minimum). "
+        "Try all --refine-path."
     )
 
     validated = _tsopt_terminal_outcome_message(
@@ -558,7 +559,8 @@ def test_dimer_final_message_separates_no_mode_from_write_failure():
     from pdb2reaction.workflows.tsopt import _no_exported_mode_message
 
     assert _no_exported_mode_message(0, 5.0, 12.0) == (
-        "[tsopt] No imaginary mode detected. Try all --refine-path."
+        "[tsopt] ERROR: No imaginary mode detected (relaxed to a minimum). "
+        "Try all --refine-path."
     )
     assert _no_exported_mode_message(1, 5.0, -100.0) == (
         "[tsopt] ERROR: Failed to write imaginary mode trajectory."

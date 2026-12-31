@@ -147,7 +147,16 @@ def test_main_chain_pieces_of_a_pdb2pocket_model_carry_no_charge(tmp_path):
     from pdb2reaction.io.charge import compute_charge_summary
     from Bio.PDB import PDBParser
 
-    atoms = {"ASP": ("N", "CA", "C", "O"), "LYS": ("N", "CA", "C", "O", "CB"), "EU": ("EU",)}
+    atoms = {
+        "ASP": ("N", "CA", "C", "O"),
+        "LYS": (
+            "N", "H", "CA", "HA", "C", "O",
+            "CB", "HB2", "HB3", "CG", "HG2", "HG3",
+            "CD", "HD2", "HD3", "CE", "HE2", "HE3",
+            "NZ", "HZ1", "HZ2", "HZ3",
+        ),
+        "EU": ("EU",),
+    }
     lines, serial = [], 0
     for number, (name, names) in enumerate(atoms.items(), 1):
         for atom in names:

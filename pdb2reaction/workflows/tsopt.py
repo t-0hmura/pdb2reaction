@@ -531,11 +531,13 @@ def _select_flatten_targets_for_geom(
 
 def _mode_overlap_with_cartesian(modes, index, masses_amu, active_atoms, direction):
     mode_mw = _expand_mw_mode(modes[index], len(masses_amu), active_atoms)
-    mode = mode_mw.detach().cpu().numpy() / np.sqrt(np.repeat(masses_amu, 3))
-    direction = np.asarray(direction, dtype=float).reshape(-1)
-    return abs(float(np.dot(direction, mode))) / (
-        np.linalg.norm(direction) * np.linalg.norm(mode)
-    )
+    mode_mw_np = mode_mw.detach().cpu().numpy().reshape(-1)
+    masses_sqrt = np.sqrt(np.repeat(np.asarray(masses_amu, dtype=float), 3))
+    direction_mw = np.asarray(direction, dtype=float).reshape(-1) * masses_sqrt
+    denom = float(np.linalg.norm(direction_mw) * np.linalg.norm(mode_mw_np))
+    if not np.isfinite(denom) or denom <= 0.0:
+        return 0.0
+    return abs(float(np.dot(direction_mw, mode_mw_np))) / denom
 
 
 def _dimer_reaction_mode(runner, freqs_cm, modes, negative_indices):
@@ -1087,6 +1089,8 @@ def _tsopt_terminal_outcome_message(
     """Return one concise terminal verdict."""
 
     if not numerically_converged:
+        if hessian_ready and n_imaginary_modes == 0:
+            return "[tsopt] ERROR: No imaginary mode detected (relaxed to a minimum). Try all --refine-path."
         if stalled and hessian_ready and n_imaginary_modes is not None:
             return f"[tsopt] ERROR: Not converged (plateau stop, n_imag={int(n_imaginary_modes)})."
         return "[tsopt] ERROR: Not converged."
@@ -1108,7 +1112,7 @@ def _tsopt_terminal_outcome_message(
             f"{higher_order_hint}"
         )
     if n_imaginary == 0:
-        return "[tsopt] No imaginary mode detected. Try all --refine-path."
+        return "[tsopt] ERROR: No imaginary mode detected (relaxed to a minimum). Try all --refine-path."
     return (
         f"[tsopt] WARNING: Higher-order stationary point (n_imag={n_imaginary}). "
         f"{higher_order_hint}"
@@ -1230,7 +1234,7 @@ def _no_exported_mode_message(
     """Message for a final Hessian that exported no imaginary-mode file."""
     del neg_freq_thresh_cm, lowest_freq_cm
     if n_imaginary == 0:
-        return "[tsopt] No imaginary mode detected. Try all --refine-path."
+        return "[tsopt] ERROR: No imaginary mode detected (relaxed to a minimum). Try all --refine-path."
     return "[tsopt] ERROR: Failed to write imaginary mode trajectory."
 
 
@@ -3199,9 +3203,19 @@ def cli(
                     "files": {"final_geometry_xyz": "final_geometry.xyz"},
                     "rigid_projection": dict(runner.rigid_projection_info),
                 }
-                # Additive stop_reason, present only for a non-converged
-                # stop so a converged TS run's JSON stays byte-compatible.
+                # Additive stop_reason, present only for a non-converged or
+                # zero-imaginary-mode stop so a converged TS run's JSON stays byte-compatible.
+                _dimer_no_imag = (
+                    getattr(runner, "hessian_status", None) == "completed"
+                    and runner.n_imaginary_modes == 0
+                )
+                if _dimer_no_imag:
+                    _tsopt_result_data["scientific_status"] = "failed"
                 _dimer_stop_reason = getattr(runner, "stop_reason", "") or ""
+                if not _dimer_stop_reason and _dimer_no_imag:
+                    _dimer_stop_reason = (
+                        "Relaxed to a minimum (no imaginary mode detected)."
+                    )
                 if _dimer_stop_reason:
                     _tsopt_result_data["stop_reason"] = _dimer_stop_reason
                 _final_forces = getattr(runner, "final_forces", None)
@@ -3999,8 +4013,29 @@ def cli(
                 _n_imaginary_modes = (
                     len(_rsirfo_imag) if _rsirfo_imag is not None else None
                 )
+                _exact_no_imag_stop = (
+                    not hessian_postprocessing_ready
+                    and not _final_freq_skipped
+                    and getattr(last_optimizer, "_last_exact_validation", None) == "no_imaginary"
+                    and getattr(last_optimizer, "_last_exact_n_imaginary", None) == 0
+                )
+                if _exact_no_imag_stop:
+                    _rsirfo_imag = []
+                    _n_imaginary_modes = 0
+                    _n_negative_modes = getattr(
+                        last_optimizer, "_last_exact_n_negative", 0
+                    )
                 _saddle_validation = _saddle_validation_from_count(
                     _n_imaginary_modes, _n_negative_modes
+                )
+                _hessian_status = (
+                    "completed"
+                    if _exact_no_imag_stop
+                    else _hessian_result_status(
+                        n_imaginary=_n_imaginary_modes,
+                        hessian_error=hessian_error,
+                        postprocessing_ready=hessian_postprocessing_ready,
+                    )
                 )
                 _reaction_mode_index = None
                 _reaction_mode_frequency = None
@@ -4036,11 +4071,7 @@ def cli(
                     "optimization_status": _optimization_status,
                     "saddle_validation": _saddle_validation,
                     "saddle_order_verified": _hessian_saddle_verified,
-                    "hessian_status": _hessian_result_status(
-                        n_imaginary=_n_imaginary_modes,
-                        hessian_error=hessian_error,
-                        postprocessing_ready=hessian_postprocessing_ready,
-                    ),
+                    "hessian_status": _hessian_status,
                     "hessian_error": hessian_error,
                     "energy_hartree": _rsirfo_energy,
                     "n_imaginary_modes": _n_imaginary_modes,
@@ -4179,7 +4210,18 @@ def cli(
                         ),
                     },
                 }
+                _heavy_no_imag = (
+                    _hessian_status == "completed" and _n_imaginary_modes == 0
+                )
+                if _heavy_no_imag:
+                    _tsopt_result_data["scientific_status"] = "failed"
                 _heavy_stop_reason = getattr(last_optimizer, "stop_reason", "") or ""
+                if not _heavy_stop_reason and _heavy_no_imag:
+                    _heavy_stop_reason = (
+                        "Exact saddle validation found no imaginary mode (relaxed to a minimum)."
+                        if _exact_no_imag_stop
+                        else "Relaxed to a minimum (no imaginary mode detected)."
+                    )
                 if _heavy_stop_reason:
                     _tsopt_result_data["stop_reason"] = _heavy_stop_reason
                 # Convergence details from optimizer
@@ -4225,19 +4267,20 @@ def cli(
                 _terminal_n_negative = getattr(runner, "n_negative_modes", None)
             else:
                 _terminal_optimizer = last_optimizer
-                _terminal_hessian_ready = bool(hessian_postprocessing_ready)
-                _terminal_n_imaginary = (
-                    _certified_saddle_order(freqs_cm, neg_freq_thresh_cm)
-                    if _terminal_hessian_ready
-                    else None
+                _terminal_hessian_ready = bool(
+                    hessian_postprocessing_ready or _exact_no_imag_stop
                 )
+                _terminal_n_imaginary = _n_imaginary_modes
                 _terminal_saddle_verified = bool(_hessian_saddle_verified)
                 _terminal_n_negative = _n_negative_modes
 
             _terminal_numerically_converged = bool(
                 getattr(_terminal_optimizer, "is_converged", False)
             )
-            _tsopt_failed = not _terminal_numerically_converged
+            _tsopt_failed = (
+                not _terminal_numerically_converged
+                or (_terminal_hessian_ready and _terminal_n_imaginary == 0)
+            )
             from pdb2reaction.core.utils import calculator_provenance
 
             _run_provenance = calculator_provenance(calc_cfg)

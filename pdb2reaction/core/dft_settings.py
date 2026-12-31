@@ -629,6 +629,38 @@ def resolve_dft_settings(
 
     direct_solvent = raw.get("solvent")
     detailed_solvent = pyscf_cfg.get("with_solvent", {}).get("solvent")
+    if "solvent" not in explicit:
+        parent_solvent = calc_cfg.get("solvent")
+        if parent_solvent is not None:
+            parent_solvent_norm = str(parent_solvent).strip()
+            parent_solvent_active = parent_solvent_norm.casefold() not in {
+                "", "none", "gas", "vacuum"
+            }
+            if parent_solvent_active:
+                if direct_solvent is not None:
+                    direct_norm = str(direct_solvent).strip()
+                    direct_key = (
+                        "none"
+                        if direct_norm.casefold() in {"", "none", "gas", "vacuum"}
+                        else direct_norm.casefold()
+                    )
+                    if parent_solvent_norm.casefold() != direct_key:
+                        raise click.BadParameter(
+                            "calc.solvent conflicts with calc.dft.solvent."
+                        )
+                elif detailed_solvent is not None:
+                    detailed_norm = str(detailed_solvent).strip()
+                    detailed_key = (
+                        "none"
+                        if detailed_norm.casefold() in {"", "none", "gas", "vacuum"}
+                        else detailed_norm.casefold()
+                    )
+                    if parent_solvent_norm.casefold() != detailed_key:
+                        raise click.BadParameter(
+                            "calc.solvent conflicts with calc.dft.pyscf.with_solvent.solvent."
+                        )
+                else:
+                    direct_solvent = parent_solvent_norm
     if (
         direct_solvent is not None
         and detailed_solvent is not None
@@ -645,7 +677,28 @@ def resolve_dft_settings(
         solvent = "none"
         solvent_model = "none"
     else:
-        solvent_model = str(raw.get("solvent_model", "smd") or "smd").strip().lower()
+        direct_solvent_model = raw.get("solvent_model")
+        if "solvent_model" not in explicit:
+            parent_model = calc_cfg.get("solvent_model")
+            if parent_model is not None:
+                parent_model_norm = str(parent_model).strip().lower()
+                if parent_model_norm in {"pcm", "smd"}:
+                    if direct_solvent_model is not None:
+                        direct_model_norm = str(direct_solvent_model).strip().lower()
+                        if direct_model_norm == "auto":
+                            direct_model_norm = "smd"
+                        if parent_model_norm != direct_model_norm:
+                            raise click.BadParameter(
+                                "calc.solvent_model conflicts with calc.dft.solvent_model."
+                            )
+                    else:
+                        direct_solvent_model = parent_model_norm
+                elif parent_model_norm not in {"", "none", "auto", "alpb"}:
+                    raise click.BadParameter(
+                        "DFT solvent_model must be 'pcm' or 'smd'.",
+                        param_hint="--solvent-model",
+                    )
+        solvent_model = str(direct_solvent_model or "smd").strip().lower()
         if solvent_model == "auto":
             solvent_model = "smd"
         if solvent_model not in {"pcm", "smd"}:
@@ -795,6 +848,8 @@ def finalize_dft_calculator_config(
         )
     calc_cfg.pop("dft", None)
     calc_cfg["dft_settings"] = settings.to_dict()
+    calc_cfg["solvent"] = settings.solvent
+    calc_cfg["solvent_model"] = settings.solvent_model
     for key in (
         "model",
         "task_name",

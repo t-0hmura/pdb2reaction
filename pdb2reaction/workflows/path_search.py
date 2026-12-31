@@ -1556,6 +1556,7 @@ def _build_multistep_path(
     seg_reports: List[SegmentReport] = []
     required_outcomes: List[Any] = []
 
+    stitch_thresh = float(search_cfg.get("stitch_rmsd_thresh", 1e-4))
     trailing_kink_run = kink_seq_count
     if left_changed:
         subL = _build_multistep_path(
@@ -1570,6 +1571,12 @@ def _build_multistep_path(
         seg_reports.extend(subL.segments)
         required_outcomes.extend(subL.required_outcomes)
         trailing_kink_run = _trailing_kink_count(seg_reports)
+    elif (
+        getattr(gA, "coords3d", None) is not None
+        and getattr(step_imgs[0], "coords3d", None) is not None
+        and _rmsd_between(gA, step_imgs[0]) > stitch_thresh
+    ):
+        parts.append(([gA], [float(gsm0.energies[0])]))
 
     current_kink_run = trailing_kink_run + 1 if use_kink else 0
     if use_kink and current_kink_run >= max_seq_kink:
@@ -1596,6 +1603,12 @@ def _build_multistep_path(
         parts.append((subR.images, subR.energies))
         seg_reports.extend(subR.segments)
         required_outcomes.extend(subR.required_outcomes)
+    elif (
+        getattr(step_imgs[-1], "coords3d", None) is not None
+        and getattr(gB, "coords3d", None) is not None
+        and _rmsd_between(step_imgs[-1], gB) > stitch_thresh
+    ):
+        parts.append(([gB], [float(gsm0.energies[-1])]))
 
     bridge_max_nodes = int(search_cfg.get("max_nodes_bridge", 5))
     gs_bridge_cfg = _gs_cfg_with_overrides(gs_cfg, max_nodes=bridge_max_nodes, climb=False, climb_lanczos=False)

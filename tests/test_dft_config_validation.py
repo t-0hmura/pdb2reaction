@@ -511,15 +511,57 @@ def test_dft_shorthand_conflict_with_pyscf_object_setting_is_rejected() -> None:
         )
 
 
-def test_iterative_dft_does_not_inherit_legacy_calc_solvent_scope() -> None:
-    from pdb2reaction.core.dft_settings import resolve_dft_settings
-
-    settings = resolve_dft_settings(
-        {"backend": "dft", "solvent": "water", "solvent_model": "alpb"}
+def test_iterative_dft_inherits_calc_solvent_and_validates_conflicts() -> None:
+    from pdb2reaction.core.dft_settings import (
+        finalize_dft_calculator_config,
+        resolve_dft_settings,
     )
 
-    assert settings.solvent == "none"
-    assert settings.solvent_model == "none"
+    # Top-level calc.solvent is inherited by -b dft (defaults to SMD).
+    inherited = resolve_dft_settings({"backend": "dft", "solvent": "water"})
+    assert inherited.solvent == "water"
+    assert inherited.solvent_model == "smd"
+
+    # Explicit compatible calc.solvent_model ("pcm"/"smd") is inherited too.
+    pcm = resolve_dft_settings(
+        {"backend": "dft", "solvent": "water", "solvent_model": "pcm"}
+    )
+    assert pcm.solvent == "water"
+    assert pcm.solvent_model == "pcm"
+
+    # Finalizing syncs top-level calc.solvent/solvent_model to the resolved DFT values.
+    calc_cfg = {"backend": "dft", "solvent": "none", "dft": {"solvent": "water"}}
+    finalize_dft_calculator_config(click.Context(click.Command("sp")), calc_cfg)
+    assert calc_cfg["solvent"] == "water"
+    assert calc_cfg["solvent_model"] == "smd"
+
+    # Default MLIP solvent_model ("alpb") in calc_cfg falls back to DFT default ("smd").
+    from_default_alpb = resolve_dft_settings(
+        {"backend": "dft", "solvent": "water", "solvent_model": "alpb"}
+    )
+    assert from_default_alpb.solvent == "water"
+    assert from_default_alpb.solvent_model == "smd"
+
+    # Explicit CLI --solvent-model alpb or non-default xTB model ("cpcmx") under -b dft is rejected.
+    with pytest.raises(click.BadParameter, match="solvent_model"):
+        resolve_dft_settings(
+            {"backend": "dft", "solvent": "water"},
+            cli_values={"solvent_model": "alpb"},
+        )
+    with pytest.raises(click.BadParameter, match="solvent_model"):
+        resolve_dft_settings(
+            {"backend": "dft", "solvent": "water", "solvent_model": "cpcmx"}
+        )
+
+    # Conflicting calc.solvent vs calc.dft.solvent is rejected.
+    with pytest.raises(click.BadParameter, match="calc.solvent"):
+        resolve_dft_settings(
+            {
+                "backend": "dft",
+                "solvent": "water",
+                "dft": {"solvent": "methanol"},
+            }
+        )
 
 
 def test_standalone_solvent_config_cannot_replace_pyscf_callable() -> None:

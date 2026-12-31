@@ -84,10 +84,11 @@ __all__ = ["extract", "extract_api"]
 
 N_TERMINAL_H = {"H1", "H2", "H3", "HT1", "HT2", "HT3", "HN1", "HN2"}
 C_TERMINAL_O = {"OXT", "OT1", "OT2"}
+C_TERMINAL_PROTON_H = {"HXT", "HOXT"}
 
 BACKBONE_ATOMS: Set[str] = {
     "N", "C", "O", "CA", "H", "HN", "HA", "HA2", "HA3",
-} | N_TERMINAL_H | C_TERMINAL_O
+} | N_TERMINAL_H | C_TERMINAL_O | C_TERMINAL_PROTON_H
 # When --exclude-backbone true, remove the full main-chain set:
 BACKBONE_ALL: Set[str] = BACKBONE_ATOMS
 PROLINE_RING_MAIN_CHAIN = {"N", "CA", "HA", "H", "H1", "H2", "H3"}
@@ -1195,7 +1196,7 @@ def _proline_terminal_ncaps(structure, selected_ids: Set[Tuple], *, amino_acids:
 
 RULE_NSIDE_KEEP: Set[str] = {"CA", "HA", "HA2", "HA3", "C", "O"}
 RULE_CSIDE_KEEP: Set[str] = {"N", "H", "HN", "CA", "HA", "HA2", "HA3"}
-RULE_CTERM_KEEP: Set[str] = RULE_NSIDE_KEEP | C_TERMINAL_O
+RULE_CTERM_KEEP: Set[str] = RULE_NSIDE_KEEP | C_TERMINAL_O | C_TERMINAL_PROTON_H
 RULE_NTERM_KEEP: Set[str] = RULE_CSIDE_KEEP | N_TERMINAL_H
 
 
@@ -2422,6 +2423,11 @@ def extract_multi(args: argparse.Namespace, api=False, *, amino_acids: Mapping[s
         keep_ccap_ids=_keys_to_fids(structs[0], keep_ccap_union),
         neutral_ids=_keys_to_fids(structs[0], neutral_keys),
         amino_acids=amino_acids,
+        explicit_charge_resnames={
+            tok.split(":", 1)[0].strip().upper()
+            for tok in (getattr(args, "modified_residue", "") or "").replace(" ", ",").split(",")
+            if tok.strip()
+        },
     )
 
     companions = _guard_extract_companions(args, output_templates)
@@ -2701,6 +2707,11 @@ def extract(args: argparse.Namespace, api=False) -> Dict[str, Any]:
             keep_ccap_ids=keep_ccap_ids,
             neutral_ids=neutral_ids,
             amino_acids=amino_acids,
+            explicit_charge_resnames={
+                tok.split(":", 1)[0].strip().upper()
+                for tok in (getattr(args, "modified_residue", "") or "").replace(" ", ",").split(",")
+                if tok.strip()
+            },
         )
 
         # Save structure (and optionally append link‑H block)

@@ -84,15 +84,22 @@ def test_read_hess_only_seeds_the_search(tmp_path, monkeypatch, mode, minimum, r
     )
     payload = json.loads((output / "result.json").read_text())
     assert len(calls) == 1
-    if minimum and mode != "dimer":
+    if minimum:
         assert result.exit_code == 1, (result.output, result.exception)
-        assert payload["optimization_status"] == "not_converged"
-        assert payload["safeguards"]["last_exact_n_imaginary"] == 0
-        assert not dumped.exists()
+        assert payload["scientific_status"] == "failed"
+        assert payload["n_imaginary_modes"] == 0
+        assert payload["saddle_validation"] == "no_imaginary"
+        assert payload["hessian_status"] == "completed"
+        if mode != "dimer":
+            assert payload["optimization_status"] == "not_converged"
+            assert payload["safeguards"]["last_exact_n_imaginary"] == 0
+            assert not dumped.exists()
+        else:
+            np.testing.assert_allclose(np.load(dumped), physical_hessian)
     else:
         assert result.exit_code == 0, (result.output, result.exception)
-        assert payload["n_imaginary_modes"] == (0 if minimum else 1)
-        assert payload["saddle_validation"] == ("no_imaginary" if minimum else "first_order")
+        assert payload["n_imaginary_modes"] == 1
+        assert payload["saddle_validation"] == "first_order"
         np.testing.assert_allclose(np.load(dumped), physical_hessian)
     if read_seed:
         np.testing.assert_array_equal(np.load(seed), initial_hessian)
