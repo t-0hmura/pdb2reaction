@@ -6,6 +6,41 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.13.0] — 2027-01-01
+
+### Breaking changes
+
+- When inferring charges from PDB or mmCIF inputs, standard amino acids and catalogued residues now require their expected atom composition. Any mismatch stops with an error and asks for `-q` or `-l` instead of assuming a default charge.
+- `tsopt` now exits with status 1 instead of 0 when the optimized structure relaxes to a minimum (`n_imag = 0`).
+- `--stop-plateau` is now enabled by default in TS optimization (`tsopt` and the TS stage of `all`, disabled with `--no-stop-plateau`). Once both force criteria pass on a flat energy surface, optimization stops and validates the saddle order with an exact Hessian; `n_imag = 1` counts as converged.
+- Passing integer atom indices (such as `--freeze-atoms` or `--scan-lists`) with a PDB that contained alternate locations now stops with an error, because dropping alternate locations shifts atom numbering. Run `fix-altloc` first or use residue/atom selectors.
+- The unused UMA keys `max_neigh`, `radius`, and `r_edges` have been removed. Use `uma_inference_settings` and `uma_overrides` instead.
+- `trj2fig -r none --unit hartree` now writes two CSV columns (`frame`, `energy_hartree`) instead of duplicating `energy_hartree`.
+
+### Added
+
+- `uma_inference_settings` and `uma_overrides` in YAML and the Python API to pass settings directly to `fairchem.core`.
+- `extract` warns when a missing chain break (loop gap) borders the extracted cluster.
+- `trj2fig` and `energy-diagram` back up an existing `summary.json` to `summary.json.bk` with a warning before overwriting.
+
+### Changed
+
+- Restrained `opt` (`--distance-restraint`), `scan`, `scan2d`, and `scan3d` now write restraint-free energies in output XYZ comments instead of energies with the harmonic bias.
+- Exact TS mode matching and `--flatten` mode tracking now use mass-weighted eigenvectors consistently.
+- IRC now reports an accepted gradient convergence instead of a predictor step-limit stop, checks the largest gradient component in addition to RMS gradient for inflection points in large models, and flips TS-only `irc_plot.png` / `irc_plot_all.png` when needed to match the R → TS → P energy-diagram order.
+- 1D/2D/3D scan plots unwrap dihedral axes across ±180° while keeping raw angles in the data tables.
+- `--backend dft` now inherits `calc.solvent` and compatible `calc.solvent_model` settings.
+- GJF coordinate output keeps at least 6 decimal places for all inputs, and nonlinear rotational symmetry numbers default to a 0.01 Å tolerance.
+
+### Fixed
+
+- `path-search` dropped outer intervals without bond changes and mishandled bridge re-tagging and `kinklimit`. Outer conformer intervals are now preserved and segment tracking is fixed.
+- `redund` and `dlc` coordinates used an unsquared SVD threshold, could leak rigid motion on linear bends, and failed on linear molecules or isolated 3-fragment systems. These are fixed.
+- L-BFGS could produce NaNs on zero-step updates or corrupt its history; `--flatten` could lose state after OOM recovery or omit trajectories with `--dump`; Dimer ignored `--stop-plateau`. These are fixed.
+- `scan2d` and `scan3d` mis-scaled mixed distance/angle axes in RBF interpolation, and two-sided 1D scans could fail to restore the starting geometry. Both are fixed.
+- `dft` could ignore `freeze_atoms` or fail on open-shell `wb97m-v`, `rhf`/`uhf`, and open-shell IAO localization. These are fixed.
+- PDB files with 5-digit residue numbers or >9,999 residues, XYZ files with trailing blank lines, `all --refine-path --resume-segment`, failed-run `summary.json` output, and `trj2fig` parent directory creation could fail. All are fixed.
+
 ## [0.12.0] — 2026-12-28
 
 ### Breaking changes
