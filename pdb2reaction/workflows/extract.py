@@ -2511,6 +2511,7 @@ def extract_multi(args: argparse.Namespace, api=False, *, amino_acids: Mapping[s
             for tok in (getattr(args, "modified_residue", "") or "").replace(" ", ",").split(",")
             if tok.strip()
         },
+        strict_composition=bool(getattr(args, "strict_composition", True)),
     )
 
     companions = _guard_extract_companions(args, output_templates)
@@ -2802,6 +2803,7 @@ def extract(args: argparse.Namespace, api=False) -> Dict[str, Any]:
                 for tok in (getattr(args, "modified_residue", "") or "").replace(" ", ",").split(",")
                 if tok.strip()
             },
+            strict_composition=bool(getattr(args, "strict_composition", True)),
         )
 
         # Save structure (and optionally append link‑H block)
@@ -2888,7 +2890,8 @@ def extract_api(complex_pdb: List[str],
                    verbose: bool = False,
                    selection: Optional[str] = None,
                    max_atoms: int = 500,
-                   min_atoms: int = 0) -> Dict[str, Any]:
+                   min_atoms: int = 0,
+                   strict_composition: bool = True) -> Dict[str, Any]:
     """
     Convenience API for programmatic use.
 
@@ -2963,6 +2966,7 @@ def extract_api(complex_pdb: List[str],
         selection=selection,
         max_atoms=max_atoms,
         min_atoms=min_atoms,
+        strict_composition=bool(strict_composition),
     )
     return extract(ns, api=True)
 

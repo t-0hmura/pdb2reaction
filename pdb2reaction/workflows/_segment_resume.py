@@ -114,11 +114,61 @@ def validate_resume_identity(
             )
 
 
-def next_resume_segment(summary: Mapping[str, Any], segments: Iterable[int]) -> int:
+def _segment_satisfies_request(
+    item: Mapping[str, Any],
+    *,
+    require_tsopt: bool = False,
+    require_thermo: bool = False,
+    require_dft: bool = False,
+) -> bool:
+    """Return whether a saved post-segment record covers the requested stages."""
+    tsopt_state = item.get("tsopt")
+    if isinstance(tsopt_state, Mapping) and tsopt_state.get("continue_irc") is False:
+        return True
+    if require_tsopt:
+        if not isinstance(item.get("mlip"), Mapping) or not item.get("irc_traj"):
+            return False
+    stop = item.get("pipeline_stop")
+    if (
+        isinstance(stop, Mapping)
+        and stop.get("stage") == "endpoint_opt"
+        and stop.get("reason") == "endpoint_not_converged"
+    ):
+        return True
+    if require_thermo and not isinstance(item.get("gibbs_mlip"), Mapping):
+        return False
+    if require_dft:
+        dft = item.get("dft")
+        if not isinstance(dft, Mapping):
+            return False
+        if dft.get("scientific_status") == "failed":
+            return False
+        if require_thermo and not isinstance(item.get("gibbs_dft_mlip"), Mapping):
+            return False
+    return True
+
+
+def next_resume_segment(
+    summary: Mapping[str, Any],
+    segments: Iterable[int],
+    *,
+    require_tsopt: bool = False,
+    require_thermo: bool = False,
+    require_dft: bool = False,
+) -> int:
     """Select the first segment without a finished post-processing record."""
     available = sorted({int(index) for index in segments if int(index) > 0})
     end = max(available, default=0) + 1
-    finished = {int(item["index"]) for item in retained_post_segments(summary, end)}
+    finished = {
+        int(item["index"])
+        for item in retained_post_segments(summary, end)
+        if _segment_satisfies_request(
+            item,
+            require_tsopt=require_tsopt,
+            require_thermo=require_thermo,
+            require_dft=require_dft,
+        )
+    }
     return next((index for index in available if index not in finished), end)
 
 

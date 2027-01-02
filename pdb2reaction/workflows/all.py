@@ -94,7 +94,6 @@ from pdb2reaction.io.structure_formats import (
 from pdb2reaction.core.utils import (
     build_energy_diagram,
     collect_option_values,
-    collect_single_option_values,
     convert_xyz_like_outputs,
     convert_xyz_to_gjf,
     detect_freeze_links_logged,
@@ -5607,11 +5606,7 @@ def cli(
             i_parsed.append(p)
         input_paths = tuple(i_parsed)
 
-    scan_vals = collect_single_option_values(
-        argv_all,
-        ("-s", "--scan-lists"),
-        "--scan-lists",
-    )
+    scan_vals = collect_option_values(argv_all, ("-s", "--scan-lists"))
     if scan_vals:
         scan_lists_raw = tuple(scan_vals)
 
@@ -6185,6 +6180,7 @@ def cli(
                     selection=selection,
                     max_atoms=int(max_atoms),
                     min_atoms=int(min_atoms),
+                    strict_composition=(charge_override is None),
                 )
             except click.ClickException:
                 raise
@@ -6542,6 +6538,7 @@ def cli(
                 selection=selection,
                 max_atoms=int(max_atoms),
                 min_atoms=int(min_atoms),
+                strict_composition=(charge_override is None),
             )
         except AtomLimitError as e:
             raise click.UsageError(str(e))
@@ -6582,7 +6579,7 @@ def cli(
         user_provided_spin = spin_cli_explicit or spin_configured
 
         ligand_charge_numeric: Optional[float] = None
-        if ligand_charge is not None:
+        if ligand_charge is not None and charge_override is None:
             try:
                 ligand_charge_numeric = float(ligand_charge)
             except Exception as exc:
@@ -6864,7 +6861,13 @@ def cli(
             reactive_indices = [
                 int(item["index"]) for item in prior_segments if _is_reactive_segment(item)
             ]
-            resume_segment = next_resume_segment(previous_root_summary, reactive_indices)
+            resume_segment = next_resume_segment(
+                previous_root_summary,
+                reactive_indices,
+                require_tsopt=bool(do_tsopt),
+                require_thermo=bool(do_thermo),
+                require_dft=bool(do_dft),
+            )
         validate_resume_identity(
             previous_root_summary.get("resume_identity"),
             resume_identity,

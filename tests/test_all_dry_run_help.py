@@ -213,22 +213,24 @@ def test_all_scan_list_dry_run_reports_scan_and_path(tmp_path):
     assert "Planned stages: scan -> path_opt." in result.output
 
 
-def test_all_rejects_repeated_scan_stage_flags(tmp_path):
+def test_all_accepts_repeated_scan_stage_flags(tmp_path):
     xyz = tmp_path / "reactant.xyz"
     xyz.write_text("2\nH2\nH 0 0 0\nH 0 0 0.74\n", encoding="utf-8")
 
-    result = CliRunner().invoke(
-        root_cli,
-        [
-            "all", "-i", str(xyz), "-q", "0",
-            "--scan-lists", "[(1,2,1.0)]",
-            "--scan-lists", "[(1,2,1.2)]",
-            "--dry-run",
-        ],
-    )
-
-    assert result.exit_code != 0
-    assert "repeated flags are not accepted" in result.output
+    for flags in (
+        ["--scan-lists", "[(1,2,1.0)]", "--scan-lists", "[(1,2,1.2)]"],
+        ["-s", "[(1,2,1.0)]", "-s", "[(1,2,1.2)]"],
+        ["--scan-lists", "[(1,2,1.0)]", "[(1,2,1.2)]"],
+    ):
+        result = CliRunner().invoke(
+            root_cli,
+            [
+                "all", "-i", str(xyz), "-q", "0",
+                *flags,
+                "--dry-run",
+            ],
+        )
+        assert result.exit_code == 0, result.output
 
 
 def test_all_rejects_scan_lists_with_multiple_inputs(tmp_path):

@@ -218,7 +218,8 @@ def compute_charge_summary(structure,
                            *,
                            neutral_ids: Set[Tuple] | None = None,
                            amino_acids: Mapping[str, int] = AMINO_ACIDS,
-                           explicit_charge_resnames: Set[str] | None = None) -> Dict[str, Any]:
+                           explicit_charge_resnames: Set[str] | None = None,
+                           strict_composition: bool = True) -> Dict[str, Any]:
     """
     Compute model charge summary.
 
@@ -362,13 +363,18 @@ def compute_charge_summary(structure,
         total += q
 
     if composition_mismatches:
-        raise click.BadParameter(
-            "Residue atomic composition does not match the expected charge-table entry:\n"
-            + "\n".join(composition_mismatches)
-            + "\nFix the residue name/protonation state in the input structure "
-            "(e.g. ASP vs ASH, GLU vs GLH, HIS/HID/HIE vs HIP), or specify the charge "
-            "explicitly via -l/--ligand-charge (e.g. 'RES:Q'), --modified-residue, or -q/--charge.",
-            param_hint="-l / --ligand-charge or -q / --charge",
+        if strict_composition:
+            raise click.BadParameter(
+                "Residue atomic composition does not match the expected charge-table entry:\n"
+                + "\n".join(composition_mismatches)
+                + "\nFix the residue name/protonation state in the input structure "
+                "(e.g. ASP vs ASH, GLU vs GLH, HIS/HID/HIE vs HIP), or specify the charge "
+                "explicitly via -l/--ligand-charge (e.g. 'RES:Q'), --modified-residue, or -q/--charge.",
+                param_hint="-l / --ligand-charge or -q / --charge",
+            )
+        _echo_warning(
+            "[extract] WARNING: Residue atomic composition mismatch ignored because an explicit charge override was provided:\n%s",
+            "\n".join(composition_mismatches),
         )
 
     if total_spec is not None:

@@ -86,3 +86,42 @@ def test_resume_retains_only_completed_prefix_metadata(tmp_path: Path) -> None:
 def test_auto_resume_selects_first_unfinished_segment(finished, available, expected):
     summary = {"post_segments": [{"index": index} for index in finished]}
     assert next_resume_segment(summary, available) == expected
+
+
+def test_auto_resume_reprocesses_segment_missing_requested_post_stage():
+    mlip_only = {
+        "index": 1,
+        "mlip": {"energies_au": [-1.0, -0.9, -1.0]},
+        "irc_traj": "/tmp/irc.xyz",
+        "gibbs_mlip": {"energies_au": [-1.0, -0.9, -1.0]},
+    }
+    full = {
+        **mlip_only,
+        "dft": {"energies_au": [-10.0, -9.9, -10.0]},
+        "gibbs_dft_mlip": {"energies_au": [-10.0, -9.9, -10.0]},
+    }
+    failed_dft = {
+        **mlip_only,
+        "dft": {"scientific_status": "failed", "failed_states": ["TS"]},
+    }
+
+    assert next_resume_segment(
+        {"post_segments": [mlip_only]}, [1],
+        require_tsopt=True, require_thermo=True, require_dft=True,
+    ) == 1
+    assert next_resume_segment(
+        {"post_segments": [mlip_only]}, [1],
+        require_tsopt=True, require_thermo=True, require_dft=False,
+    ) == 2
+    assert next_resume_segment(
+        {"post_segments": [full, {**mlip_only, "index": 2}]}, [1, 2],
+        require_tsopt=True, require_thermo=True, require_dft=True,
+    ) == 2
+    assert next_resume_segment(
+        {"post_segments": [failed_dft]}, [1],
+        require_tsopt=True, require_thermo=False, require_dft=True,
+    ) == 1
+    assert next_resume_segment(
+        {"post_segments": [full]}, [1],
+        require_tsopt=True, require_thermo=True, require_dft=True,
+    ) == 2

@@ -63,6 +63,33 @@ def test_resume_refuses_another_implicit_solvent(tmp_path, monkeypatch):
     assert same.exit_code == 0, same.output
 
 
+def test_resume_with_newly_requested_dft_reprocesses_segments(tmp_path, monkeypatch):
+    out, base, scenario = _case(tmp_path, (0, 2))
+    golden.PipelineStubs(tmp_path, scenario).install(monkeypatch)
+
+    first = _run([*base, "--tsopt", "--thermo"])
+    assert first.exit_code == 0, first.output
+    first_summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert first_summary["scientific_status"] == "success"
+    assert "dft" not in first_summary["post_segments"][0]
+
+    resumed = _run([*base, "--tsopt", "--thermo", "--resume", "--dft"])
+    assert resumed.exit_code == 0, resumed.output
+    assert "resuming post-processing at segment 01" in resumed.output
+    resumed_summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert resumed_summary["scientific_status"] == "success"
+    assert isinstance(resumed_summary["post_segments"][0].get("dft"), dict)
+    assert isinstance(resumed_summary["post_segments"][0].get("gibbs_dft_mlip"), dict)
+    assert (out / "energy_diagram_DFT_all.png").is_file()
+
+    # Re-running --resume with the exact same completed stages keeps success.
+    again = _run([*base, "--tsopt", "--thermo", "--resume", "--dft"])
+    assert again.exit_code == 0, again.output
+    again_summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert again_summary["scientific_status"] == "success"
+    assert isinstance(again_summary["post_segments"][0].get("dft"), dict)
+
+
 def test_summary_table_shows_no_value_of_a_single_segment(tmp_path, monkeypatch):
     class Stubs(golden.PipelineStubs):
         def _freq(self, out, args):
