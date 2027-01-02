@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.13.1] — 2027-01-02
+
+### Fixed
+
+- `all -c ... -q <charge>` stopped with a residue-composition error even when an explicit total charge was supplied; explicit `-q`/`--charge` overrides now emit a warning and proceed using the specified charge.
+- `all --resume --dft` (or `--thermo`) on a run completed without those stages skipped every segment with exit code 0 and overwrote `summary.json` as `partial`; `--resume` now restarts from the first segment missing a requested post-processing stage.
+- `all` rejected repeated `--scan-lists` flags even though `scan` accepts them; `all` now accepts both grouped (`--scan-lists s1 s2`) and repeated (`--scan-lists s1 --scan-lists s2`) stage flags.
+
 ## [0.13.0] — 2027-01-01
 
 ### Breaking changes
